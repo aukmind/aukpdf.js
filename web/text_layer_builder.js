@@ -22,7 +22,7 @@
 // eslint-disable-next-line max-len
 /** @typedef {import("./text_accessibility.js").TextAccessibilityManager} TextAccessibilityManager */
 
-import { normalizeUnicode, stopEvent, TextLayer } from "pdfjs-lib";
+import { normalizeUnicode, TextLayer } from "pdfjs-lib";
 import { removeNullCharacters } from "./ui_utils.js";
 
 /**
@@ -182,10 +182,16 @@ class TextLayerBuilder {
             "text/plain",
             removeNullCharacters(normalizeUnicode(selection.toString()))
           );
+        } else {
+          event.stopPropagation();
         }
-        stopEvent(event);
+        // It's required after the clipboard data have been changed else the
+        // clipboard will contain the selection!
+        event.preventDefault();
       },
-      abortSignal ? { signal: abortSignal } : null
+      // Capture the event in order to be sure that the copy event has the
+      // correct value.
+      { capture: true, signal: abortSignal ?? undefined }
     );
 
     TextLayerBuilder.#textLayers.set(div, end);

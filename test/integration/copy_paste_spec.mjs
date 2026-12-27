@@ -17,6 +17,7 @@ import {
   awaitPromise,
   copy,
   createPromise,
+  kbCopy,
   kbSelectAll,
   withPages,
 } from "./test_utils.mjs";
@@ -74,6 +75,55 @@ describe("Copy and paste", () => {
           .toEqual("abcdeffffiflffifflſtstghijklmno");
       },
       { zoom: 100 }
+    );
+  });
+
+  // Returns the texts which another listener can see.
+  async function copySelection(page) {
+    await page.evaluate(() => {
+      const texts = (window.copiedTexts = []);
+      document.addEventListener("copy", ({ clipboardData }) =>
+        texts.push(clipboardData.getData("text/plain"))
+      );
+      const span = document.querySelector(".textLayer span[role=presentation]");
+      document.getSelection().selectAllChildren(span);
+    });
+    const event = await createPromise(page, resolve => {
+      window.addEventListener(
+        "copy",
+        evt => setTimeout(() => resolve(evt.defaultPrevented)),
+        { capture: true, once: true }
+      );
+    });
+    await kbCopy(page);
+    expect(await awaitPromise(event)).toBeTrue();
+    return page.evaluate(() => window.copiedTexts);
+  }
+
+  it("lets the other listeners get the copied text", async () => {
+    await withPages(
+      "copy_paste_ligatures.pdf",
+      ".textLayer .endOfContent",
+      async (browserName, page) => {
+        const [text] = await copySelection(page);
+        expect(text?.trim())
+          .withContext(browserName)
+          .toEqual("abcdeffffiflffifflſtstghijklmno");
+      },
+      { zoom: 100 }
+    );
+  });
+
+  it("doesn't expose the text when copying isn't permitted", async () => {
+    await withPages(
+      "issue9972-3.pdf",
+      ".textLayer .endOfContent",
+      async (browserName, page) => {
+        expect(await copySelection(page))
+          .withContext(browserName)
+          .toEqual([]);
+      },
+      { zoom: 100, options: { enablePermissions: true } }
     );
   });
 });
