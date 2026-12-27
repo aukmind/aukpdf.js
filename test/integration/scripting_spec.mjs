@@ -3140,6 +3140,26 @@ describe("Interaction", () => {
       );
     });
 
+    it("must run the script of an outline item (issue 13288)", async () => {
+      await withPages(
+        "outline_script.pdf",
+        "#outlinesView .treeItem a",
+        async (browserName, page) => {
+          await waitForScripting(page);
+          const dialogPromise = new Promise(resolve => {
+            page.once("dialog", async dialog => {
+              await dialog.dismiss();
+              resolve(dialog.message());
+            });
+          });
+          await page.click("#outlinesView .treeItem a");
+          expect(await dialogPromise)
+            .withContext(`In ${browserName}`)
+            .toEqual("Hello");
+        }
+      );
+    });
+
     it("must not start the scripting without any script", async () => {
       await withPages(
         "tracemonkey.pdf",

@@ -443,6 +443,11 @@ class Catalog {
         items: [],
       };
 
+      const actions = collectActions(xref, outlineDict, /* eventType = */ {});
+      if (actions) {
+        outlineItem.actions = actions.get("Action");
+      }
+
       if (options.keepRawDict) {
         outlineItem.rawDict = outlineDict;
       }

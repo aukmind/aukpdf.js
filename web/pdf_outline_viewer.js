@@ -148,6 +148,7 @@ class PDFOutlineViewer extends BaseTreeViewer {
       attachmentDest,
       dest,
       setOCGState,
+      actions,
     }
   ) {
     const { linkService } = this;
@@ -195,12 +196,22 @@ class PDFOutlineViewer extends BaseTreeViewer {
       return;
     }
 
+    if (actions) {
+      this.eventBus.dispatch("scriptingneeded", { source: this });
+    }
+
     element.href = linkService.getDestinationHash(dest);
     element.onclick = evt => {
       this._updateCurrentTreeItem(evt.target.parentNode);
 
       if (dest) {
         linkService.goToDestination(dest);
+      } else if (actions) {
+        this.eventBus.dispatch("dispatcheventinsandbox", {
+          source: this,
+          detail: { id: "link", name: "Action", actions },
+          originalEvent: evt,
+        });
       }
       return false;
     };

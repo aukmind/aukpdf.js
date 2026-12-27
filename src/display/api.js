@@ -942,6 +942,7 @@ class PDFDocumentProxy {
    * @property {string | null} url
    * @property {string | undefined} unsafeUrl
    * @property {boolean | undefined} newWindow
+   * @property {Array<string> | undefined} actions - The JavaScript of the item.
    * @property {number | undefined} count
    * @property {Array<OutlineNode>} items
    */
