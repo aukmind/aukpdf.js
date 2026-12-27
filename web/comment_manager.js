@@ -95,6 +95,7 @@ class CommentManager {
   }
 
   setSidebarUiManager(uiManager) {
+    this.#popup.openedPopups.clear();
     this.#sidebar.setUIManager(uiManager);
   }
 
@@ -127,6 +128,10 @@ class CommentManager {
       this.selectComment(editor.uid);
     }
     this.#popup.toggle(editor, isSelected, visibility, isEditable);
+  }
+
+  openPopup(popup) {
+    this.#popup.open(popup);
   }
 
   destroyPopup() {
@@ -899,6 +904,8 @@ class CommentPopup {
 
   #time = null;
 
+  #title = null;
+
   #prevDragX = 0;
 
   #prevDragY = 0;
@@ -906,6 +913,9 @@ class CommentPopup {
   #posX = 0;
 
   #posY = 0;
+
+  // The popups which have been shown because they're open in the document.
+  openedPopups = new Set();
 
   #previousFocusedElement = null;
 
@@ -1023,9 +1033,13 @@ class CommentPopup {
 
     const separator = document.createElement("hr");
 
+    const title = (this.#title = document.createElement("div"));
+    title.className = "commentPopupTitle";
+    title.dir = "auto";
+
     const text = (this.#text = document.createElement("div"));
     text.className = "commentPopupText";
-    container.append(top, separator, text);
+    container.append(top, separator, title, text);
 
     // Make the dialog draggable.
     let pointerMoveAC;
@@ -1119,6 +1133,17 @@ class CommentPopup {
     this.sidebar.selectComment(null);
   }
 
+  /**
+   * Show a popup which is open in the document, the first time it's rendered.
+   */
+  open(popup) {
+    if (this.#visible || this.openedPopups.has(popup.uid)) {
+      return;
+    }
+    this.openedPopups.add(popup.uid);
+    this.toggle(popup, /* isSelected */ false, /* visibility */ true);
+  }
+
   toggle(editor, isSelected, visibility = undefined, isEditable = true) {
     if (!editor) {
       this.destroy();
@@ -1161,6 +1186,7 @@ class CommentPopup {
     });
 
     const {
+      titleObj,
       contentsObj,
       richText,
       creationDate,
@@ -1185,6 +1211,7 @@ class CommentPopup {
         this.#text
       );
     }
+    this.#title.textContent = titleObj?.str || "";
     const time = this.#time,
       dateObj = PDFDateString.toDateObject(modificationDate || creationDate);
     if (dateObj) {

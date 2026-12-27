@@ -739,6 +739,17 @@
     font-size: 15px;
     color: var(--comment-fg-color);
   }
+
+  .commentPopupTitle {
+    font: menu;
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--comment-fg-color);
+
+    &:empty {
+      display: none;
+    }
+  }
 }
 
 .commentPopupText,

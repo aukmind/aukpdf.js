@@ -720,6 +720,43 @@ describe("Comment", () => {
     });
   });
 
+  describe("Comment which is open in the document (issue 22802)", () => {
+    it("must check that the popup is shown once with its title", async () => {
+      await withPages(
+        "issue22802.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          const popupSelector = "#commentPopup:not(.hidden)";
+          await page.waitForSelector(popupSelector, { visible: true });
+          await waitForTextToBe(page, ".commentPopupTitle", "Disclaimer");
+          await waitForTextToBe(page, ".commentPopupText", "Open comment");
+
+          // Hide it and render the page again.
+          await page.hover(".underlineAnnotation + .annotationCommentButton");
+          await page.mouse.move(1, 1);
+          await page.waitForSelector(popupSelector, { hidden: true });
+          const handle = await createPromise(page, resolve => {
+            window.PDFViewerApplication.eventBus.on(
+              "annotationlayerrendered",
+              resolve,
+              { once: true }
+            );
+          });
+          await page.evaluate(() => {
+            window.PDFViewerApplication.pdfViewer.getPageView(0).reset();
+            window.PDFViewerApplication.forceRendering();
+          });
+          await awaitPromise(handle);
+          await page.waitForSelector(".annotationCommentButton");
+          expect(await page.$(popupSelector))
+            .withContext(`In ${browserName}`)
+            .toBeNull();
+        },
+        { zoom: "page-fit", options: { enableComment: true } }
+      );
+    });
+  });
+
   describe("Edit a comment of a non-editable annotation (issue 22208)", () => {
     const itemSelector = "#editorCommentsSidebarList li:first-child";
     const popupSelector = "#commentPopup";

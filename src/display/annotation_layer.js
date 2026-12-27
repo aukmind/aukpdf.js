@@ -3256,6 +3256,7 @@ class PopupElement {
     this.#parentRect = parentRect;
     this.#elements = elements;
     this.#commentManager = commentManager;
+    this.open = open;
     // The members of a group take their comment from the primary annotation.
     this.#firstElement =
       elements.find(e => e.data.replyType !== AnnotationReplyType.GROUP) ||
@@ -3449,6 +3450,7 @@ class PopupElement {
     const { richText, color, opacity, creationDate, modificationDate } =
       this.#firstElement.commentData;
     return {
+      titleObj: this.#titleObj,
       contentsObj: { str: this.comment },
       richText,
       color,
@@ -4953,6 +4955,12 @@ class AnnotationLayer {
       }
     }
     this.div.append(fragment);
+    if (this._commentManager) {
+      const element = this.#elements.find(e => e.popup?.open);
+      if (element) {
+        this._commentManager.openPopup(element.popup);
+      }
+    }
     await Promise.all(promises);
     if (this.#accessibilityManager) {
       const annotationIds = await this.#structTreeLayer?.getAnnotationIds();
