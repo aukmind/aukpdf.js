@@ -438,17 +438,9 @@ class FreeTextEditor extends AnnotationEditor {
     const buffer = [];
     const unwrapped = [];
     this.editorDiv.normalize();
-    let prevChild = null;
-    for (const child of this.editorDiv.childNodes) {
-      if (prevChild?.nodeType === Node.TEXT_NODE && child.nodeName === "BR") {
-        // It can happen if the user uses shift+enter to add a new line.
-        // If we don't skip it, we'll end up with an extra line (one for the
-        // text and one for the br element).
-        continue;
-      }
+    for (const child of this.#getLines()) {
       buffer.push(...this.#getVisualLines(child));
       unwrapped.push(FreeTextEditor.#getNodeContent(child));
-      prevChild = child;
     }
     const content = buffer.join("\n").trimEnd();
     this.#unwrapped = { content, text: unwrapped.join("\n").trimEnd() };
@@ -799,9 +791,11 @@ class FreeTextEditor extends AnnotationEditor {
   }
 
   static #getNodeContent(node) {
-    return (
-      node.nodeType === Node.TEXT_NODE ? node.nodeValue : node.innerText
-    ).replaceAll(EOL_PATTERN, "");
+    // Shift+enter can add a new line in the text itself, and the last one isn't
+    // displayed.
+    return (node.nodeType === Node.TEXT_NODE ? node.nodeValue : node.innerText)
+      .replaceAll(EOL_PATTERN, "\n")
+      .replace(/\n$/, "");
   }
 
   editorDivPaste(event) {
@@ -834,38 +828,26 @@ class FreeTextEditor extends AnnotationEditor {
     }
 
     // Collect the text before and after the caret.
+    const line = this.#moveCaretInLine(range);
     const { startContainer, startOffset } = range;
     const bufferBefore = [];
     const bufferAfter = [];
-    if (startContainer.nodeType === Node.TEXT_NODE) {
-      const parent = startContainer.parentElement;
-      bufferAfter.push(
-        startContainer.nodeValue.slice(startOffset).replaceAll(EOL_PATTERN, "")
-      );
-      if (parent !== this.editorDiv) {
-        let buffer = bufferBefore;
-        for (const child of this.editorDiv.childNodes) {
-          if (child === parent) {
-            buffer = bufferAfter;
-            continue;
-          }
-          buffer.push(FreeTextEditor.#getNodeContent(child));
-        }
-      }
-      bufferBefore.push(
-        startContainer.nodeValue
-          .slice(0, startOffset)
-          .replaceAll(EOL_PATTERN, "")
-      );
-    } else if (startContainer === this.editorDiv) {
-      let buffer = bufferBefore;
-      let i = 0;
-      for (const child of this.editorDiv.childNodes) {
-        if (i++ === startOffset) {
-          buffer = bufferAfter;
-        }
+    let buffer = bufferBefore;
+    for (const child of this.#getLines(line)) {
+      if (child !== line) {
         buffer.push(FreeTextEditor.#getNodeContent(child));
+        continue;
       }
+      const part = document.createRange();
+      part.selectNodeContents(line);
+      part.setEnd(startContainer, startOffset);
+      bufferBefore.push(part.toString().replaceAll(EOL_PATTERN, "\n"));
+      part.selectNodeContents(line);
+      part.setStart(startContainer, startOffset);
+      bufferAfter.push(
+        part.toString().replaceAll(EOL_PATTERN, "\n").replace(/\n$/, "")
+      );
+      buffer = bufferAfter;
     }
     this.#content = `${bufferBefore.join("\n")}${paste}${bufferAfter.join("\n")}`;
     this.#setContent();
@@ -885,6 +867,57 @@ class FreeTextEditor extends AnnotationEditor {
     }
     selection.removeAllRanges();
     selection.addRange(newRange);
+  }
+
+  /**
+   * Get the nodes containing the lines of text.
+   * @param {Node|null} [mustKeep]
+   * @returns {Array<Node>}
+   */
+  #getLines(mustKeep = null) {
+    const lines = [];
+    let prevChild = null;
+    for (const child of this.editorDiv.childNodes) {
+      // It can happen if the user uses shift+enter to add a new line.
+      // If we don't skip it, we'll end up with an extra line (one for the
+      // text and one for the br element).
+      if (
+        child === mustKeep ||
+        prevChild?.nodeType !== Node.TEXT_NODE ||
+        child.nodeName !== "BR"
+      ) {
+        lines.push(child);
+      }
+      prevChild = child;
+    }
+    return lines;
+  }
+
+  /**
+   * Make sure that the caret is in a line and not between two of them.
+   * @param {Range} range
+   * @returns {Node|null} The line, if any.
+   */
+  #moveCaretInLine(range) {
+    const { editorDiv } = this;
+    const { startContainer, startOffset } = range;
+    if (startContainer !== editorDiv) {
+      let line = startContainer;
+      while (line.parentNode !== editorDiv) {
+        line = line.parentNode;
+      }
+      return line;
+    }
+    const prev = editorDiv.childNodes[startOffset - 1];
+    const next = editorDiv.childNodes[startOffset];
+    const isAtEnd = !next || prev?.nodeType === Node.TEXT_NODE;
+    const line = isAtEnd ? prev : next;
+    if (!line) {
+      return null;
+    }
+    range.selectNodeContents(line);
+    range.collapse(/* toStart = */ !isAtEnd);
+    return line;
   }
 
   #setContent() {

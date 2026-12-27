@@ -3421,6 +3421,89 @@ describe("FreeText Editor", () => {
     });
   });
 
+  describe("Paste several lines", () => {
+    const typeKeys = async (page, keys) => {
+      for (const key of keys) {
+        if (key === "ShiftEnter") {
+          await page.keyboard.down("Shift");
+          await page.keyboard.press("Enter");
+          await page.keyboard.up("Shift");
+        } else {
+          await page.keyboard.press(key);
+        }
+      }
+    };
+
+    it("must check that the lines around the caret are kept", async () => {
+      await withPages(
+        "empty.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await switchToFreeText(page);
+          const { x, y } = await getRect(page, ".annotationEditorLayer");
+          await copyToClipboard(page, {
+            "text/html": "<b>X</b><br>Y",
+            "text/plain": "X\nY",
+          });
+
+          let id = 0;
+          for (const [keys, expected] of [
+            [["a", "Enter", "Enter", "b", "ArrowUp"], "a\nX\nY#\nb"],
+            [["a", "ShiftEnter", "ShiftEnter", "b", "ArrowUp"], "a\nX\nY#\nb"],
+            [["a", "Enter", "b", "ArrowUp"], "aX\nY#\nb"],
+            [["a", "Enter", "b", "ArrowUp", "Home"], "X\nY#a\nb"],
+            [["Enter", "b", "ArrowUp"], "X\nY#\nb"],
+            [["a", "Enter", "Enter"], "a\n\nX\nY#"],
+          ]) {
+            const editorSelector = getEditorSelector(id);
+            await page.mouse.click(x + 100, y + 50 + 100 * id);
+            await page.waitForSelector(editorSelector, { visible: true });
+            await typeKeys(page, keys);
+            await pasteFromClipboard(page, `${editorSelector} .internal`);
+            await page.waitForFunction(
+              sel => document.querySelector(sel).innerText.includes("X"),
+              {},
+              `${editorSelector} .internal`
+            );
+            await page.keyboard.type("#");
+            await commit(page);
+            await page.keyboard.press("Escape");
+            await waitForUnselectedEditor(page, editorSelector);
+            id++;
+
+            const values = await getSerialized(page, e => e.value);
+            expect(values.at(-1))
+              .withContext(`In ${browserName}, ${keys}`)
+              .toEqual(expected);
+          }
+        }
+      );
+    });
+
+    it("must check that the lines are kept when the font size changes", async () => {
+      await withPages(
+        "empty.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await switchToFreeText(page);
+          const { x, y } = await getRect(page, ".annotationEditorLayer");
+          await page.mouse.click(x + 100, y + 100);
+          await page.waitForSelector(getEditorSelector(0), { visible: true });
+          await typeKeys(page, ["a", "ShiftEnter", "ShiftEnter", "b"]);
+          await commit(page);
+          await page.evaluate(() => {
+            const input = document.getElementById("editorFreeTextFontSize");
+            input.value = "20";
+            input.dispatchEvent(new Event("input"));
+          });
+          const [{ value, fontSize }] = await getSerialized(page);
+          expect(fontSize).withContext(`In ${browserName}`).toEqual(20);
+          expect(value).withContext(`In ${browserName}`).toEqual("a\n\nb");
+        }
+      );
+    });
+  });
+
   describe("Update a freetext and scroll", () => {
     let pages;
 
