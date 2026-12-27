@@ -1883,3 +1883,36 @@ describe("Cells of a comb field (issue 14741)", () => {
     );
   });
 });
+
+describe("Popup next to the page edge (issue 6230)", () => {
+  let pages;
+  beforeEach(async () => {
+    pages = await loadAndWait(
+      "freetexts.pdf",
+      getAnnotationSelector("32R"),
+      "page-fit"
+    );
+  });
+  afterEach(async () => closePages(pages));
+
+  it("must stay in the page without covering its annotation", async () => {
+    await Promise.all(
+      pages.map(async ([browserName, page]) => {
+        const selector = getAnnotationSelector("32R");
+        await page.hover(selector);
+        const popupSelector = ".popupAnnotation:not([hidden])";
+        await page.waitForSelector(popupSelector, { visible: true });
+
+        const annotation = await getRect(page, selector);
+        const popup = await getRect(page, popupSelector);
+        const layer = await getRect(page, ".annotationLayer");
+        expect(popup.x + popup.width)
+          .withContext(`In ${browserName}`)
+          .toBeLessThanOrEqual(layer.x + layer.width + 1);
+        expect(popup.x + popup.width)
+          .withContext(`In ${browserName}`)
+          .toBeLessThanOrEqual(annotation.x + 1);
+      })
+    );
+  });
+});

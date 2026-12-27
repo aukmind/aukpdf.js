@@ -3341,8 +3341,6 @@ class PopupElement {
 
   #popupAbortController = null;
 
-  #position = null;
-
   #commentButton = null;
 
   #commentButtonPosition = null;
@@ -3851,9 +3849,6 @@ class PopupElement {
       contentsObj: this.#contentsObj,
       richText: this.#richText,
     };
-    if (rect) {
-      this.#position = null;
-    }
     if (popup && popup.text) {
       this.#richText = this.#makePopupContent(popup.text);
       this.#dateObj = PDFDateString.toDateObject(popup.date);
@@ -3872,7 +3867,6 @@ class PopupElement {
     this.#updates = null;
     this.#popup?.remove();
     this.#popup = null;
-    this.#position = null;
   }
 
   remove() {
@@ -3892,9 +3886,6 @@ class PopupElement {
   }
 
   #setPosition() {
-    if (this.#position !== null) {
-      return;
-    }
     const {
       page: { view },
       viewport: {
@@ -3920,19 +3911,31 @@ class PopupElement {
     ]);
 
     const HORIZONTAL_SPACE_AFTER_ANNOTATION = 5;
-    const parentWidth = useParentRect
-      ? rect[2] - rect[0] + HORIZONTAL_SPACE_AFTER_ANNOTATION
+    // See `.popupAnnotation` in annotation_layer_builder.css.
+    const MAX_WIDTH = 45;
+    const space = useParentRect
+      ? (100 * HORIZONTAL_SPACE_AFTER_ANNOTATION) / pageWidth
       : 0;
-    const popupLeft = normalizedRect[0] + parentWidth;
-    const popupTop = normalizedRect[1];
-    this.#position = [
-      (100 * (popupLeft - pageX)) / pageWidth,
-      (100 * (popupTop - pageY)) / pageHeight,
-    ];
+    const left = (100 * (normalizedRect[0] - pageX)) / pageWidth;
+    const right = useParentRect
+      ? (100 * (normalizedRect[2] - pageX)) / pageWidth
+      : left;
+    const top = (100 * (normalizedRect[1] - pageY)) / pageHeight;
+    const bottom = (100 * (normalizedRect[3] - pageY)) / pageHeight;
 
     const { style } = this.#container;
-    style.left = `${this.#position[0]}%`;
-    style.top = `${this.#position[1]}%`;
+    style.left = style.right = "auto";
+    style.top = `${top}%`;
+    if (right + space + MAX_WIDTH <= 100 || this.parentRotation % 180 !== 0) {
+      style.left = `${right + space}%`;
+    } else if (!useParentRect) {
+      style.right = 0;
+    } else if (left - space >= MAX_WIDTH) {
+      style.right = `${100 - left + space}%`;
+    } else {
+      style.right = `${Math.max(100 - right, 0)}%`;
+      style.top = `${bottom}%`;
+    }
   }
 
   /**
