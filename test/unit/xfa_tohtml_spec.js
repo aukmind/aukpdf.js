@@ -40,6 +40,32 @@ describe("XFAFactory", function () {
     return null;
   }
 
+  function createFactory(template) {
+    const xml = `
+<?xml version="1.0"?>
+<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">
+  <template xmlns="http://www.xfa.org/schema/xfa-template/3.3">
+    <subform name="root" layout="tb">
+      ${template}
+    </subform>
+  </template>
+  <xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/">
+    <xfa:data></xfa:data>
+  </xfa:datasets>
+</xdp:xdp>`;
+    const factory = new XFAFactory(new Map([["xdp:xdp", xml]]));
+    factory.setFonts([]);
+    return factory;
+  }
+
+  function createPageArea(name) {
+    return `
+      <pageArea name="${name}">
+        <contentArea w="456pt" h="100pt"/>
+        <medium stock="default" short="456pt" long="100pt"/>
+      </pageArea>`;
+  }
+
   describe("toHTML", function () {
     it("should convert some basic properties to CSS", async () => {
       const xml = `
@@ -1219,6 +1245,23 @@ describe("XFAFactory", function () {
       "b",
       "a",
       "b",
+    ]);
+  });
+
+  it("should lay out a form whose page areas are all in nested page sets", async () => {
+    const factory = createFactory(`
+      <pageSet>
+        <pageSet>${createPageArea("a")}</pageSet>
+        <pageSet>${createPageArea("b")}</pageSet>
+      </pageSet>
+      <draw w="1pt" h="80pt"><value><text>foo</text></value></draw>
+      <draw w="1pt" h="80pt"><value><text>bar</text></value></draw>`);
+
+    expect(await factory.getNumPages()).toEqual(2);
+    const pages = await factory.getPages();
+    expect(pages.children.map(page => page.attributes.xfaName)).toEqual([
+      "a",
+      "a",
     ]);
   });
 });

@@ -5461,59 +5461,20 @@ class Template extends XFAObject {
     const root = this.subform.children[0];
     root.pageSet[$cleanPage]();
 
-    const pageAreas = root.pageSet.pageArea.children;
     const mainHtml = {
       name: "div",
       children: [],
     };
 
-    let pageArea = null;
-    let breakBefore = null;
-    let breakBeforeTarget = null;
-    if (root.breakBefore.children.length >= 1) {
-      breakBefore = root.breakBefore.children[0];
-      breakBeforeTarget = breakBefore.target;
-    } else if (
-      root.subform.children.length >= 1 &&
-      root.subform.children[0].breakBefore.children.length >= 1
-    ) {
-      breakBefore = root.subform.children[0].breakBefore.children[0];
-      breakBeforeTarget = breakBefore.target;
-    } else if (root.break?.beforeTarget) {
-      breakBefore = root.break;
-      breakBeforeTarget = breakBefore.beforeTarget;
-    } else if (
-      root.subform.children.length >= 1 &&
-      root.subform.children[0].break?.beforeTarget
-    ) {
-      breakBefore = root.subform.children[0].break;
-      breakBeforeTarget = breakBefore.beforeTarget;
+    // The first page area can be in a nested page set.
+    let pageSet = root.pageSet;
+    while (pageSet.pageArea.children.length === 0) {
+      pageSet[$extra] = { numberOfUse: 1, pageIndex: -1, pageSetIndex: 0 };
+      pageSet = pageSet.pageSet.children[0];
     }
-
-    if (breakBefore) {
-      const target = this[$searchNode](
-        breakBeforeTarget,
-        breakBefore[$getParent]()
-      );
-      if (target instanceof PageArea) {
-        pageArea = target;
-        // Consume breakBefore.
-        breakBefore[$extra] = {};
-      }
-    }
-
-    pageArea ||= pageAreas[0];
-
-    pageArea[$extra] = {
-      numberOfUse: 1,
-    };
-
-    const pageAreaParent = pageArea[$getParent]();
-    pageAreaParent[$extra] = {
-      numberOfUse: 1,
-      pageIndex: pageAreaParent.pageArea.children.indexOf(pageArea),
-      pageSetIndex: 0,
-    };
+    pageSet[$extra] = { numberOfUse: 1, pageIndex: 0, pageSetIndex: 0 };
+    let pageArea = pageSet.pageArea.children[0];
+    pageArea[$extra] = { numberOfUse: 1 };
 
     let targetPageArea;
     let leader = null;
