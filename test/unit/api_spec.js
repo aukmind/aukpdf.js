@@ -10699,34 +10699,62 @@ have written that much by now. So, here’s to squashing bugs.`);
       });
     });
 
-    async function renderShading(shading, objects = []) {
+    async function renderContent(content, resources, objects) {
       const loadingTask = getDocument({
         data: buildSinglePagePdf(
           "/MediaBox [0 0 100 100] /Contents 4 0 R " +
-            "/Resources << /Shading << /S 5 0 R >> >>",
-          [streamObject("/S sh"), shading, ...objects]
+            `/Resources << ${resources} >>`,
+          [streamObject(content), ...objects]
         ),
       });
       const pdfDoc = await loadingTask.promise;
       const pdfPage = await pdfDoc.getPage(1);
       const viewport = pdfPage.getViewport({ scale: 1 });
       const { canvasFactory } = pdfDoc;
-      const canvasAndCtx = canvasFactory.create(
-        viewport.width,
-        viewport.height
-      );
+      const canvasAndCtx = canvasFactory.create(100, 100);
       await pdfPage.render({ canvas: canvasAndCtx.canvas, viewport }).promise;
-      const { data, width } = canvasAndCtx.context.getImageData(
-        0,
-        0,
-        viewport.width,
-        viewport.height
-      );
+      const { data } = canvasAndCtx.context.getImageData(0, 0, 100, 100);
       canvasFactory.destroy(canvasAndCtx);
       await loadingTask.destroy();
       return (x, y) =>
-        Array.from(data.subarray((y * width + x) * 4, (y * width + x) * 4 + 3));
+        Array.from(data.subarray((y * 100 + x) * 4, (y * 100 + x) * 4 + 3));
     }
+
+    const renderShading = (...objects) =>
+      renderContent("/S sh", "/Shading << /S 5 0 R >>", objects);
+
+    it("downscales an image made of fine dots to a uniform color", async function () {
+      const size = 583;
+      const lines = [0x55, 0xaa].map(byte =>
+        String.fromCharCode(byte).repeat(Math.ceil(size / 8))
+      );
+      const image = data =>
+        streamObject(
+          data,
+          `/Type /XObject /Subtype /Image /Width ${size} /Height ${size} ` +
+            "/BitsPerComponent 1 " +
+            (data === black ? "/ColorSpace /DeviceGray" : "/ImageMask true")
+        );
+      const black = "\0".repeat(Math.ceil(size / 8) * size);
+      const dots = Array.from({ length: size }, (_, i) => lines[i % 2]).join(
+        ""
+      );
+
+      const getPixel = await renderContent(
+        "q 40 0 0 40 0 0 cm /Dots Do Q q 40 0 0 40 60 60 cm /Black Do Q",
+        "/XObject << /Dots 5 0 R /Black 6 0 R >>",
+        [image(dots), image(black)]
+      );
+      for (let i = 1; i < 39; i++) {
+        const [value] = getPixel(i, 60 + i);
+        expect(Math.abs(value - 127))
+          .withContext(i)
+          .toBeLessThan(8);
+      }
+      // The last row and column must not become transparent.
+      expect(getPixel(99, 39)).toEqual([0, 0, 0]);
+      expect(getPixel(60, 0)).toEqual([0, 0, 0]);
+    });
 
     it("interpolates before applying the function of a mesh shading", async function () {
       // Two triangles from 0 at the left to 1 at the right.
@@ -10768,12 +10796,10 @@ have written that much by now. So, here’s to squashing bugs.`);
       const getPixel = await renderShading(
         "<< /ShadingType 1 /ColorSpace /DeviceGray /Domain [0 1 0 1000] " +
           "/Matrix [100 0 0 1 0 0] /Function 6 0 R >>",
-        [
-          streamObject(
-            "{ exch pop 5 div dup floor sub 0.15 lt { 0 } { 1 } ifelse }",
-            "/FunctionType 4 /Domain [0 1 0 1000] /Range [0 1]"
-          ),
-        ]
+        streamObject(
+          "{ exch pop 5 div dup floor sub 0.15 lt { 0 } { 1 } ifelse }",
+          "/FunctionType 4 /Domain [0 1 0 1000] /Range [0 1]"
+        )
       );
       let lineCount = 0;
       for (let y = 0; y < 100; y += 5) {

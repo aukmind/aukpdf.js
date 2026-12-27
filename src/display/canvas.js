@@ -555,6 +555,21 @@ const LINE_JOIN_STYLES = ["miter", "round", "bevel"];
 const NORMAL_CLIP = {};
 const EO_CLIP = {};
 
+function drawDownscaledImage(ctx, img, width, height, newWidth, newHeight) {
+  const right = Math.ceil(newWidth) - 1;
+  const bottom = Math.ceil(newHeight) - 1;
+  // Fill the last pixels, when the image only covers a part of them.
+  if (newWidth !== right + 1) {
+    const x = Math.ceil(width) - 1;
+    ctx.drawImage(img, x, 0, 1, height, right, 0, 1, newHeight);
+  }
+  if (newHeight !== bottom + 1) {
+    const y = Math.ceil(height) - 1;
+    ctx.drawImage(img, 0, y, width, 1, 0, bottom, right + 1, 1);
+  }
+  ctx.drawImage(img, 0, 0, width, height, 0, 0, newWidth, newHeight);
+}
+
 class CanvasGraphics {
   // The least recently used image comes first.
   #scaledImages = new Map();
@@ -944,16 +959,18 @@ class CanvasGraphics {
       hs = heightScale,
       pw = width,
       ph = height;
+    // Always halve exactly, even if the size is odd, since a slightly different
+    // factor makes a moiré of the images made of fine dots (issue 2922).
     while ((ws > 2 && pw > 1) || (hs > 2 && ph > 1)) {
       let nw = pw,
         nh = ph;
       if (ws > 2 && pw > 1) {
-        nw = Math.ceil(pw / 2);
-        ws /= pw / nw;
+        nw = pw / 2;
+        ws /= 2;
       }
       if (hs > 2 && ph > 1) {
-        nh = Math.ceil(ph / 2);
-        hs /= ph / nh;
+        nh = ph / 2;
+        hs /= 2;
       }
       scaleSteps.push({ newWidth: nw, newHeight: nh });
       pw = nw;
@@ -970,7 +987,10 @@ class CanvasGraphics {
       const scaledImages = this.#scaledImages;
       const cached = scaledImages.get(img);
       scaledImages.delete(img);
-      if (cached?.canvas.width === pw && cached.canvas.height === ph) {
+      if (
+        cached?.canvas.width === Math.ceil(pw) &&
+        cached.canvas.height === Math.ceil(ph)
+      ) {
         scaledImages.set(img, cached);
         return {
           img: cached.canvas,
@@ -994,15 +1014,15 @@ class CanvasGraphics {
 
     if (scaleSteps.length === 1) {
       const { newWidth, newHeight } = scaleSteps[0];
-      const tmpCanvas = this.canvasFactory.create(newWidth, newHeight);
-      tmpCanvas.context.drawImage(
+      const tmpCanvas = this.canvasFactory.create(
+        Math.ceil(newWidth),
+        Math.ceil(newHeight)
+      );
+      drawDownscaledImage(
+        tmpCanvas.context,
         img,
-        0,
-        0,
         width,
         height,
-        0,
-        0,
         newWidth,
         newHeight
       );
@@ -1024,15 +1044,16 @@ class CanvasGraphics {
     let source = img;
 
     for (const { newWidth, newHeight } of scaleSteps) {
-      this.canvasFactory.reset(writeEntry, newWidth, newHeight);
-      writeEntry.context.drawImage(
+      this.canvasFactory.reset(
+        writeEntry,
+        Math.ceil(newWidth),
+        Math.ceil(newHeight)
+      );
+      drawDownscaledImage(
+        writeEntry.context,
         source,
-        0,
-        0,
         paintWidth,
         paintHeight,
-        0,
-        0,
         newWidth,
         newHeight
       );
@@ -1061,6 +1082,7 @@ class CanvasGraphics {
     const currentTransform = getCurrentTransform(ctx);
 
     let cache, cacheKey, scaled, maskCanvas;
+    let scaledWidth, scaledHeight;
     if ((img.bitmap || img.data) && img.count > 1) {
       const mainKey = img.bitmap || img.data.buffer;
       // We're reusing the same image several times, so we can cache it.
@@ -1093,7 +1115,9 @@ class CanvasGraphics {
           offsetY,
         };
       }
-      scaled = cachedImage;
+      if (cachedImage) {
+        ({ scaled, scaledWidth, scaledHeight } = cachedImage);
+      }
     }
 
     if (!scaled) {
@@ -1140,6 +1164,8 @@ class CanvasGraphics {
         getCurrentTransformInverse(fillCtx)
       );
       scaled = scaleResult.img;
+      scaledWidth = scaleResult.paintWidth;
+      scaledHeight = scaleResult.paintHeight;
       scaledEntry = scaleResult.tmpCanvas;
       if (scaled !== maskCanvas.canvas) {
         // _scaleImage created a new canvas; maskCanvas is no longer needed.
@@ -1147,7 +1173,7 @@ class CanvasGraphics {
         maskCanvas = null;
       }
       if (cache && isPatternFill) {
-        cache.set(cacheKey, scaled);
+        cache.set(cacheKey, { scaled, scaledWidth, scaledHeight });
         scaledEntry = null; // bitmap cache owns the canvas now
         maskCanvas = null; // bitmap cache may own maskCanvas.canvas (= scaled)
       }
@@ -1164,8 +1190,8 @@ class CanvasGraphics {
       scaled,
       0,
       0,
-      scaled.width,
-      scaled.height,
+      scaledWidth,
+      scaledHeight,
       0,
       0,
       width,
