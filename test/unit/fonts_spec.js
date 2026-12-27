@@ -168,7 +168,12 @@ describe("Font", () => {
     const fetchBuiltInCMap = name =>
       fetchBuiltInCMapHelper(binaryDataFactory, /* cMapPacked = */ true, name);
 
-    async function getGlyphs(cMapName, charCodes, unicodes = charCodes) {
+    async function getGlyphs(
+      cMapName,
+      charCodes,
+      unicodes = charCodes,
+      ordering = null
+    ) {
       const cMap = await CMapFactory.create({
         encoding: Name.get(cMapName),
         fetchBuiltInCMap,
@@ -187,6 +192,7 @@ describe("Font", () => {
           vertical: cMap.vertical,
           cMap,
           cidEncoding: cMapName,
+          cidSystemInfo: ordering && { registry: "Adobe", ordering },
           toUnicode: new ToUnicodeMap(toUnicode),
           differences: new Map(),
           defaultEncoding: [],
@@ -251,6 +257,22 @@ describe("Font", () => {
       expect(glyphs).toEqual([
         { fontChar: "、", isRotated: false },
         { fontChar: "〜", isRotated: false },
+      ]);
+    });
+
+    it("should use the vertical CIDs in a horizontal font (issue 12350)", async () => {
+      // 633 is the CID of U+3001 for horizontal writing.
+      const glyphs = await getGlyphs(
+        "Identity-H",
+        [7887, 7891, 633],
+        [0x3001, 0x30fc, 0x3001],
+        "Japan1"
+      );
+
+      expect(glyphs).toEqual([
+        { fontChar: "︑", isRotated: false },
+        { fontChar: "ー", isRotated: true },
+        { fontChar: "、", isRotated: false },
       ]);
     });
 

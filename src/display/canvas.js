@@ -2952,32 +2952,31 @@ class CanvasGraphics {
         width = -vmetric[0];
         scaledX = vx / fontSizeScale;
         scaledY = (x + vy) / fontSizeScale;
-        if (glyph.isRotated) {
-          // Anchor at 880 - 1000 / 2 = 380 glyph units above the horizontal
-          // baseline. Use ink bounds to center the glyph across the column.
-          measure = ctx.measureText(character);
-          const glyphScale = widthAdvanceScale / fontSizeScale;
-          const halfWidth = (glyph.width / 2) * glyphScale;
-          const centerX = scaledX + halfWidth;
-          // Convert to the 90-degree clockwise frame: (x, y) -> (y, -x).
-          scaledX =
-            scaledY -
-            (DEFAULT_VERTICAL_ORIGIN_Y - DEFAULT_VERTICAL_ADVANCE / 2) *
-              glyphScale -
-            halfWidth;
-          scaledY =
-            (measure.actualBoundingBoxAscent -
-              measure.actualBoundingBoxDescent) /
-              2 -
-            centerX;
-
-          restoreNeeded = true;
-          ctx.save();
-          ctx.rotate(Math.PI / 2);
-        }
       } else {
         scaledX = x / fontSizeScale;
         scaledY = 0;
+      }
+      if (glyph.isRotated) {
+        // Anchor at 880 - 1000 / 2 = 380 glyph units above the horizontal
+        // baseline. Use ink bounds to center the glyph across the column.
+        measure = ctx.measureText(character);
+        const glyphScale = widthAdvanceScale / fontSizeScale;
+        const halfWidth = (glyph.width / 2) * glyphScale;
+        const centerX = scaledX + halfWidth;
+        // Convert to the 90-degree clockwise frame: (x, y) -> (y, -x).
+        scaledX =
+          scaledY -
+          (DEFAULT_VERTICAL_ORIGIN_Y - DEFAULT_VERTICAL_ADVANCE / 2) *
+            glyphScale -
+          halfWidth;
+        scaledY =
+          (measure.actualBoundingBoxAscent - measure.actualBoundingBoxDescent) /
+            2 -
+          centerX;
+
+        restoreNeeded = true;
+        ctx.save();
+        ctx.rotate(Math.PI / 2);
       }
 
       // Fit rotated glyphs using their horizontal width; the vertical advance

@@ -222,6 +222,14 @@ const VERTICAL_ROTATED_CHARS = new Set([
   0xff60, // FULLWIDTH RIGHT WHITE PARENTHESIS
 ]);
 
+// The first and last CIDs of the glyphs for vertical writing.
+const VERTICAL_CIDS = new Map([
+  ["CNS1", [13646, 13647]],
+  ["GB1", [7704, 7711]],
+  ["Japan1", [7887, 7917]],
+  ["Korea1", [8056, 8093]],
+]);
+
 // To disable Type3 compilation, set the value to `-1`.
 const MAX_SIZE_TO_COMPILE = 1000;
 
@@ -400,5 +408,6 @@ export {
   recoverGlyphName,
   SEAC_ANALYSIS_ENABLED,
   type1FontGlyphMapping,
+  VERTICAL_CIDS,
   VERTICAL_ROTATED_CHARS,
 };

@@ -32,6 +32,7 @@ import {
   normalizeFontName,
   recoverGlyphName,
   SEAC_ANALYSIS_ENABLED,
+  VERTICAL_CIDS,
   VERTICAL_ROTATED_CHARS,
 } from "./fonts_utils.js";
 import {
@@ -1157,6 +1158,8 @@ class Font {
 
   #isCFFCompiled = false;
 
+  #verticalCIDs;
+
   // Unlike `missingFile`, still set when a generated font replaces this one.
   #withoutFile = false;
 
@@ -1251,6 +1254,7 @@ class Font {
     }
 
     this.cidEncoding = properties.cidEncoding || "";
+    this.#verticalCIDs = VERTICAL_CIDS.get(properties.cidSystemInfo?.ordering);
     if (this.vertical) {
       this.vmetrics = properties.vmetrics;
       this.defaultVMetrics = properties.defaultVMetrics;
@@ -3949,14 +3953,16 @@ class Font {
     let isRotated = false;
     if (
       this.#withoutFile &&
-      this.vertical &&
       fontChar.length === 1 &&
       this.#hasVerticalVariant(charcode)
     ) {
       const charCode = fontChar.charCodeAt(0);
       const vertical = getVerticalPresentationForm()[charCode];
       if (vertical) {
-        fontChar = unicode = String.fromCharCode(vertical);
+        fontChar = String.fromCharCode(vertical);
+        if (this.vertical) {
+          unicode = fontChar;
+        }
       } else {
         isRotated = VERTICAL_ROTATED_CHARS.has(charCode);
       }
@@ -4008,6 +4014,12 @@ class Font {
 
   #hasVerticalVariant(charcode) {
     const { cMap } = this;
+    if (!this.vertical) {
+      // Some documents place each glyph for vertical writing themselves.
+      const [first, last] = this.#verticalCIDs ?? [];
+      const cid = cMap?.lookup(charcode);
+      return cid >= first && cid <= last;
+    }
     if (!cMap?.builtInCMap) {
       return true;
     }
