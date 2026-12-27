@@ -902,6 +902,8 @@ class Page {
           );
         }
 
+        const [x0, y0, x1, y1] = this.view;
+        const maxCanvasArea = 4 * (x1 - x0) * (y1 - y0);
         const sortedAnnotations = [];
         let popupAnnotations, widgetAnnotations;
         // Ensure that PopupAnnotations are handled last, since they depend on
@@ -917,6 +919,10 @@ class Page {
           if (annotation instanceof PopupAnnotation) {
             (popupAnnotations ||= []).push(annotation);
             continue;
+          }
+          if (annotation.width * annotation.height > maxCanvasArea) {
+            // Draw it on the page, its own canvas could exhaust the memory.
+            annotation.data.hasOwnCanvas = false;
           }
           sortedAnnotations.push(annotation);
         }

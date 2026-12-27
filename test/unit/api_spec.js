@@ -5137,6 +5137,25 @@ describe("api", function () {
       ]);
     });
 
+    it("must not use a canvas for a huge annotation (issue 16197)", async function () {
+      const loadingTask = getDocument(
+        buildGetDocumentParams("issue16197_reduced.pdf")
+      );
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+
+      const annotations = await pdfPage.getAnnotations();
+      expect(annotations.map(data => data.hasOwnCanvas)).toEqual([true, false]);
+
+      const { argsArray, fnArray } = await pdfPage.getOperatorList();
+      const ownCanvas = argsArray
+        .filter((_, i) => fnArray[i] === OPS.beginAnnotation)
+        .map(args => args[4]);
+      expect(ownCanvas).toEqual([true, false]);
+
+      await loadingTask.destroy();
+    });
+
     it("gets annotations containing relative URLs (bug 766086)", async function () {
       const filename = "bug766086.pdf";
 
