@@ -2943,4 +2943,31 @@ describe("PDF viewer", () => {
       );
     });
   });
+
+  describe("Drag and drop of a file", () => {
+    it("must let the browser choose the drop effect (issue 19979)", async () => {
+      await withPages(
+        "empty.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const result = await page.evaluate(() => {
+            // The properties of a real `DataTransfer` are only updated during
+            // a drag and drop operation.
+            const dataTransfer = {
+              items: [{ type: "application/pdf" }],
+              effectAllowed: "copyLink",
+              dropEffect: "copy",
+            };
+            const event = new Event("dragover", { cancelable: true });
+            event.dataTransfer = dataTransfer;
+            document.getElementById("viewerContainer").dispatchEvent(event);
+            return [event.defaultPrevented, dataTransfer.dropEffect];
+          });
+          expect(result)
+            .withContext(`In ${browserName}`)
+            .toEqual([true, "copy"]);
+        }
+      );
+    });
+  });
 });
