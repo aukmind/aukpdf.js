@@ -15,6 +15,7 @@
 
 import { makeMap, shadow, unreachable } from "../shared/util.js";
 import { AnnotationEditor } from "./editor/editor.js";
+import { ColorConverters } from "../shared/scripting_utils.js";
 import { MurmurHash3_64 } from "../shared/murmurhash3.js";
 
 const SerializableEmpty = Object.freeze({
@@ -22,6 +23,15 @@ const SerializableEmpty = Object.freeze({
   hash: "",
   transfer: undefined,
 });
+
+const SCRIPT_COLORS = new Map([
+  ["bgColor", "backgroundColor"],
+  ["fillColor", "backgroundColor"],
+  ["fgColor", "color"],
+  ["textColor", "color"],
+  ["borderColor", "borderColor"],
+  ["strokeColor", "borderColor"],
+]);
 
 /**
  * Clones the bitmap of a stored value so that, unlike an `AnnotationEditor`
@@ -154,6 +164,34 @@ class AnnotationStorage {
       (this.#editorsMap ||= new Map()).set(value.annotationElementId, value);
       this.onAnnotationEditor?.(value.constructor._type);
     }
+  }
+
+  /**
+   * Set the properties given by a script, with the names and the values which
+   * are used to render, print and save.
+   * @param {string} key
+   * @param {object} detail
+   */
+  setScriptValue(key, detail) {
+    const value = {};
+    for (const [name, val] of Object.entries(detail)) {
+      if (name === "display") {
+        // 0 = visible, 1 = hidden, 2 = noPrint and 3 = noView.
+        value.noView = val % 2 === 1;
+        value.noPrint = val === 1 || val === 2;
+      } else if (name === "hidden") {
+        value.noView = value.noPrint = val;
+      } else if (name === "print") {
+        value.noPrint = !val;
+      } else if (SCRIPT_COLORS.has(name)) {
+        const [type, ...components] = val;
+        value[SCRIPT_COLORS.get(name)] =
+          ColorConverters[`${type}_rgb`](components);
+      } else {
+        value[name] = val;
+      }
+    }
+    this.setValue(key, value);
   }
 
   /**

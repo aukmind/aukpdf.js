@@ -3108,6 +3108,97 @@ describe("Interaction", () => {
     });
   });
 
+  describe("in scripted_fields.pdf", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait("scripted_fields.pdf", getSelector("10R"));
+      await Promise.all(pages.map(([, page]) => waitForScripting(page)));
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must keep what a script sets before the page of the fields renders", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await page.click(getSelector("10R"));
+          await waitForSandboxTrip(page);
+
+          const saved = await page.evaluate(async () => {
+            const { pdfDocument } = window.PDFViewerApplication;
+            const { length } = await pdfDocument.getData();
+            const data = await pdfDocument.saveDocument();
+            // Only look at the incremental update.
+            return new TextDecoder("latin1")
+              .decode(data.subarray(length))
+              .matchAll(/^(1[1-5]) 0 obj([\s\S]*?)endobj/gm)
+              .map(([, id, obj]) => [
+                id,
+                obj.match(/\/F (\d)/)[1],
+                obj.match(/\/MK << (.*?)>>/)?.[1],
+              ])
+              .toArray();
+          });
+          expect(saved)
+            .withContext(`In ${browserName}`)
+            .toEqual([
+              ["11", "6", undefined],
+              ["12", "4", undefined],
+              ["13", "0", undefined],
+              ["14", "4", "/BC [0 0 1] /BG [1 0 0]"],
+              ["15", "4", "/R 90"],
+            ]);
+
+          const getStyles = async () => {
+            await page.waitForSelector(getSelector("15R"));
+            return page.evaluate(
+              selectors =>
+                selectors.map(selector => {
+                  const element = document.querySelector(selector);
+                  const { visibility, backgroundColor, borderColor } =
+                    getComputedStyle(element);
+                  const { mainRotation } = element.closest("section").dataset;
+                  return [
+                    visibility,
+                    backgroundColor,
+                    borderColor,
+                    mainRotation,
+                  ].join();
+                }),
+              ["11R", "12R", "14R", "15R"].map(getSelector)
+            );
+          };
+          const transparent = "rgba(0, 0, 0, 0)";
+          const expected = [
+            `hidden,${transparent},${transparent},`,
+            `visible,${transparent},${transparent},`,
+            "visible,rgb(255, 0, 0),rgb(0, 0, 255),",
+            `visible,${transparent},${transparent},270`,
+          ];
+
+          await page.evaluate(() => {
+            window.PDFViewerApplication.page = 5;
+          });
+          expect(await getStyles())
+            .withContext(`In ${browserName}`)
+            .toEqual(expected);
+
+          // Render the page from scratch.
+          await page.evaluate(() => {
+            const { pdfViewer } = window.PDFViewerApplication;
+            pdfViewer.getPageView(4).destroy();
+            pdfViewer.update();
+          });
+          expect(await getStyles())
+            .withContext(`In ${browserName}`)
+            .toEqual(expected);
+        })
+      );
+    });
+  });
+
   describe("in scripted_buttons.pdf", () => {
     let pages;
 

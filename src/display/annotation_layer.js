@@ -609,9 +609,7 @@ class AnnotationElement {
       const colorArray = color.slice(1);
       event.target.style[styleName] =
         ColorConverters[`${colorType}_HTML`](colorArray);
-      this.annotationStorage.setValue(this.data.id, {
-        [styleName]: ColorConverters[`${colorType}_rgb`](colorArray),
-      });
+      this.annotationStorage.setScriptValue(this.data.id, { [jsName]: color });
     };
 
     return shadow(this, "_commonActions", {
@@ -621,23 +619,16 @@ class AnnotationElement {
         // 0 = visible, 1 = hidden, 2 = noPrint and 3 = noView.
         const hidden = display % 2 === 1;
         this.container.style.visibility = hidden ? "hidden" : "visible";
-        this.annotationStorage.setValue(this.data.id, {
-          noView: hidden,
-          noPrint: display === 1 || display === 2,
-        });
+        this.annotationStorage.setScriptValue(this.data.id, { display });
       },
       print: event => {
-        this.annotationStorage.setValue(this.data.id, {
-          noPrint: !event.detail.print,
-        });
+        const { print } = event.detail;
+        this.annotationStorage.setScriptValue(this.data.id, { print });
       },
       hidden: event => {
         const { hidden } = event.detail;
         this.container.style.visibility = hidden ? "hidden" : "visible";
-        this.annotationStorage.setValue(this.data.id, {
-          noPrint: hidden,
-          noView: hidden,
-        });
+        this.annotationStorage.setScriptValue(this.data.id, { hidden });
       },
       focus: event => {
         setTimeout(() => {
@@ -779,15 +770,29 @@ class AnnotationElement {
       return;
     }
 
-    const commonActions = this._commonActions;
-    for (const [actionName, detail] of Object.entries(storedData)) {
-      if (commonActions[actionName]) {
-        this._dispatchEventFromSandbox(commonActions, {
-          detail: { [actionName]: detail },
+    for (const name of ["backgroundColor", "borderColor", "color"]) {
+      const color = storedData[name];
+      if (color) {
+        element.style[name] =
+          color[0] === null ? "transparent" : `rgb(${color.join(" ")})`;
+      }
+    }
+    const { noView, rotation } = storedData;
+    if (rotation !== undefined) {
+      this.setRotation(rotation);
+    }
+    if (rotation !== undefined || noView !== undefined) {
+      this._notifyLayoutChange();
+    }
+
+    for (const name of ["focus", "readonly", "required", "userName"]) {
+      if (name in storedData) {
+        this._dispatchEventFromSandbox(this._commonActions, {
+          detail: { [name]: storedData[name] },
           target: element,
         });
         // The action has been consumed: no need to keep it.
-        delete storedData[actionName];
+        delete storedData[name];
       }
     }
   }
@@ -4822,7 +4827,8 @@ class AnnotationLayer {
       }
 
       const rendered = element.render();
-      if (data.hidden) {
+      const stored = element.annotationStorage.getRawValue(data.id);
+      if (stored?.noView ?? data.hidden) {
         rendered.style.visibility = "hidden";
       }
       element.updateOC(optionalContentConfig);
