@@ -13,8 +13,13 @@
  * limitations under the License.
  */
 
+import {
+  buildGetDocumentParams,
+  buildSinglePagePdf,
+  streamObject,
+} from "./test_utils.js";
 import { getDocument, PDFPageProxy } from "../../src/display/api.js";
-import { buildGetDocumentParams } from "./test_utils.js";
+import { OPS } from "../../src/shared/util.js";
 import { PixelsPerInch } from "../../src/display/display_utils.js";
 
 describe("dependencies tracking", function () {
@@ -76,5 +81,56 @@ describe("dependencies tracking", function () {
     });
 
     await loadingTask.destroy();
+  });
+
+  async function getOperationBBoxes(content, resources, objects = []) {
+    const loadingTask = getDocument({
+      data: buildSinglePagePdf(
+        `/MediaBox [0 0 100 100] /Contents 4 0 R /Resources << ${resources} >>`,
+        [streamObject(content), ...objects]
+      ),
+      disableWorkerRendering: true,
+    });
+    const pdfDocument = await loadingTask.promise;
+    const page = await pdfDocument.getPage(1);
+    const { canvas } = pdfDocument.canvasFactory.create(100, 100);
+    await page.render({
+      canvas,
+      viewport: page.getViewport({ scale: 1 }),
+      recordOperations: true,
+    }).promise;
+
+    const { fnArray } = await page.getOperatorList();
+    const bboxes = page.recordedBBoxes;
+    await loadingTask.destroy();
+    return { fnArray, bboxes };
+  }
+
+  it("records the area painted by a path that's also used for clipping", async () => {
+    const { fnArray, bboxes } = await getOperationBBoxes(
+      "50 50 25 25 re W f 0 0 10 10 re W n",
+      ""
+    );
+    const painted = fnArray.indexOf(OPS.constructPath);
+    expect(bboxes.isEmpty(painted)).toBeFalse();
+    expect(bboxes.minX(painted)).toBeCloseTo(0.5, 1);
+    expect(bboxes.maxX(painted)).toBeCloseTo(0.75, 1);
+    expect(bboxes.isEmpty(fnArray.lastIndexOf(OPS.constructPath))).toBeTrue();
+  });
+
+  it("doesn't make later operations depend on a text filled with a pattern", async () => {
+    const { fnArray, bboxes } = await getOperationBBoxes(
+      "/Pattern cs /P1 scn BT /F1 10 Tf 5 5 Td (A) Tj ET 0 g 80 80 10 10 re f",
+      "/Pattern << /P1 5 0 R >> /Font << /F1 << /Type /Font " +
+        "/Subtype /Type1 /BaseFont /Helvetica >> >>",
+      [
+        streamObject(
+          "1 0 0 rg 0 0 5 5 re f",
+          "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 " +
+            "/BBox [0 0 5 5] /XStep 5 /YStep 5 /Resources << >>"
+        ),
+      ]
+    );
+    expect(bboxes.maxX(fnArray.indexOf(OPS.showText))).toBeLessThan(0.5);
   });
 });

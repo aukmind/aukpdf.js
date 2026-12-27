@@ -662,13 +662,14 @@ class TilingPattern {
 
     this.setFillAndStrokeStyleToContext(graphics, this.paintType, this.color);
 
+    // Later operations must not depend on the tile's transform.
+    graphics.dependencyTracker?.save();
     // 0: sub-ops are indexed under the top-level opIdx from
     // createCanvasGraphics.
     graphics.transform(0, ...transform);
 
     // Required to balance the save/restore in CanvasGraphics beginDrawing.
     tmpCtx.save();
-    graphics.dependencyTracker?.save();
 
     this.clipBbox(graphics, x0, y0, x1, y1);
     graphics.baseTransform = getCurrentTransform(graphics.ctx);

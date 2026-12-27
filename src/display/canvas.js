@@ -2481,7 +2481,7 @@ class CanvasGraphics {
   }
 
   endPath(opIdx, path) {
-    this.consumePath(opIdx, path);
+    this.consumePath(opIdx, path, undefined, /* isPainted = */ false);
   }
 
   rawFillPath(opIdx, path) {
@@ -4472,7 +4472,7 @@ class CanvasGraphics {
 
   // Helper functions
 
-  consumePath(opIdx, path, clipBox) {
+  consumePath(opIdx, path, clipBox, isPainted = true) {
     const isEmpty = this.current.isEmptyClip();
     if (this.pendingClip) {
       this.current.updateClipFromPath();
@@ -4490,6 +4490,9 @@ class CanvasGraphics {
         }
       }
       this.pendingClip = null;
+      if (isPainted) {
+        this.dependencyTracker?.recordOperation(opIdx, /* preserve = */ true);
+      }
       this.dependencyTracker
         ?.bboxToClipBoxDropOperation(opIdx)
         .recordFutureForcedDependency("clipPath", opIdx);
