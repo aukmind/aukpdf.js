@@ -616,17 +616,22 @@ class PDFPageView extends BasePDFPageView {
     }
     div.removeAttribute("data-loaded");
 
-    if (annotationLayerNode) {
-      // Hide the annotation layer until all elements are resized
-      // so they are not displayed on the already resized page.
+    // Hide the layers until all elements are resized, so they are not displayed
+    // on the already resized page. When only the scale changes a focused form
+    // stays visible, since hiding it would lose the focus.
+    const canHide = node =>
+      node &&
+      !(
+        node.contains(document.activeElement) &&
+        node.getAttribute("data-main-rotation") === `${this.viewport.rotation}`
+      );
+    if (canHide(annotationLayerNode)) {
       this.annotationLayer.hide();
     }
     if (annotationEditorLayerNode) {
       this.annotationEditorLayer.hide();
     }
-    if (xfaLayerNode) {
-      // Hide the XFA layer until all elements are resized
-      // so they are not displayed on the already resized page.
+    if (canHide(xfaLayerNode)) {
       this.xfaLayer.hide();
     }
     if (textLayerNode) {
