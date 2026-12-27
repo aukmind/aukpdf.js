@@ -137,6 +137,19 @@ function getUserEventInfo(event) {
   };
 }
 
+let textMeasurementCtx = null;
+
+/**
+ * @param {string} text
+ * @param {string} fontFamily
+ * @returns {number} The width of the text for a font size of 1.
+ */
+function getTextWidth(text, fontFamily) {
+  textMeasurementCtx ||= document.createElement("canvas").getContext("2d");
+  textMeasurementCtx.font = `100px ${fontFamily}`;
+  return textMeasurementCtx.measureText(text).width / 100;
+}
+
 /**
  * @typedef {object} AnnotationElementParameters
  * @property {object} data
@@ -1679,6 +1692,7 @@ class WidgetAnnotationElement extends AnnotationElement {
         roundToOneDecimal(height / LINE_FACTOR)
       );
     }
+    this._fontSize = computedFontSize;
     style.fontSize = `calc(${computedFontSize}px * var(--total-scale-factor))`;
 
     style.color = Util.makeHexColor(...fontColor);
@@ -1720,6 +1734,23 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
 
   _getSandboxActions(actions) {
     return actions;
+  }
+
+  get #fieldWidth() {
+    return this.data.rotation % 180 === 0 ? this.width : this.height;
+  }
+
+  /**
+   * Shrink an auto-sized text to the width of the field.
+   */
+  #fitText(element) {
+    const MIN_FONT_SIZE = 4;
+    const PADDING = 6;
+    const fontSize = Math.max(
+      MIN_FONT_SIZE,
+      (this.#fieldWidth - PADDING) / getTextWidth(element.value, "sans-serif")
+    );
+    element.style.fontSize = `calc(${Math.min(fontSize, this._fontSize)}px * var(--total-scale-factor))`;
   }
 
   render() {
@@ -2138,9 +2169,21 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
         element.addEventListener("blur", blurListener);
       }
 
+      const onValueChange = callback => {
+        callback();
+        for (const evt of [
+          "input",
+          "focus",
+          "blur",
+          "resetform",
+          "updatefromsandbox",
+        ]) {
+          element.addEventListener(evt, callback);
+        }
+      };
+
       if (this.data.comb) {
-        const fieldWidth = this.data.rect[2] - this.data.rect[0];
-        const combWidth = fieldWidth / maxLen;
+        const combWidth = this.#fieldWidth / maxLen;
 
         element.classList.add("comb");
         element.style.setProperty(
@@ -2161,16 +2204,18 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
               `${alignment === 1 ? free >> 1 : free}`
             );
           };
-          setCombOffset();
-          for (const evt of [
-            "input",
-            "blur",
-            "resetform",
-            "updatefromsandbox",
-          ]) {
-            element.addEventListener(evt, setCombOffset);
-          }
+          onValueChange(setCombOffset);
         }
+      }
+
+      this._setTextStyle(element);
+      const { defaultAppearanceData, multiLine, comb, combo, password } =
+        this.data;
+      if (
+        !defaultAppearanceData.fontSize &&
+        !(multiLine || comb || combo || password)
+      ) {
+        onValueChange(() => this.#fitText(element));
       }
     } else {
       element = document.createElement("div");
@@ -2184,9 +2229,9 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
       if (this.data.hasOwnCanvas) {
         element.hidden = true;
       }
+      this._setTextStyle(element);
     }
 
-    this._setTextStyle(element);
     this._setBackgroundColor(element);
     this._setDefaultPropertiesFromJS(element);
 

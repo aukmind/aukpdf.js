@@ -36,4 +36,44 @@ describe("Text field", () => {
       );
     });
   });
+
+  describe("Text wider than its field (issues 15605, 15005 and 14812)", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait("issue15605.pdf", getSelector("10R"));
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must shrink an auto-sized text while typing", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          const selector = getSelector("10R");
+          const getFontSize = () =>
+            page.$eval(selector, el =>
+              parseFloat(getComputedStyle(el).fontSize)
+            );
+
+          const fontSize = await getFontSize();
+          await page.type(selector, "abcd");
+          expect(await getFontSize())
+            .withContext(`In ${browserName}`)
+            .toEqual(fontSize);
+
+          await page.type(selector, "efghijklmno");
+          expect(await getFontSize())
+            .withContext(`In ${browserName}`)
+            .toBeLessThan(fontSize);
+          const isFitting = await page.$eval(
+            selector,
+            el => el.scrollWidth <= el.clientWidth
+          );
+          expect(isFitting).withContext(`In ${browserName}`).toBeTrue();
+        })
+      );
+    });
+  });
 });
