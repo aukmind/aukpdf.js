@@ -1071,6 +1071,29 @@ class MeshShading extends BaseShading {
     }
   }
 
+  // Based on the longest of the four curves going in the same direction.
+  #getSplitCount(pi, pointStep, curveStep) {
+    const { bounds, coords } = this;
+    const width = bounds[2] - bounds[0] || 1,
+      height = bounds[3] - bounds[1] || 1;
+    let maxLength = 0;
+    for (let i = 0; i < 4; i++) {
+      let length = 0;
+      for (let j = 0; j < 3; j++) {
+        const k = i * curveStep + j * pointStep;
+        const p0 = coords[pi[k]],
+          p1 = coords[pi[k + pointStep]];
+        length += Math.hypot((p1[0] - p0[0]) / width, (p1[1] - p0[1]) / height);
+      }
+      maxLength = Math.max(maxLength, length);
+    }
+    return MathClamp(
+      Math.ceil(maxLength * MeshShading.TRIANGLE_DENSITY),
+      MeshShading.MIN_SPLIT_PATCH_CHUNKS_AMOUNT,
+      MeshShading.MAX_SPLIT_PATCH_CHUNKS_AMOUNT
+    );
+  }
+
   _buildFigureFromPatch(index) {
     const figure = this.figures[index];
     assert(
@@ -1083,48 +1106,9 @@ class MeshShading extends BaseShading {
     const pi = figure.coords;
     const ci = figure.colors;
 
-    const figureMinX = Math.min(
-      coords[pi[0]][0],
-      coords[pi[3]][0],
-      coords[pi[12]][0],
-      coords[pi[15]][0]
-    );
-    const figureMinY = Math.min(
-      coords[pi[0]][1],
-      coords[pi[3]][1],
-      coords[pi[12]][1],
-      coords[pi[15]][1]
-    );
-    const figureMaxX = Math.max(
-      coords[pi[0]][0],
-      coords[pi[3]][0],
-      coords[pi[12]][0],
-      coords[pi[15]][0]
-    );
-    const figureMaxY = Math.max(
-      coords[pi[0]][1],
-      coords[pi[3]][1],
-      coords[pi[12]][1],
-      coords[pi[15]][1]
-    );
-    let splitXBy = Math.ceil(
-      ((figureMaxX - figureMinX) * MeshShading.TRIANGLE_DENSITY) /
-        (this.bounds[2] - this.bounds[0])
-    );
-    splitXBy = MathClamp(
-      splitXBy,
-      MeshShading.MIN_SPLIT_PATCH_CHUNKS_AMOUNT,
-      MeshShading.MAX_SPLIT_PATCH_CHUNKS_AMOUNT
-    );
-    let splitYBy = Math.ceil(
-      ((figureMaxY - figureMinY) * MeshShading.TRIANGLE_DENSITY) /
-        (this.bounds[3] - this.bounds[1])
-    );
-    splitYBy = MathClamp(
-      splitYBy,
-      MeshShading.MIN_SPLIT_PATCH_CHUNKS_AMOUNT,
-      MeshShading.MAX_SPLIT_PATCH_CHUNKS_AMOUNT
-    );
+    // The curves can be much longer than the distance between the corners.
+    const splitXBy = this.#getSplitCount(pi, 1, 4);
+    const splitYBy = this.#getSplitCount(pi, 4, 1);
 
     const verticesPerRow = splitXBy + 1;
     const figureCoords = new Int32Array((splitYBy + 1) * verticesPerRow);

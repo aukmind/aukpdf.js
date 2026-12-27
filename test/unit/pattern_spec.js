@@ -227,6 +227,24 @@ describe("pattern", function () {
         expect(color(size - 1)).toEqual([0, 0, 255]);
       }
     });
+
+    it("must split a curved patch whose corners are close", async function () {
+      // Tensor patch with the corners in the middle, and curves going up.
+      // prettier-ignore
+      const points = [
+        [120, 100], [0, 255], [0, 255], [120, 101],
+        [122, 101], [124, 101], [126, 101],
+        [255, 255], [255, 255], [126, 100],
+        [124, 100], [122, 100],
+        [100, 200], [100, 200], [150, 200], [150, 200],
+      ];
+      const colors = new Array(12).fill(0);
+      const [, , , , vertexCount] = await createMeshIR(
+        { ShadingType: 7, Decode: [0, 255, 0, 255, 0, 1, 0, 1, 0, 1] },
+        [0, ...points.flat(), ...colors]
+      );
+      expect(vertexCount).toBeGreaterThan(3 * 3 * 6 * 4);
+    });
   });
 
   describe("RadialAxialShading", function () {
