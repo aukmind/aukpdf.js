@@ -112,6 +112,11 @@ class StampEditor extends AnnotationEditor {
     if (data.file) {
       this.#bitmapFileName = data.file.name;
     }
+    if (!fromId && !this._uiManager.getEditor(this.id)) {
+      // Deleted while it was loading: an undo will create the canvas.
+      this.#hasBeenAddedInUndoStack = true;
+      return;
+    }
     this.#createCanvas();
   }
 
@@ -126,8 +131,11 @@ class StampEditor extends AnnotationEditor {
       this._uiManager.useNewAltTextFlow &&
       this.#bitmap
     ) {
-      this.addEditToolbar().then(() => {
-        this._editToolbar.hide();
+      this.addEditToolbar().then(toolbar => {
+        if (!toolbar) {
+          return; // The image has been deleted.
+        }
+        toolbar.hide();
         this._uiManager.editAltText(this, /* firstTime = */ true);
       });
       return;

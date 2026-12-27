@@ -51,6 +51,7 @@ import {
   waitForSerialized,
   waitForTextToBe,
   waitForTimeout,
+  withPages,
 } from "./test_utils.mjs";
 import fs from "fs";
 import path from "path";
@@ -2031,4 +2032,72 @@ describe("Edit a saved stamp on a rotated page", () => {
       })
     );
   });
+});
+
+describe("Delete an image while it's added", () => {
+  for (const [state, selector] of [
+    ["the image is loading", ".stampEditor"],
+    ["the toolbar is created", ".stampEditor .editToolbar"],
+  ]) {
+    it(`must check that there is no error when ${state}`, async () => {
+      await withPages(
+        "empty.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await page.evaluate(sel => {
+            window.rejections = [];
+            window.addEventListener("unhandledrejection", ({ reason }) => {
+              window.rejections.push(reason?.message || `${reason}`);
+            });
+            const { _layerProperties } = window.PDFViewerApplication.pdfViewer;
+            new MutationObserver((_, observer) => {
+              if (document.querySelector(sel)) {
+                observer.disconnect();
+                const { annotationEditorUIManager: uiManager } =
+                  _layerProperties;
+                uiManager.setSelected(uiManager.getEditors(0).next().value);
+                uiManager.delete();
+              }
+            }).observe(document.querySelector(".annotationEditorLayer"), {
+              childList: true,
+              subtree: true,
+            });
+          }, selector);
+
+          await switchToStamp(page);
+          const data = fs
+            .readFileSync(path.join(__dirname, "../images/firefox_logo.png"))
+            .toString("base64");
+          await copyToClipboard(page, {
+            "image/png": `data:image/png;base64,${data}`,
+          });
+          await pasteFromClipboard(page);
+          await page.waitForFunction(
+            () =>
+              !document.querySelector(".stampEditor") &&
+              document.querySelector("#editorUndoBar:not([hidden])")
+          );
+          // Give some time to the remaining steps.
+          // eslint-disable-next-line no-restricted-syntax
+          await waitForTimeout(200);
+          expect(await page.evaluate(() => window.rejections))
+            .withContext(`In ${browserName}`)
+            .toEqual([]);
+          expect(await page.$("dialog[open]"))
+            .withContext(`In ${browserName}`)
+            .toBeNull();
+
+          await page.click("#editorUndoBarUndoButton");
+          await page.waitForSelector(`${getEditorSelector(0)} canvas`);
+        },
+        {
+          options: {
+            enableAltText: true,
+            enableUpdatedAddImage: true,
+            enableGuessAltText: true,
+          },
+        }
+      );
+    });
+  }
 });
