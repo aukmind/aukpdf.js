@@ -372,6 +372,15 @@ class PsJsCompiler {
       this.ir.push(OP.STORE, i, min, max);
     }
 
+    // Writes past the end of a typed array are silently lost.
+    if (this._nextTmp > PsJsCompiler.#tmp.length) {
+      PsJsCompiler.#tmp = new Float64Array(this._nextTmp);
+    }
+    const stackSize = Math.max(...outputs.map(node => node.depth)) + 1;
+    if (stackSize > PsJsCompiler.#stack.length) {
+      PsJsCompiler.#stack = new Float64Array(stackSize);
+    }
+
     return new Float64Array(this.ir);
   }
 

@@ -973,6 +973,28 @@ describe("PostScript Type 4 lexer, parser, and Wasm compiler", function () {
       expect(fn("{ 2 1 roll }")).toEqual(0.5);
     });
 
+    it("evaluates large functions with the JS compiler", function () {
+      const run = (src, forceInterpreter) => {
+        const fn = buildPostScriptJsFunction(
+          src,
+          [0, 1],
+          [-1e9, 1e9],
+          forceInterpreter
+        );
+        const dest = new Float64Array(1);
+        fn(new Float64Array([0.5]), 0, dest, 0);
+        return dest[0];
+      };
+      for (const src of [
+        // Many shared values.
+        `{ ${"1.01 mul dup sin add ".repeat(100)}}`,
+        // Deeply nested operands.
+        `{ dup ${"1 index sin exch sub ".repeat(100)}exch pop }`,
+      ]) {
+        expect(run(src, false)).toBeCloseTo(run(src, true), 9);
+      }
+    });
+
     it("interprets index with an out-of-range offset without reading the array", function () {
       const fn = src => {
         const interpFn = buildPostScriptJsFunction(
