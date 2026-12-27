@@ -152,15 +152,25 @@ class TextHighlighter {
     return result;
   }
 
-  _renderMatches(matches) {
+  _renderMatches(matches, pageBreakLength) {
     // Early exit if there is nothing to render.
     if (matches.length === 0) {
       return;
     }
     const { findController, pageIdx, textDivs } = this;
 
-    const isSelectedPage = pageIdx === findController.selected.pageIdx;
-    const selectedMatchIdx = findController.selected.matchIdx;
+    const { selected, pageMatches } = findController;
+    let selectedMatchIdx = -1;
+    if (pageIdx === selected.pageIdx) {
+      selectedMatchIdx = selected.matchIdx + (pageBreakLength ? 1 : 0);
+    } else if (
+      pageBreakLength &&
+      pageIdx - 1 === selected.pageIdx &&
+      pageMatches[selected.pageIdx].length - 1 === selected.matchIdx
+    ) {
+      // The selected match starts on the previous page.
+      selectedMatchIdx = 0;
+    }
     const highlightAll = findController.state.highlightAll;
     let div, text;
     function beginText({ divIdx, offset }, className) {
@@ -198,8 +208,8 @@ class TextHighlighter {
     if (highlightAll) {
       i0 = 0;
       i1 = matches.length;
-    } else if (!isSelectedPage) {
-      // Not highlighting all and this isn't the selected page, so do nothing.
+    } else if (selectedMatchIdx === -1) {
+      // Not highlighting all and nothing is selected here, so do nothing.
       return;
     }
 
@@ -219,7 +229,7 @@ class TextHighlighter {
       lastOffset = begin.offset;
 
       const end = match.end;
-      const isSelected = isSelectedPage && i === selectedMatchIdx;
+      const isSelected = i === selectedMatchIdx;
       const highlightSuffix = isSelected ? " selected" : "";
       let selectedSpan = null;
 
@@ -256,7 +266,7 @@ class TextHighlighter {
         findController.scrollMatchIntoView({
           element: selectedSpan,
           pageIndex: pageIdx,
-          matchIndex: selectedMatchIdx,
+          matchIndex: selected.matchIdx,
         });
       }
     }
@@ -291,11 +301,21 @@ class TextHighlighter {
     }
     // Convert the matches on the `findController` into the match format
     // used for the textLayer.
-    const pageMatches = findController.pageMatches[pageIdx] || null;
-    const pageMatchesLength = findController.pageMatchesLength[pageIdx] || null;
+    let pageMatches = findController.pageMatches[pageIdx] || null;
+    let pageMatchesLength = findController.pageMatchesLength[pageIdx] || null;
+
+    // The end of a match which starts on the previous page.
+    const pageBreakLength = Math.min(
+      findController.pageBreakLengths?.[pageIdx] ?? 0,
+      pageMatches?.[0] ?? Infinity
+    );
+    if (pageBreakLength) {
+      pageMatches = [0, ...(pageMatches ?? [])];
+      pageMatchesLength = [pageBreakLength, ...(pageMatchesLength ?? [])];
+    }
 
     this.matches = this._convertMatches(pageMatches, pageMatchesLength);
-    this._renderMatches(this.matches);
+    this._renderMatches(this.matches, pageBreakLength);
   }
 }
 

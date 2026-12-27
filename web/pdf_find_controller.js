@@ -480,6 +480,12 @@ class PDFFindController {
     return this._pageMatchesLength;
   }
 
+  // For each page, the length of the text at its start which belongs to a match
+  // of the previous page.
+  get pageBreakLengths() {
+    return this._pageBreakLengths;
+  }
+
   get selected() {
     return this._selected;
   }
@@ -621,6 +627,7 @@ class PDFFindController {
     this._pdfDocument = null;
     this._pageMatches = [];
     this._pageMatchesLength = [];
+    this._pageBreakLengths = [];
     this.#visitedPagesCount = 0;
     this.#state = null;
     // Currently selected match.
@@ -830,6 +837,7 @@ class PDFFindController {
         matchesLength.push(matchLen);
       }
     }
+    this.#matchPageBreak(query, pageIndex);
 
     // When `highlightAll` is set, ensure that the matches on previously
     // rendered (and still active) pages are correctly highlighted.
@@ -893,6 +901,52 @@ class PDFFindController {
         }
         return keep;
       });
+  }
+
+  // Find a match which starts on this page and ends on the next one.
+  #matchPageBreak(query, pageIndex) {
+    const next = this._pageContents[pageIndex + 1];
+    if (!next || this.match !== PDFFindController.prototype.match) {
+      return;
+    }
+    const content = this._pageContents[pageIndex].trimEnd();
+    const size = 2 * query.toString().length;
+    const tailStart = Math.max(content.length - size, 0);
+    const tail = content.substring(tailStart);
+    // The same rules as for a line break apply.
+    const [text, diffs] = normalize(`${tail}\n${next.substring(0, size)}`);
+
+    for (const { index, length } of this.#matchHyphens(
+      query,
+      text,
+      pageIndex,
+      diffs[3]
+    )) {
+      const [pos, len] = getOriginalIndex(diffs, index, length);
+      if (pos >= tail.length || pos + len <= tail.length) {
+        continue;
+      }
+      const [start, startLength] = getOriginalIndex(
+        this._pageDiffs[pageIndex],
+        tailStart + pos,
+        tail.length - pos
+      );
+      const matches = this._pageMatches[pageIndex];
+      const matchesLength = this._pageMatchesLength[pageIndex];
+      if (matches.length && start < matches.at(-1) + matchesLength.at(-1)) {
+        return;
+      }
+      matches.push(start);
+      matchesLength.push(startLength);
+
+      const [endStart, endLength] = getOriginalIndex(
+        this._pageDiffs[pageIndex + 1],
+        0,
+        pos + len - tail.length
+      );
+      this._pageBreakLengths[pageIndex + 1] = endStart + endLength;
+      return;
+    }
   }
 
   /**
@@ -1022,6 +1076,12 @@ class PDFFindController {
       source: this,
       pageIndex: index,
     });
+    if (this._pageBreakLengths[index + 1]) {
+      this._eventBus.dispatch("updatetextlayermatches", {
+        source: this,
+        pageIndex: index + 1,
+      });
+    }
   }
 
   #updateAllPages() {
@@ -1048,6 +1108,7 @@ class PDFFindController {
       this._resumePageIdx = null;
       this._pageMatches.length = 0;
       this._pageMatchesLength.length = 0;
+      this._pageBreakLengths.length = 0;
       this.#visitedPagesCount = 0;
       this._matchesCountTotal = 0;
 
@@ -1059,7 +1120,11 @@ class PDFFindController {
           continue;
         }
         this._pendingFindMatches.add(i);
-        this._extractTextPromises[i].then(() => {
+        // The text of the next page is needed for matches over the page break.
+        Promise.all([
+          this._extractTextPromises[i],
+          this._extractTextPromises[i + 1],
+        ]).then(() => {
           this._pendingFindMatches.delete(i);
           this.#calculateMatch(i);
         });

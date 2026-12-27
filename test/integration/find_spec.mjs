@@ -257,6 +257,50 @@ describe("find bar", () => {
     });
   });
 
+  describe("highlight across a page break (issue 10620)", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait(
+        "tracemonkey.pdf",
+        ".page[data-page-number='5'] .textLayer .endOfContent",
+        10
+      );
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must highlight both parts of the match", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          const getSelected = n =>
+            page.$$eval(
+              `.page[data-page-number='${n}'] .highlight.selected`,
+              spans => spans.map(span => span.textContent).join("")
+            );
+
+          await search(page, "rep-resentations");
+          expect(await getSelected(4))
+            .withContext(browserName)
+            .toBe("rep-");
+          expect(await getSelected(5))
+            .withContext(browserName)
+            .toBe("resentations");
+          await waitForTextToBe(
+            page,
+            "#findResultsCount",
+            `${FSI}1${PDI} of ${FSI}1${PDI} match`
+          );
+
+          await page.click("#viewFindButton");
+          await page.waitForSelector(".highlight", { hidden: true });
+        })
+      );
+    });
+  });
+
   describe("highlight in kerned text", () => {
     let pages;
 

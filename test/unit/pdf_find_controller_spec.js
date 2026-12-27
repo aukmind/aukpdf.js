@@ -643,6 +643,33 @@ describe("pdf_find_controller", function () {
     await loadingTask.destroy();
   });
 
+  it("performs a search where the result is on two pages (issue 10620)", async function () {
+    const { eventBus, loadingTask, pdfFindController } =
+      await initPdfFindController();
+
+    for (const [query, start, end] of [
+      ["rep-resentations", "rep-", "resentations"],
+      [
+        "objects\u2019 representations are",
+        "objects\u2019 rep-",
+        "resentations are",
+      ],
+    ]) {
+      await testSearch({
+        eventBus,
+        pdfFindController,
+        state: { query },
+        matchesPerPage: [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        selectedMatch: { pageIndex: 3, matchIndex: 0 },
+      });
+      expect(pdfFindController.pageMatchesLength[3]).toEqual([start.length]);
+      expect(pdfFindController.pageBreakLengths[4]).toEqual(end.length);
+    }
+
+    pdfFindController.setDocument(null);
+    await loadingTask.destroy();
+  });
+
   it("performs a search where the result is on two lines", async function () {
     const { eventBus, loadingTask, pdfFindController } =
       await initPdfFindController();
