@@ -881,12 +881,14 @@ class PDFImage {
         if (image) {
           return image;
         }
-        const data = await this.getImageBytes(originalHeight * rowBytes, {
-          internal: mustBeResized,
-        });
-        return finishImage(kind, data);
-      }
-      if (this.image instanceof JpegStream && !this.needsDecode) {
+        // Large RGB images are averaged below, that's cheaper than a BMP.
+        if (!mustBeResized || kind === ImageKind.GRAYSCALE_1BPP) {
+          const data = await this.getImageBytes(originalHeight * rowBytes, {
+            internal: mustBeResized,
+          });
+          return finishImage(kind, data);
+        }
+      } else if (this.image instanceof JpegStream && !this.needsDecode) {
         let isHandled = false;
         switch (this.colorSpace.name) {
           case "DeviceGray":
@@ -923,16 +925,17 @@ class PDFImage {
             });
             return finishImage(ImageKind.RGBA_32BPP, rgba);
           }
-          if (this.colorSpace.name === "DeviceGray") {
-            imageLength *= 3;
+          if (!mustBeResized) {
+            if (this.colorSpace.name === "DeviceGray") {
+              imageLength *= 3;
+            }
+            const rgb = await this.getImageBytes(imageLength, {
+              drawWidth,
+              drawHeight,
+              forceRGB: true,
+            });
+            return finishImage(ImageKind.RGB_24BPP, rgb);
           }
-          const rgb = await this.getImageBytes(imageLength, {
-            drawWidth,
-            drawHeight,
-            forceRGB: true,
-            internal: mustBeResized,
-          });
-          return finishImage(ImageKind.RGB_24BPP, rgb);
         }
       }
     }

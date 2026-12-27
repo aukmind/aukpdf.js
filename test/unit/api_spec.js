@@ -11910,28 +11910,42 @@ have written that much by now. So, here’s to squashing bugs.`);
       });
     });
 
-    it("only reduces JPX images when it's needed and possible (issue 22853)", async function () {
-      async function getImage(pageNumber, params) {
-        const loadingTask = getDocument(
-          buildGetDocumentParams("issue22853.pdf", params)
-        );
-        const pdfDoc = await loadingTask.promise;
-        const pdfPage = await pdfDoc.getPage(pageNumber);
-        const { fnArray, argsArray } = await pdfPage.getOperatorList();
-        const [id] = argsArray[fnArray.indexOf(OPS.paintImageXObject)];
-        const img = await new Promise(resolve => {
-          pdfPage.objs.get(id, resolve);
-        });
-        await loadingTask.destroy();
-        return img;
-      }
+    async function getFirstImage(filename, pageNumber, params) {
+      const loadingTask = getDocument(buildGetDocumentParams(filename, params));
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(pageNumber);
+      const { fnArray, argsArray } = await pdfPage.getOperatorList();
+      const [id] = argsArray[fnArray.indexOf(OPS.paintImageXObject)];
+      const img = await new Promise(resolve => {
+        pdfPage.objs.get(id, resolve);
+      });
+      await loadingTask.destroy();
+      return img;
+    }
 
-      expect((await getImage(1)).width).toEqual(4096);
+    it("only reduces JPX images when it's needed and possible (issue 22853)", async function () {
+      const filename = "issue22853.pdf";
+      expect((await getFirstImage(filename, 1)).width).toEqual(4096);
 
       const canvasMaxAreaInBytes = 4 * 2 ** 20;
-      expect((await getImage(1, { canvasMaxAreaInBytes })).width).toEqual(1024);
+      expect(
+        (await getFirstImage(filename, 1, { canvasMaxAreaInBytes })).width
+      ).toEqual(1024);
       // This image has a single resolution level.
-      expect(await getImage(2, { canvasMaxAreaInBytes })).not.toBeNull();
+      expect(
+        await getFirstImage(filename, 2, { canvasMaxAreaInBytes })
+      ).not.toBeNull();
+    });
+
+    it("averages large JPEG images without a BMP copy (issue 22845)", async function () {
+      if (isNodeJS) {
+        pending("OffscreenCanvas is not supported in Node.js.");
+      }
+      const { bitmap, width, height } = await getFirstImage("cmykjpeg.pdf", 1, {
+        canvasMaxAreaInBytes: 4 * 20000,
+      });
+      expect(bitmap).toBeInstanceOf(ImageBitmap);
+      expect([width, height]).toEqual([100, 75]);
     });
 
     it("caches image resources at the document/page level, with corrupt images (issue 18042)", async function () {
