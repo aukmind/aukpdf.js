@@ -367,6 +367,56 @@ describe("Scripting", function () {
       ).toEqual(["Second", true]);
     });
 
+    it("should use numbers for the numeric export values of buttons", async () => {
+      const ids = [getId(), getId(), getId()];
+      const boxId = getId();
+      sandbox.createSandbox({
+        appInfo: { language: "en-US", platform: "Linux x86_64" },
+        objects: {
+          radio: ["01", "2", "x"].map((exportValues, i) => ({
+            id: ids[i],
+            value: "2",
+            exportValues,
+            actions: {},
+            type: "radiobutton",
+          })),
+          box: [
+            {
+              id: boxId,
+              value: "3",
+              exportValues: "3",
+              actions: {},
+              type: "checkbox",
+            },
+          ],
+        },
+        calculationOrder: [],
+      });
+
+      const value = await myeval(`(() => {
+        const radio = getField("radio");
+        const values = [radio.value + getField("box").value];
+        for (const value of [1, "2", "x", 7, "Off"]) {
+          radio.value = value;
+          values.push(radio.value, radio.valueAsString);
+        }
+        return values;
+      })()`);
+      expect(value).toEqual([
+        5,
+        1,
+        "01",
+        2,
+        "2",
+        "x",
+        "x",
+        "x",
+        "x",
+        "Off",
+        "Off",
+      ]);
+    });
+
     it("should report unchecked radio buttons and checkboxes", async () => {
       sandbox.createSandbox({
         appInfo: { language: "en-US", platform: "Linux x86_64" },

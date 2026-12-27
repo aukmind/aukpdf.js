@@ -495,7 +495,13 @@ class Field {
   }
 
   get value() {
-    return this.#value;
+    const value = this.#value;
+    // As in Acrobat, a numeric export value is a number.
+    if (this.#radioIds && typeof value === "string" && value.trim() !== "") {
+      const number = Number(value);
+      return isNaN(number) ? value : number;
+    }
+    return value;
   }
 
   set value(value) {
@@ -565,6 +571,12 @@ class Field {
   }
 
   #setRadioValue(value) {
+    if (typeof value === "number") {
+      // Match the export value the number comes from, e.g. "01".
+      value =
+        this.exportValues.find(v => v?.trim() && Number(v) === value) ??
+        `${value}`;
+    }
     // Non-export values uncheck the checkbox.
     if (
       this.#isCheckbox &&
@@ -582,9 +594,8 @@ class Field {
       this.#check(i, value);
       return true;
     }
-    if (value === "Off" && this.#radioIds.length === 2) {
-      const nextI = (1 + this.#checkedIndex) % 2;
-      this.#check(nextI, this.exportValues[nextI]);
+    if (value === "Off") {
+      this.#value = value;
       return true;
     }
     return false;
