@@ -459,7 +459,15 @@
   .textWidgetAnnotation input.comb {
     --comb-width: 0px;
     --comb-letter-spacing: calc(var(--comb-width) - 1ch);
+    --comb-line-color: var(--comb-border-color, transparent);
 
+    background-image:
+      repeating-linear-gradient(
+        to right,
+        transparent 0 calc(var(--comb-width) - 1px),
+        var(--comb-line-color) calc(var(--comb-width) - 1px) var(--comb-width)
+      ),
+      var(--annotation-unfocused-field-background);
     font-family: monospace;
     letter-spacing: var(--comb-letter-spacing);
     overflow-x: hidden;
@@ -469,13 +477,12 @@
     );
   }
 
+  .textWidgetAnnotation input.comb:is(:focus, [disabled]) {
+    --annotation-unfocused-field-background: none;
+  }
+
   .textWidgetAnnotation input.comb:focus {
-    background-image: repeating-linear-gradient(
-      to right,
-      transparent 0 calc(var(--comb-width) - 1px),
-      var(--input-focus-border-color) calc(var(--comb-width) - 1px)
-        var(--comb-width)
-    );
+    --comb-line-color: var(--input-focus-border-color);
   }
 
   .buttonWidgetAnnotation:is(.checkBox, .radioButton) input {

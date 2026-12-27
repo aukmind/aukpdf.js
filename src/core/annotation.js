@@ -2257,6 +2257,21 @@ class WidgetAnnotation extends Annotation {
         this.borderColor,
         /* isFill */ false
       )} ${path} S `;
+
+      const { comb, maxLen } = this.data;
+      const { style } = this.borderStyle;
+      if (
+        comb &&
+        maxLen <= width &&
+        (style === AnnotationBorderStyleType.SOLID ||
+          style === AnnotationBorderStyleType.DASHED)
+      ) {
+        for (let i = 1; i < maxLen; i++) {
+          const x = numberToString((width * i) / maxLen);
+          str += `${x} 0 m ${x} ${height} l `;
+        }
+        str += "S ";
+      }
     }
 
     return str;

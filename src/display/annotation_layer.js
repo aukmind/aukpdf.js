@@ -2147,6 +2147,10 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
           "--comb-width",
           `calc(${combWidth}px * var(--total-scale-factor))`
         );
+        const { borderColor, borderTopStyle } = this.container.style;
+        if (borderColor && borderTopStyle) {
+          element.style.setProperty("--comb-border-color", borderColor);
+        }
 
         const alignment = this.data.textAlignment;
         if (alignment === 1 || alignment === 2) {

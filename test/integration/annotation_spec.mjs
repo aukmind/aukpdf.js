@@ -1858,3 +1858,28 @@ describe("Subject of an annotation (issue 20987)", () => {
     });
   }
 });
+
+describe("Cells of a comb field (issue 14741)", () => {
+  let pages;
+  beforeEach(async () => {
+    pages = await loadAndWait(
+      "annotation-text-widget.pdf",
+      getAnnotationSelector("66R")
+    );
+  });
+  afterEach(async () => closePages(pages));
+
+  it("must be separated by lines in the border color", async () => {
+    await Promise.all(
+      pages.map(async ([browserName, page]) => {
+        const background = await page.$eval(
+          `${getAnnotationSelector("66R")} input`,
+          el => getComputedStyle(el).backgroundImage
+        );
+        expect(background)
+          .withContext(`In ${browserName}`)
+          .toContain("rgb(0, 0, 0)");
+      })
+    );
+  });
+});

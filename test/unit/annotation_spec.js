@@ -2729,6 +2729,29 @@ describe("annotation", function () {
       );
     });
 
+    it("should draw the cells of a comb field (issue 14741)", async function () {
+      textWidgetDict.set("Ff", AnnotationFieldFlag.COMB);
+      textWidgetDict.set("MaxLen", 4);
+      const mk = new Dict();
+      mk.set("BC", [1, 0, 0]);
+      textWidgetDict.set("MK", mk);
+
+      const textWidgetRef = Ref.get(271, 0);
+      const xref = new XRefMock([
+        { ref: textWidgetRef, data: textWidgetDict },
+        helvRefObj,
+      ]);
+      const annotation = await AnnotationFactory.create(
+        xref,
+        textWidgetRef,
+        annotationGlobalsMock,
+        idFactoryMock
+      );
+      expect(annotation.getBorderAndBackgroundAppearances(null)).toEqual(
+        "1 w 1 0 0 RG 0 0 32 10 re S 8 0 m 8 10 l 16 0 m 16 10 l 24 0 m 24 10 l S "
+      );
+    });
+
     it("should render comb with Japanese text for printing", async function () {
       textWidgetDict.set("Ff", AnnotationFieldFlag.COMB);
       textWidgetDict.set("MaxLen", 4);
