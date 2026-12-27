@@ -245,13 +245,16 @@
   margin-inline: var(--spreadHorizontalWrapped-margin-LR);
 }
 
-.pdfViewer .page.loadingIcon::after {
-  position: absolute;
+/* Sticky, to center the icon in the visible part of large pages. */
+.pdfViewer .page.loadingIcon::before {
+  position: sticky;
   top: 0;
   left: 0;
+  float: left;
   content: "";
-  width: 100%;
-  height: 100%;
+  width: min(100%, 100vw);
+  height: min(100%, 100vh);
+  margin-right: -100%;
   background: url("images/loading-icon.gif") center no-repeat;
   display: none;
   /* Using a delay with background-image doesn't work,
@@ -262,11 +265,11 @@
   contain: strict;
 }
 
-.pdfViewer .page.loading::after {
+.pdfViewer .page.loading::before {
   display: block;
 }
 
-.pdfViewer .page:not(.loading)::after {
+.pdfViewer .page:not(.loading)::before {
   transition-property: none;
   display: none;
 }

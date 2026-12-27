@@ -2970,4 +2970,37 @@ describe("PDF viewer", () => {
       );
     });
   });
+
+  describe("Loading icon", () => {
+    it("must be in the visible part of a large page (issue 19130)", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const { height, position, moved, windowHeight } = await page.evaluate(
+            () => {
+              const div = document.querySelector(".page");
+              const child = div.querySelector(".canvasWrapper");
+              const before = child.getBoundingClientRect().top;
+              div.classList.add("loadingIcon", "loading");
+              div.style.setProperty("--loading-icon-delay", "0ms");
+              const style = getComputedStyle(div, "::before");
+              return {
+                height: parseFloat(style.height),
+                position: style.position,
+                moved: child.getBoundingClientRect().top - before,
+                windowHeight: window.innerHeight,
+              };
+            }
+          );
+          expect(position).withContext(`In ${browserName}`).toEqual("sticky");
+          expect(height)
+            .withContext(`In ${browserName}`)
+            .toBeLessThanOrEqual(windowHeight);
+          expect(moved).withContext(`In ${browserName}`).toEqual(0);
+        },
+        { zoom: "400" }
+      );
+    });
+  });
 });
