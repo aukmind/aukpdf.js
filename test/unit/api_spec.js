@@ -1016,6 +1016,36 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    describe("Damaged pages", function () {
+      // The first and last pages load without reading the ones in between.
+      const page = (num, parent) =>
+        `${num} 0 obj\n<< /Type /Page /Parent ${parent} 0 R ` +
+        `/MediaBox [0 0 ${num}00 100] >>\nendobj\n`;
+      const getObjects = () => [
+        "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        "2 0 obj\n<< /Type /Pages /Count 4 /Kids [7 0 R 6 0 R] >>\nendobj\n",
+        page(3, 7),
+        page(4, 7),
+        page(5, 7),
+        page(6, 2),
+        "7 0 obj\n<< /Type /Pages /Parent 2 0 R /Count 3 " +
+          "/Kids [3 0 R 4 0 R 5 0 R] >>\nendobj\n",
+      ];
+
+      it("finds an object whose xref offset is wrong", async function () {
+        const pdf = bytesToString(assemblePdf(getObjects()));
+        const offset = pdf.indexOf("4 0 obj").toString().padStart(10, "0");
+        const data = stringToBytes(pdf.replace(offset, "0000000012"));
+
+        const loadingTask = getDocument({ data });
+        const pdfDocument = await loadingTask.promise;
+        const { view } = await pdfDocument.getPage(2);
+        expect(view).toEqual([0, 0, 400, 100]);
+
+        await loadingTask.destroy();
+      });
+    });
+
     it("creates pdf doc from PDF file with bad /Resources entry", async function () {
       const loadingTask = getDocument(buildGetDocumentParams("issue15150.pdf"));
       expect(loadingTask).toBeInstanceOf(PDFDocumentLoadingTask);

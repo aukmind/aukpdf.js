@@ -35,7 +35,11 @@ import { getAndDelete } from "../shared/proposals.js";
 class XRef {
   #cacheMap = new Map();
 
+  #documentLoaded = false;
+
   #entries = [];
+
+  #indexedXRef = null;
 
   #newPersistentRefNum = null;
 
@@ -935,17 +939,31 @@ class XRef {
     const stream = this.stream.makeSubStream(
       xrefEntry.offset + this.stream.start
     );
-    const parser = new Parser({
-      lexer: new Lexer(stream),
-      xref: this,
-      allowStreams: true,
-    });
-    const obj1 = parser.getObj();
-    const obj2 = parser.getObj();
-    const obj3 = parser.getObj();
+    let parser, obj3;
+    try {
+      parser = new Parser({
+        lexer: new Lexer(stream),
+        xref: this,
+        allowStreams: true,
+      });
+      const obj1 = parser.getObj();
+      const obj2 = parser.getObj();
+      obj3 = parser.getObj();
 
-    if (obj1 !== num || obj2 !== gen || !(obj3 instanceof Cmd)) {
-      throw new XRefEntryException(`Bad (uncompressed) XRef entry: ${ref}`);
+      if (obj1 !== num || obj2 !== gen || !(obj3 instanceof Cmd)) {
+        throw new XRefEntryException(`Bad (uncompressed) XRef entry: ${ref}`);
+      }
+    } catch (ex) {
+      if (ex instanceof MissingDataException) {
+        throw ex;
+      }
+      const entry = this.#findEntry(ref);
+      if (entry && entry.offset !== xrefEntry.offset) {
+        warn(`Bad (uncompressed) XRef entry, using the object found: ${ref}`);
+        this.#entries[num] = entry;
+        return this.fetchUncompressed(ref, entry, suppressEncryption);
+      }
+      throw ex;
     }
     if (obj3.cmd !== "obj") {
       // some bad PDFs use "obj1234" and really mean 1234
@@ -971,6 +989,34 @@ class XRef {
       this.#cacheMap.set(num, xrefEntry);
     }
     return xrefEntry;
+  }
+
+  // Until the document is loaded, a bad entry triggers a full recovery instead.
+  setDocumentLoaded() {
+    this.#documentLoaded = true;
+  }
+
+  #findEntry({ num, gen }) {
+    if (!this.#documentLoaded || this.#parsedWithRecovery) {
+      return null;
+    }
+    if (!this.#indexedXRef) {
+      const { pos } = this.stream;
+      const xref = new XRef(this.stream, this.pdfManager);
+      try {
+        xref.indexObjects();
+      } catch (ex) {
+        if (ex instanceof MissingDataException) {
+          throw ex;
+        }
+        info(`#findEntry - ignoring the trailer: "${ex}".`);
+      } finally {
+        this.stream.pos = pos;
+      }
+      this.#indexedXRef = xref;
+    }
+    const entry = this.#indexedXRef.getEntry(num);
+    return entry?.uncompressed && entry.gen === gen ? entry : null;
   }
 
   fetchCompressed(ref, xrefEntry, suppressEncryption = false) {

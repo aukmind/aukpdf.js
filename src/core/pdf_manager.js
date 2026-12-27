@@ -123,6 +123,8 @@ class BasePdfManager {
     // Check that the last page can be successfully loaded, to ensure that
     // `numPages` is correct, and fallback to walking the entire /Pages-tree.
     await this.ensureDoc("checkLastPage", [recoveryMode]);
+
+    this.pdfDocument.xref.setDocumentLoaded();
   }
 
   getPage(pageIndex) {
