@@ -58,6 +58,14 @@ describe("stream", function () {
       }
     });
 
+    it("should stop at a reference before the start of the data", function () {
+      // "ab", 3 bytes copied from 4 bytes back, "cd".
+      const flate = new FlateStream(
+        new Stream(new Uint8Array([120, 156, 75, 76, 2, 226, 228, 20, 0]))
+      );
+      expect(flate.getString()).toEqual("ab");
+    });
+
     it("should decode a truncated stream after native decompression fails", async function () {
       const flate = new FlateStream(new Stream(input.subarray(0, 110)));
       const decoded = stringToBytes(expected.substring(0, 107));
