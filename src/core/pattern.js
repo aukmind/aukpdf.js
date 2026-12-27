@@ -443,6 +443,11 @@ class FunctionBasedShading extends BaseShading {
   // Maximum grid steps per axis to avoid huge meshes.
   static MAX_STEP_COUNT = 512;
 
+  // The same when the colors only change along one axis.
+  static MAX_SINGLE_AXIS_STEP_COUNT = 8192;
+
+  static SINGLE_AXIS_STEPS_PER_UNIT = 4;
+
   constructor(dict, cs, fn) {
     super();
     this.bbox = lookupNormalRect(dict.getArray("BBox"), null);
@@ -470,13 +475,45 @@ class FunctionBasedShading extends BaseShading {
     const [a, b, c, d] = Util.transform(transform, this.matrix);
     // Sample at roughly one step per page unit along each domain axis, capped
     // for performance. The mesh vertices themselves stay in user space.
-    const steps = (span, scale) =>
-      MathClamp(
-        Math.ceil(Math.abs(span) * scale),
-        1,
-        FunctionBasedShading.MAX_STEP_COUNT
+    const steps = (size, max) => MathClamp(Math.ceil(size), 1, max);
+    const { MAX_STEP_COUNT, MAX_SINGLE_AXIS_STEP_COUNT } = FunctionBasedShading;
+    const sizeX = Math.abs(x1 - x0) * Math.hypot(a, b),
+      sizeY = Math.abs(y1 - y0) * Math.hypot(c, d);
+    const grid = [steps(sizeX, MAX_STEP_COUNT), steps(sizeY, MAX_STEP_COUNT)];
+
+    const constantX = this.#isConstantAlong(0, grid);
+    if (constantX === this.#isConstantAlong(1, grid)) {
+      return grid;
+    }
+    const fineSteps = size =>
+      steps(
+        size * FunctionBasedShading.SINGLE_AXIS_STEPS_PER_UNIT,
+        MAX_SINGLE_AXIS_STEP_COUNT
       );
-    return [steps(x1 - x0, Math.hypot(a, b)), steps(y1 - y0, Math.hypot(c, d))];
+    return constantX ? [1, fineSteps(sizeY)] : [fineSteps(sizeX), 1];
+  }
+
+  #isConstantAlong(axis, grid) {
+    const { cs, domain, fn } = this;
+    const input = new Float32Array(2);
+    const comps = new Float32Array(cs.numComps);
+    const setInput = (i, n) => {
+      const start = domain[i * 2];
+      input[i] = start + ((domain[i * 2 + 1] - start) * (n + 0.5)) / grid[i];
+    };
+    for (let i = 0; i < grid[1 - axis]; i++) {
+      setInput(1 - axis, i);
+      let first = null;
+      for (let j = 0; j < grid[axis]; j++) {
+        setInput(axis, j);
+        fn(input, 0, comps, 0);
+        first ??= comps.slice();
+        if (comps.some((value, k) => value !== first[k])) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   getIR([stepsX, stepsY]) {

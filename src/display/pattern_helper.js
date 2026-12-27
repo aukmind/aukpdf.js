@@ -417,6 +417,7 @@ function drawTriangle(data, context, p1, p2, p3, c1, c2, c3) {
 class MeshShadingPattern extends BaseShadingPattern {
   constructor(IR) {
     super();
+    this._isFunctionBased = IR[1] === 1;
     this._posData = IR[2];
     this._colData = IR[3];
     this._vertexCount = IR[4];
@@ -442,16 +443,27 @@ class MeshShadingPattern extends BaseShadingPattern {
     const boundsWidth = Math.ceil(this._bounds[2]) - offsetX;
     const boundsHeight = Math.ceil(this._bounds[3]) - offsetY;
 
+    let resolutionX = Math.abs(combinedScale[0] * EXPECTED_SCALE);
+    let resolutionY = Math.abs(combinedScale[1] * EXPECTED_SCALE);
+    if (this._isFunctionBased) {
+      // Don't skip any of the samples, which all have the same size.
+      const [x0, y0, x1, y1, x2, y2] = this._posData;
+      const stepX = Math.max(Math.abs(x1 - x0), Math.abs(x2 - x0));
+      const stepY = Math.max(Math.abs(y1 - y0), Math.abs(y2 - y0));
+      resolutionX = Math.max(resolutionX, stepX ? 1 / stepX : 0);
+      resolutionY = Math.max(resolutionY, stepY ? 1 / stepY : 0);
+    }
+
     // Ensure that the shading has non-zero width and height, to prevent errors
     // in `pattern_helper.js` (fixes issue17848.pdf).
     const width =
       Math.min(
-        Math.ceil(Math.abs(boundsWidth * combinedScale[0] * EXPECTED_SCALE)),
+        Math.ceil(Math.abs(boundsWidth * resolutionX)),
         MAX_PATTERN_SIZE
       ) || 1;
     const height =
       Math.min(
-        Math.ceil(Math.abs(boundsHeight * combinedScale[1] * EXPECTED_SCALE)),
+        Math.ceil(Math.abs(boundsHeight * resolutionY)),
         MAX_PATTERN_SIZE
       ) || 1;
     const scaleX = boundsWidth ? boundsWidth / width : 1;

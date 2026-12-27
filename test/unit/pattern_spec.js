@@ -164,6 +164,28 @@ describe("pattern", function () {
       expect(Array.from(colors)).toEqual(new Array(144).fill(0));
     });
 
+    it("must keep thin lines of a function that changes along one axis", async function () {
+      const shading = await createFunctionBasedShading({
+        colorSpace: "DeviceGray",
+        domain: [0, 534, 0, 775],
+        matrix: [1, 0, 0, 1, 0, 0],
+        fn(src, srcOffset, dest, destOffset) {
+          const y = src[srcOffset + 1];
+          dest[destOffset] = y % 23.5 >= 22.75 ? 1 : 0;
+        },
+        numOutputs: 1,
+      });
+      const [, , positions, colors] = getMeshIR(shading);
+
+      const lines = new Set();
+      for (let i = 0, ii = colors.length / 4; i < ii; i++) {
+        if (colors[i * 4] === 255) {
+          lines.add(Math.floor(positions[i * 2 + 1] / 23.5));
+        }
+      }
+      expect(lines.size).toEqual(33);
+    });
+
     it("must ignore a function with the wrong dimensions", async function () {
       expect(
         (await createFunctionBasedShading({ numInputs: 1 })).getIR()

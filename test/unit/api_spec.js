@@ -10699,17 +10699,17 @@ have written that much by now. So, here’s to squashing bugs.`);
       });
     });
 
-    async function renderShading(shading, scale = 1) {
+    async function renderShading(shading, objects = []) {
       const loadingTask = getDocument({
         data: buildSinglePagePdf(
           "/MediaBox [0 0 100 100] /Contents 4 0 R " +
             "/Resources << /Shading << /S 5 0 R >> >>",
-          [streamObject("/S sh"), shading]
+          [streamObject("/S sh"), shading, ...objects]
         ),
       });
       const pdfDoc = await loadingTask.promise;
       const pdfPage = await pdfDoc.getPage(1);
-      const viewport = pdfPage.getViewport({ scale });
+      const viewport = pdfPage.getViewport({ scale: 1 });
       const { canvasFactory } = pdfDoc;
       const canvasAndCtx = canvasFactory.create(
         viewport.width,
@@ -10761,6 +10761,28 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(getPixel(20, 50)).toEqual([255, 0, 0]);
       expect(getPixel(50, 50)).toEqual([0, 255, 0]);
       expect(getPixel(80, 50)).toEqual([0, 0, 255]);
+    });
+
+    it("shows every thin line of a function-based shading", async function () {
+      // A line of 0.75 units every 5 units, on a domain of 1000 units.
+      const getPixel = await renderShading(
+        "<< /ShadingType 1 /ColorSpace /DeviceGray /Domain [0 1 0 1000] " +
+          "/Matrix [100 0 0 1 0 0] /Function 6 0 R >>",
+        [
+          streamObject(
+            "{ exch pop 5 div dup floor sub 0.15 lt { 0 } { 1 } ifelse }",
+            "/FunctionType 4 /Domain [0 1 0 1000] /Range [0 1]"
+          ),
+        ]
+      );
+      let lineCount = 0;
+      for (let y = 0; y < 100; y += 5) {
+        const values = Array.from({ length: 5 }, (_, i) => getPixel(50, y + i));
+        if (values.some(([value]) => value < 200)) {
+          lineCount++;
+        }
+      }
+      expect(lineCount).toEqual(20);
     });
 
     async function checkTransferFunction(disableWorkerRendering) {
