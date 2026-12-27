@@ -10994,6 +10994,42 @@ have written that much by now. So, here’s to squashing bugs.`);
       }
     });
 
+    it("aligns filled rectangles to the pixels", async function () {
+      const image = streamObject(
+        "\0",
+        "/Type /XObject /Subtype /Image /Width 1 /Height 1 " +
+          "/BitsPerComponent 8 /ColorSpace /DeviceGray"
+      );
+      const strips = Array.from({ length: 20 }, (_, i) => {
+        const y = 80 + i * 0.78;
+        return `q 60 ${y} 20 0.78 re W n 20 0 0 0.78 60 ${y} cm /I Do Q`;
+      }).join("\n");
+      const getPixel = await renderContent(
+        "0 60.4 50 0.2 re f " + // Thin line.
+          "0 40.3 50 5.24 re 0 45.54 50 5 re f " + // Touching rectangles.
+          "60 40 20 20 re 65 45 10 10 re f* " +
+          "60 10 20 20 re 65 15 m 65 25 l 75 25 l 75 15 l h f " + // Opposite.
+          "0 20 0.4 0.4 re f " + // Dot.
+          strips,
+        "/XObject << /I 5 0 R >>",
+        [image]
+      );
+      const column = (x, start, end) =>
+        Array.from(
+          { length: end - start },
+          (_, i) => getPixel(x, start + i)[0]
+        );
+
+      expect(column(20, 36, 43)).toEqual([255, 255, 255, 0, 255, 255, 255]);
+      expect(column(20, 50, 59)).toEqual(new Array(9).fill(0));
+      for (const y of [50, 80]) {
+        expect(getPixel(62, y)).withContext(y).toEqual([0, 0, 0]);
+        expect(getPixel(70, y)).withContext(y).toEqual([255, 255, 255]);
+      }
+      expect(getPixel(0, 79)[0]).withContext("dot").toBeGreaterThan(150);
+      expect(column(70, 6, 19)).toEqual(new Array(13).fill(0));
+    });
+
     const renderShading = (...objects) =>
       renderContent("/S sh", "/Shading << /S 5 0 R >>", objects);
 

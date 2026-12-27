@@ -586,6 +586,13 @@ const LINE_JOIN_STYLES = ["miter", "round", "bevel"];
 const NORMAL_CLIP = {};
 const EO_CLIP = {};
 
+// Always at least one pixel.
+function snapToPixels(min, max) {
+  const start = Math.round(min),
+    end = Math.round(max);
+  return start < end ? [start, end] : [Math.floor(min), Math.floor(min) + 1];
+}
+
 function drawDownscaledImage(ctx, img, width, height, newWidth, newHeight) {
   const right = Math.ceil(newWidth) - 1;
   const bottom = Math.ceil(newHeight) - 1;
@@ -1172,7 +1179,9 @@ class CanvasGraphics {
     maskToCanvas = Util.transform(maskToCanvas, [1, 0, 0, 1, 0, -height]);
     const minMax = F32_BBOX_INIT.slice();
     Util.transformedRectBoundingBox(0, 0, width, height, maskToCanvas, minMax);
-    const [minX, minY, maxX, maxY] = minMax;
+    // Round the edges like for the other shapes, except for the cached masks
+    // whose size can't depend on the position.
+    const [minX, minY, maxX, maxY] = cache ? minMax : minMax.map(Math.round);
     const drawnWidth = Math.round(maxX - minX) || 1;
     const drawnHeight = Math.round(maxY - minY) || 1;
     const fillCanvas = this.canvasFactory.create(drawnWidth, drawnHeight);
@@ -2285,6 +2294,54 @@ class CanvasGraphics {
   }
 
   // Path
+  /**
+   * Align the rectangles of a path to the device pixels, like most PDF readers.
+   * Otherwise thin ones vanish, and a line shows up between two touching ones.
+   * @returns {Path2D | null} - null if there's something else than rectangles.
+   */
+  #snapRectangles(data) {
+    const transform = getCurrentTransform(this.ctx);
+    const [a, b, c, d] = transform;
+    const isAligned = (b === 0 && c === 0) || (a === 0 && d === 0);
+    if (!isAligned || !data || data.length % 13 !== 0) {
+      return null;
+    }
+    const inverse = Util.inverseTransform(transform);
+    const path = new Path2D();
+    for (let i = 0, ii = data.length; i < ii; i += 13) {
+      const [, x0, y0, , x1, y1, , x2, y2, , x3, y3, end] = data.subarray(i);
+      const isRectangle =
+        end === DrawOPS.closePath &&
+        ((x0 === x1 && y1 === y2 && x2 === x3 && y3 === y0) ||
+          (y0 === y1 && x1 === x2 && y2 === y3 && x3 === x0));
+      if (!isRectangle) {
+        return null;
+      }
+      let box = [Infinity, Infinity, -Infinity, -Infinity];
+      Util.transformedRectBoundingBox(x0, y0, x2, y2, transform, box);
+      let [left, top, right, bottom] = box;
+      const width = right - left,
+        height = bottom - top;
+      // Small dots would get too big, and empty clips must stay empty.
+      if ((width >= 1 || height >= 1) && width > 0 && height > 0) {
+        [left, right] = snapToPixels(left, right);
+        [top, bottom] = snapToPixels(top, bottom);
+      }
+      box = [Infinity, Infinity, -Infinity, -Infinity];
+      Util.transformedRectBoundingBox(left, top, right, bottom, inverse, box);
+      // Keep the direction, since it can make a hole in another rectangle.
+      const isReversed = (x1 - x0) * (y2 - y1) < (y1 - y0) * (x2 - x1);
+      const [minX, minY, maxX, maxY] = box;
+      path.rect(
+        isReversed ? maxX : minX,
+        minY,
+        isReversed ? minX - maxX : maxX - minX,
+        maxY - minY
+      );
+    }
+    return path;
+  }
+
   constructPath(opIdx, op, data, minMax) {
     let path = this._pathCache.get(opIdx);
     if (!minMax) {
@@ -2304,6 +2361,12 @@ class CanvasGraphics {
       path.isLine =
         (op === OPS.fill || op === OPS.eoFill) && hasOnlyLines(data[0]);
       this._pathCache.set(opIdx, path);
+    }
+    if (
+      !path.isLine &&
+      (op === OPS.fill || op === OPS.eoFill || op === OPS.endPath)
+    ) {
+      path = this.#snapRectangles(data[0]) || path;
     }
     Util.transformedRectBoundingBox(
       minMax[0],
