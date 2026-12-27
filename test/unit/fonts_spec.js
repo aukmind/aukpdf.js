@@ -286,6 +286,38 @@ describe("Font", () => {
     });
   });
 
+  it("uses the style flags of non-embedded fonts (issue 3109)", () => {
+    const getStyle = (name, flags) => {
+      const { bold, italic } = new Font(
+        name,
+        null,
+        {
+          type: "MMType1",
+          flags,
+          differences: new Map(),
+          defaultEncoding: [],
+          toUnicode: new ToUnicodeMap(new CharCodeMap()),
+          widths: [],
+        },
+        {}
+      );
+      return { bold, italic };
+    };
+
+    expect(getStyle("MyriadMM_400_600_", 32)).toEqual({
+      bold: false,
+      italic: false,
+    });
+    expect(getStyle("MyriadMM_565_600_", 262176)).toEqual({
+      bold: true,
+      italic: false,
+    });
+    expect(getStyle("LetterGothic-Slanted", 97)).toEqual({
+      bold: false,
+      italic: true,
+    });
+  });
+
   describe("encodeString", () => {
     // `encodeString` only reads `this.toUnicode` and `this.cMap`, so a
     // full `Font` (which needs a complete properties/font-file setup) isn't

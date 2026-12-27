@@ -1401,8 +1401,11 @@ class Font {
       }
     }
 
-    this.bold = /bold/i.test(fontName);
-    this.italic = /oblique|italic/i.test(fontName);
+    this.bold =
+      /bold/i.test(fontName) || !!(properties.flags & FontFlags.ForceBold);
+    this.italic =
+      /oblique|italic/i.test(fontName) ||
+      !!(properties.flags & FontFlags.Italic);
 
     // Use 'name' instead of 'fontName' here because the original
     // name ArialBlack for example will be replaced by Helvetica.
