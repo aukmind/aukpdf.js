@@ -154,6 +154,22 @@ function isValidAnnotationEditorMode(mode) {
  *   The default value is `true`.
  * @property {boolean} [enableAutoLinking] - Enable creation of hyperlinks from
  *   text that look like URLs. The default value is `true`.
+ * @property {HTMLElement} [viewerAlert] - The element used to announce changes
+ *   to screen readers.
+ * @property {object} [altTextManager] - The alternative text manager.
+ * @property {object} [signatureManager] - The signature manager.
+ * @property {object} [commentManager] - The comment manager.
+ * @property {object} [editorUndoBar] - The bar shown to undo the deletion of an
+ *   editor.
+ * @property {object} [mlManager] - The machine learning manager.
+ * @property {boolean} [enableHighlightFloatingButton] - Show a button to
+ *   highlight the selected text. The default value is `false`.
+ * @property {boolean} [enableUpdatedAddImage] - Use the updated flow to add an
+ *   image. The default value is `false`.
+ * @property {boolean} [enableNewAltTextWhenAddingImage] - Show the dialog for
+ *   the alternative text when adding an image. The default value is `false`.
+ * @property {AbortSignal} [abortSignal] - The signal used to remove the
+ *   listeners of the viewer.
  */
 
 class PDFPageViewBuffer {
