@@ -3292,30 +3292,17 @@ function onWheel(evt) {
     } else {
       const delta = normalizeWheelEventDirection(evt);
 
-      let ticks = 0;
-      if (
-        deltaMode === WheelEvent.DOM_DELTA_LINE ||
-        deltaMode === WheelEvent.DOM_DELTA_PAGE
-      ) {
-        // For line-based devices, use one tick per event, because different
-        // OSs have different defaults for the number lines. But we generally
-        // want one "clicky" roll of the wheel (which produces one event) to
-        // adjust the zoom by one step.
-        //
-        // If we're getting fractional lines (I can't think of a scenario
-        // this might actually happen), be safe and use the accumulator.
-        ticks =
-          Math.abs(delta) >= 1
-            ? Math.sign(delta)
-            : this._accumulateTicks(delta, "_wheelUnusedTicks");
-      } else {
-        // pixel-based devices
-        const PIXELS_PER_LINE_SCALE = 30;
-        ticks = this._accumulateTicks(
-          delta / PIXELS_PER_LINE_SCALE,
-          "_wheelUnusedTicks"
-        );
-      }
+      const PIXELS_PER_LINE_SCALE = 30;
+      const lines =
+        deltaMode === WheelEvent.DOM_DELTA_PIXEL
+          ? delta / PIXELS_PER_LINE_SCALE
+          : delta;
+      // One "clicky" roll of the wheel produces one event, which should adjust
+      // the zoom by one step. Its delta depends on the browser and on the OS.
+      const ticks =
+        Math.abs(lines) >= 1
+          ? Math.sign(lines)
+          : this._accumulateTicks(lines, "_wheelUnusedTicks");
 
       this.updateZoom(ticks, null, origin);
     }

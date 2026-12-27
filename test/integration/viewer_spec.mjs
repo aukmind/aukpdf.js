@@ -2899,4 +2899,48 @@ describe("PDF viewer", () => {
       );
     });
   });
+
+  describe("Zoom step of the mouse wheel", () => {
+    it("must zoom by one step for each roll of the wheel (issue 16325)", async () => {
+      await withPages(
+        "empty.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const scales = await page.evaluate(() => {
+            const app = window.PDFViewerApplication;
+            const wheel = (deltaY, deltaMode) => {
+              app.pdfViewer.currentScaleValue = "1";
+              window.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Control" })
+              );
+              window.dispatchEvent(
+                new WheelEvent("wheel", {
+                  deltaY,
+                  deltaMode,
+                  ctrlKey: true,
+                  cancelable: true,
+                })
+              );
+              window.dispatchEvent(
+                new KeyboardEvent("keyup", { key: "Control" })
+              );
+              return app.pdfViewer.currentScale;
+            };
+            app.zoomIn();
+            const { currentScale } = app.pdfViewer;
+            return [
+              currentScale,
+              wheel(-3, WheelEvent.DOM_DELTA_LINE),
+              wheel(-100, WheelEvent.DOM_DELTA_PIXEL),
+              wheel(-250, WheelEvent.DOM_DELTA_PIXEL),
+            ];
+          });
+          expect(new Set(scales))
+            .withContext(`In ${browserName}: ${scales}`)
+            .toHaveSize(1);
+        },
+        { zoom: "100" }
+      );
+    });
+  });
 });
