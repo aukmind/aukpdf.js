@@ -66,6 +66,10 @@ const INFO_CONFORMANCE_KEYS = [
 const XMP_CONFORMANCE_PATTERN =
   /\s(?:pdfaid|pdfuaid|pdfxid|pdfe):\w+\s*=\s*(?:"[^"]*"|'[^']*')|<((?:pdfaid|pdfuaid|pdfxid|pdfe):\w+)>[^<]*<\/\1>/g;
 
+function isSignatureField(dict) {
+  return isName(getInheritableProperty({ dict, key: "FT" }), "Sig");
+}
+
 class PageData {
   constructor(page, documentData) {
     this.page = page;
@@ -350,8 +354,12 @@ class PDFEditor {
       if (fieldToParent.has(oldRef) && obj instanceof Dict) {
         // Avoid following a widget's field hierarchy while cloning the page,
         // without mutating the source dictionary cached by its XRef.
+        const isSignature = isSignatureField(obj);
         obj = this.cloneDict(obj);
         obj.delete("Parent");
+        if (isSignature) {
+          obj.delete("V");
+        }
         cloneSource = false;
       }
       this.xref[newRef.num] = await this.#collectDependencies(
@@ -1338,10 +1346,7 @@ class PDFEditor {
         xref.fetchIfRefAsync(annotationRef).then(async annotationDict => {
           if (!isName(annotationDict.get("Subtype"), "Link")) {
             if (isName(annotationDict.get("Subtype"), "Widget")) {
-              hasSignatureAnnotations ||= isName(
-                getInheritableProperty({ dict: annotationDict, key: "FT" }),
-                "Sig"
-              );
+              hasSignatureAnnotations ||= isSignatureField(annotationDict);
               const parentRef = annotationDict.getRaw("Parent") || null;
               // The parent will be omitted from the annotation clone to avoid
               // visiting it, then restored by #mergeAcroForms.
@@ -2138,7 +2143,9 @@ class PDFEditor {
       }
       const sf = documentData.acroForm.get("SigFlags");
       if (typeof sf === "number" && documentData.hasSignatureAnnotations) {
-        sigFlags |= sf;
+        // Only SignaturesExist: nothing is signed in the new document, hence
+        // it can be changed (AppendOnly).
+        sigFlags |= sf & 1;
       }
       if (documentData.acroForm.get("NeedAppearances") === true) {
         needAppearances = true;
@@ -2382,6 +2389,9 @@ class PDFEditor {
           this.cloneDict(parent));
         parentDict.delete("Parent");
         parentDict.delete("Kids");
+        if (isSignatureField(parent)) {
+          parentDict.delete("V");
+        }
         await this.#collectDependencies(parentDict, false, xref);
         parentDict.set("Kids", newKids);
 

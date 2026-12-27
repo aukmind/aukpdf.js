@@ -13451,6 +13451,39 @@ small scripts as well as for`);
       await loadingTask.destroy();
     }
 
+    describe("Signatures", function () {
+      it("should drop the signatures (issue 21696)", async function () {
+        let loadingTask = getDocument(
+          buildGetDocumentParams("issue21696_reduced.pdf")
+        );
+        let pdfDoc = await loadingTask.promise;
+        const data = await pdfDoc.extractPages([
+          { document: null, includePages: [0] },
+        ]);
+        await loadingTask.destroy();
+
+        const content = bytesToString(data);
+        expect(content).not.toContain("/ByteRange");
+        expect(content).toContain("/SigFlags 1");
+
+        // The fields and their appearances are kept.
+        loadingTask = getDocument({ data });
+        pdfDoc = await loadingTask.promise;
+        const pdfPage = await pdfDoc.getPage(1);
+        const annotations = await pdfPage.getAnnotations();
+        expect(
+          annotations.map(({ fieldName, hasAppearance }) => [
+            fieldName,
+            hasAppearance,
+          ])
+        ).toEqual([
+          ["Signature1", true],
+          ["Signature2", true],
+        ]);
+        await loadingTask.destroy();
+      });
+    });
+
     describe("Optional content", function () {
       const getVisibility = async data => {
         const loadingTask = getDocument({ data });
