@@ -263,7 +263,7 @@ function findContrastColor(baseColor, fixedColor) {
   return color;
 }
 
-function makePathFromDrawOPS(data) {
+function makePathFromDrawOPS(data, hasRoundCap = false) {
   // Using a SVG string is slightly slower than using the following loop.
   const path = new Path2D();
   if (!data) {
@@ -272,7 +272,27 @@ function makePathFromDrawOPS(data) {
   for (let i = 0, ii = data.length; i < ii;) {
     switch (data[i++]) {
       case DrawOPS.moveTo:
-        path.moveTo(data[i++], data[i++]);
+        const x = data[i++],
+          y = data[i++];
+        path.moveTo(x, y);
+        if (hasRoundCap) {
+          let j = i;
+          while (
+            data[j] === DrawOPS.lineTo &&
+            data[j + 1] === x &&
+            data[j + 2] === y
+          ) {
+            j += 3;
+          }
+          if (data[j] === DrawOPS.closePath) {
+            j++;
+          }
+          if (j > i && (j === ii || data[j] === DrawOPS.moveTo)) {
+            // A single point is a dot, but Chrome ignores zero-length lines.
+            path.lineTo(x + Math.max(Math.abs(x), 1) * 2 ** -20, y);
+            i = j;
+          }
+        }
         break;
       case DrawOPS.lineTo:
         path.lineTo(data[i++], data[i++]);

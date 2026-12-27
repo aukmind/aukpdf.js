@@ -10720,6 +10720,20 @@ have written that much by now. So, here’s to squashing bugs.`);
         Array.from(data.subarray((y * 100 + x) * 4, (y * 100 + x) * 4 + 3));
     }
 
+    it("strokes single points as dots, with round line caps only", async function () {
+      const getPixel = await renderContent(
+        "10 w 1 J 20 50 m 20 50 l S 40 50 m h S " +
+          "0 J 60 50 m 60 50 l S 2 J 80 50 m 80 50 l S",
+        "",
+        []
+      );
+      expect(getPixel(20, 50)).withContext("line").toEqual([0, 0, 0]);
+      expect(getPixel(15, 45)).withContext("corner").toEqual([255, 255, 255]);
+      expect(getPixel(40, 50)).withContext("closed").toEqual([0, 0, 0]);
+      expect(getPixel(60, 50)).withContext("butt").toEqual([255, 255, 255]);
+      expect(getPixel(80, 50)).withContext("square").toEqual([255, 255, 255]);
+    });
+
     const renderShading = (...objects) =>
       renderContent("/S sh", "/Shading << /S 5 0 R >>", objects);
 

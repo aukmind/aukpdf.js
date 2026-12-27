@@ -2268,7 +2268,7 @@ class CanvasGraphics {
     }
 
     if (!path) {
-      path = makePathFromDrawOPS(data[0]);
+      path = makePathFromDrawOPS(data[0], this.ctx.lineCap === "round");
       this._pathCache.set(opIdx, path);
     }
     Util.transformedRectBoundingBox(
