@@ -133,6 +133,21 @@ describe("document", function () {
       expect(xref.indexObjects()).toBeInstanceOf(Dict);
       expect(xref.getEntry(2).offset).toEqual(original.length);
     });
+
+    it("indexes objects that share a line", function () {
+      const data =
+        "%PDF-1.4\n" +
+        "1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj 3 0 obj 10 endobj " +
+        "2 0 obj <</Type/Pages/Count 0/Kids[]>> endobj4 0 obj 11 endobj\n" +
+        "trailer\n<</Root 1 0 R/ID[<00><00>]>>\n" +
+        "startxref\n0\n%%EOF\n";
+      const xref = new XRef(new StringStream(data), {});
+
+      expect(xref.indexObjects()).toBeInstanceOf(Dict);
+      for (const num of [1, 2, 3, 4]) {
+        expect(xref.getEntry(num).offset).toEqual(data.indexOf(`${num} 0 obj`));
+      }
+    });
   });
 
   describe("PDFDocument", function () {

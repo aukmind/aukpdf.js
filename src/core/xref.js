@@ -474,7 +474,8 @@ class XRef {
       }
       return skipped;
     }
-    const gEndobjRegExp = /\b(endobj|\d+\s+\d+\s+obj|xref|trailer\s*<<)\b/g;
+    const gEndobjRegExp =
+      /\b(endobj(?=\d)|(?:endobj|\d+\s+\d+\s+obj|xref|trailer\s*<<)\b)/g;
     const gTrailerRegExp = /trailer|\b\d+\s+\d+\s+obj\b/g;
     const gStartxrefRegExp = /\b(startxref|\d+\s+\d+\s+obj)\b/g;
     const objRegExp = /^(\d+)\s+(\d+)\s+obj\b/;
@@ -530,7 +531,8 @@ class XRef {
         const num = m[1] | 0,
           gen = m[2] | 0;
 
-        const startPos = position + token.length;
+        // The rest of the line may contain other objects.
+        const startPos = position + m[0].length;
         let contentLength,
           updateEntries = false;
         if (!this.#entries[num]) {
@@ -570,15 +572,14 @@ class XRef {
         const match = gEndobjRegExp.exec(bufferStr);
 
         if (match) {
-          const endPos = gEndobjRegExp.lastIndex + 1;
-          contentLength = endPos - position;
+          contentLength = gEndobjRegExp.lastIndex - position;
 
           if (match[1] !== "endobj") {
             warn(
               `indexObjects: Found "${match[1]}" inside of another "obj", ` +
                 'caused by missing "endobj" -- trying to recover.'
             );
-            contentLength -= match[1].length + 1;
+            contentLength -= match[1].length;
           }
         } else {
           contentLength = length - position;
