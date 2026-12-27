@@ -3230,4 +3230,24 @@ describe("PDF viewer", () => {
       );
     });
   });
+
+  describe("Outline", () => {
+    it("must focus the page when following a link (issue 9558)", async () => {
+      await withPages(
+        "outlines_for_editor.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          await showViewsManager(page);
+          await waitAndClick(page, "#viewsManagerSelectorButton");
+          await waitAndClick(page, "#outlinesViewMenu");
+          await page.waitForSelector("#outlinesView a", { visible: true });
+          await page.focus("#outlinesView a");
+          await page.keyboard.press("Enter");
+          await page.waitForSelector(".page > .textLayer:focus", {
+            timeout: 10000,
+          });
+        }
+      );
+    });
+  });
 });

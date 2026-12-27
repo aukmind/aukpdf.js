@@ -195,6 +195,12 @@ class PDFLinkService {
       ignoreDestinationZoom: this._ignoreDestinationZoom,
     });
 
+    const { textLayer } = this.pdfViewer.getPageView(pageNumber - 1);
+    if (textLayer?.div.checkVisibility()) {
+      textLayer.div.focus({ preventScroll: true });
+      return;
+    }
+
     const ac = new AbortController();
     this.eventBus.on(
       "textlayerrendered",
