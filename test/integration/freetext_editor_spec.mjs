@@ -62,6 +62,7 @@ import {
   waitForTextToBe,
   waitForTimeout,
   waitForUnselectedEditor,
+  withPages,
 } from "./test_utils.mjs";
 
 // The glyphs are antialiased (possibly with subpixel rendering), so a thin
@@ -4136,6 +4137,96 @@ describe("FreeText Editor", () => {
             value
           );
         })
+      );
+    });
+  });
+
+  describe("Zoom while a text is typed (issue 18095)", () => {
+    const zoom = async (page, action) => {
+      const handle = await createPromise(page, resolve => {
+        window.PDFViewerApplication.eventBus.on("pagerendered", resolve, {
+          once: true,
+        });
+      });
+      await action();
+      await awaitPromise(handle);
+    };
+
+    it("must check that the user can continue to type", async () => {
+      await withPages(
+        "empty.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await switchToFreeText(page);
+          const { x, y } = await getRect(page, ".annotationEditorLayer");
+          await page.mouse.click(x + 100, y + 100);
+          await page.waitForSelector(getEditorSelector(0), { visible: true });
+          await page.keyboard.type("Hello");
+          for (const scale of [1.5, 0.8]) {
+            await zoom(page, () =>
+              page.evaluate(s => {
+                window.PDFViewerApplication.pdfViewer.currentScale = s;
+              }, scale)
+            );
+            await page.keyboard.type(` ${scale}`);
+          }
+          await commit(page);
+
+          expect((await getEditors(page, "freeText")).length)
+            .withContext(`In ${browserName}`)
+            .toEqual(1);
+          const [{ value, rect }] = await getSerialized(page);
+          expect(value)
+            .withContext(`In ${browserName}`)
+            .toEqual("Hello 1.5 0.8");
+
+          // The place and the size must be the ones of a text typed at once.
+          await page.evaluate(() => {
+            window.PDFViewerApplication.pdfViewer.currentScale = 1;
+          });
+          await kbSelectAll(page);
+          await page.keyboard.press("Delete");
+          await waitForStorageEntries(page, 0);
+          await createFreeTextEditor({
+            page,
+            x: x + 100,
+            y: y + 100,
+            data: "Hello 1.5 0.8",
+          });
+          const [{ rect: expected }] = await getSerialized(page);
+          for (let i = 0; i < 4; i++) {
+            expect(Math.abs(rect[i] - expected[i]))
+              .withContext(`In ${browserName}, ${rect} and ${expected}`)
+              .toBeLessThan(2);
+          }
+        },
+        { zoom: 100 }
+      );
+    });
+
+    it("must check that an empty editor stays when the window is resized", async () => {
+      await withPages(
+        "empty.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await switchToFreeText(page);
+          const { x, y } = await getRect(page, ".annotationEditorLayer");
+          await page.mouse.click(x + 50, y + 50);
+          const editorSelector = getEditorSelector(0);
+          await page.waitForSelector(editorSelector, { visible: true });
+
+          // Opening the virtual keyboard of a phone reduces the height.
+          const { width, height } = await page.evaluate(() => ({
+            width: window.innerWidth,
+            height: window.innerHeight,
+          }));
+          await zoom(page, () =>
+            page.setViewport({ width, height: Math.round(height / 2) })
+          );
+          await page.keyboard.type("Hello");
+          await waitForTextToBe(page, `${editorSelector} .internal`, "Hello");
+        },
+        { zoom: "page-fit" }
       );
     });
   });

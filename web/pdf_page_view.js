@@ -636,7 +636,12 @@ class PDFPageView extends BasePDFPageView {
     if (canHide(annotationLayerNode)) {
       this.annotationLayer.hide();
     }
-    if (annotationEditorLayerNode) {
+    if (
+      annotationEditorLayerNode &&
+      // A text being typed must keep the focus, and the keyboard of a phone.
+      (canHide(annotationEditorLayerNode) ||
+        !document.activeElement.isContentEditable)
+    ) {
       this.annotationEditorLayer.hide();
     }
     if (canHide(xfaLayerNode)) {

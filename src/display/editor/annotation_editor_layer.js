@@ -1029,12 +1029,12 @@ class AnnotationEditorLayer {
     this.#uiManager.removeLayer(this);
   }
 
-  #cleanup() {
+  #cleanup(editorToKeep = null) {
     // When we're cleaning up, some editors are removed but we don't want
     // to add a new one which will induce an addition in this.#editors, hence
     // an infinite loop.
     for (const editor of this.#editors.values()) {
-      if (editor.isEmpty()) {
+      if (editor !== editorToKeep && editor.isEmpty()) {
         editor.remove();
       }
     }
@@ -1065,14 +1065,18 @@ class AnnotationEditorLayer {
    * @param {RenderEditorLayerOptions} parameters
    */
   update({ viewport }) {
+    const oldRotation = this.viewport.rotation;
+    const rotation = viewport.rotation;
+
     // Editors have their dimensions/positions in percent so to avoid any
     // issues (see #15582), we must commit the current one before changing
     // the viewport.
-    this.#uiManager.commitOrRemove();
-    this.#cleanup();
-
-    const oldRotation = this.viewport.rotation;
-    const rotation = viewport.rotation;
+    if (oldRotation === rotation) {
+      this.#uiManager.commitBeforeScaling();
+    } else {
+      this.#uiManager.commitOrRemove();
+    }
+    this.#cleanup(/* editorToKeep = */ this.#uiManager.getActive());
 
     if (oldRotation !== rotation) {
       // The points of a drawing in progress are in the coordinate system of

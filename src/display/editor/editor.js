@@ -1969,6 +1969,15 @@ class AnnotationEditor {
   }
 
   /**
+   * If it returns true, then the page can be zoomed without committing this
+   * editor.
+   * @returns {boolean}
+   */
+  get canBeScaledWhileEditing() {
+    return false;
+  }
+
+  /**
    * If it returns true, then this editor handles the keyboard
    * events itself.
    * @returns {boolean}

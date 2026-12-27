@@ -1414,7 +1414,7 @@ class AnnotationEditorUIManager {
   }
 
   onScaleChanging({ scale }) {
-    this.commitOrRemove();
+    this.commitBeforeScaling();
     this.viewParameters.realScale = scale * PixelsPerInch.PDF_TO_CSS_UNITS;
     for (const editor of this.#editorsToRescale) {
       editor.onScaleChanging();
@@ -2845,6 +2845,16 @@ class AnnotationEditorUIManager {
   commitOrRemove() {
     // An editor is being edited so just commit it.
     this.#activeEditor?.commitOrRemove();
+  }
+
+  /**
+   * Commit the current editor, except if the user can continue to use it while
+   * the page is zoomed.
+   */
+  commitBeforeScaling() {
+    if (!this.#activeEditor?.canBeScaledWhileEditing) {
+      this.commitOrRemove();
+    }
   }
 
   hasSomethingToControl() {

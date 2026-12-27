@@ -642,6 +642,13 @@ class FreeTextEditor extends AnnotationEditor {
   }
 
   /** @inheritdoc */
+  get canBeScaledWhileEditing() {
+    // Everything is relative to the scale until the text is committed. A commit
+    // would close the keyboard of a phone, which itself can resize the page.
+    return this.isInEditMode();
+  }
+
+  /** @inheritdoc */
   shouldGetKeyboardEvents() {
     return this.isInEditMode();
   }
