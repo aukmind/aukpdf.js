@@ -233,10 +233,14 @@ class PDFPageViewBuffer {
   }
 
   #destroyFirstView() {
-    const firstView = this.#buf.keys().next().value;
+    const buf = this.#buf;
+    // Destroying the page where the selection starts or ends would clear it.
+    const view =
+      buf.keys().find(({ hasSelection }) => !hasSelection) ??
+      buf.keys().next().value;
 
-    firstView?.destroy();
-    this.#buf.delete(firstView);
+    view?.destroy();
+    buf.delete(view);
   }
 }
 

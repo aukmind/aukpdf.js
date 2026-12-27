@@ -58,6 +58,20 @@ describe("PDFViewer", function () {
       ]);
     });
 
+    it("keeps the pages with the selection (issue 18221)", function () {
+      const buffer = new PDFPageViewBuffer(3);
+      const viewsMap = createViewsMap(1, 6);
+      viewsMap.get(1).hasSelection = viewsMap.get(3).hasSelection = true;
+
+      for (const view of viewsMap.values()) {
+        buffer.push(view);
+      }
+      expect([...buffer].map(view => view.id)).toEqual([1, 3, 6]);
+
+      buffer.resize(1);
+      expect([...buffer].map(view => view.id)).toEqual([3]);
+    });
+
     it("handles `resize` correctly", function () {
       const buffer = new PDFPageViewBuffer(5);
 

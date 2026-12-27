@@ -331,6 +331,14 @@ class PDFPageView extends BasePDFPageView {
     this.reset();
   }
 
+  /**
+   * @type {boolean} Whether the selection starts or ends in this page.
+   */
+  get hasSelection() {
+    const { anchorNode, focusNode } = document.getSelection();
+    return this.div.contains(anchorNode) || this.div.contains(focusNode);
+  }
+
   destroy() {
     this.reset();
     this.pdfPage?.cleanup();

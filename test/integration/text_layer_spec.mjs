@@ -1223,6 +1223,43 @@ describe("Text layer", () => {
           await closePages(pages);
         });
 
+        it("must keep the selection while scrolling (issue 18221)", async () => {
+          await Promise.all(
+            pages.map(async ([browserName, page]) => {
+              await selectSomeText(page);
+              const getText = () =>
+                page.evaluate(() => document.getSelection().toString());
+              const text = await getText();
+              expect(text.length)
+                .withContext(`In ${browserName}`)
+                .not.toEqual(0);
+
+              const pagesCount = await page.evaluate(
+                () => window.PDFViewerApplication.pagesCount
+              );
+              for (let i = 2; i <= pagesCount; i++) {
+                const selector = `.page[data-page-number = "${i}"]`;
+                await scrollIntoView(page, selector);
+                await page.waitForSelector(
+                  `${selector} .canvasWrapper canvas`,
+                  { timeout: 0 }
+                );
+              }
+              // Another page was evicted from the buffer instead.
+              await waitForNoElement(
+                page,
+                `.page[data-page-number = "2"] .canvasWrapper`
+              );
+
+              await firstPageOnTop(page);
+              await page.waitForSelector(selectionSelector, { timeout });
+              expect(await getText())
+                .withContext(`In ${browserName}`)
+                .toEqual(text);
+            })
+          );
+        });
+
         it("must draw the selection", async () => {
           await Promise.all(
             pages.map(async ([browserName, page]) => {
