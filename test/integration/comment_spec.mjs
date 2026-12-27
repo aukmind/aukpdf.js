@@ -1675,4 +1675,26 @@ describe("Comment", () => {
       );
     });
   });
+
+  describe("Author of an existing comment (issue 22211)", () => {
+    it("must be shown in the popup while editing", async () => {
+      await withPages(
+        "annotation-highlight.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await switchToHighlight(page);
+          const author = await page.evaluate(() => {
+            const { annotationEditorUIManager: uiManager } =
+              window.PDFViewerApplication.pdfViewer._layerProperties;
+            const [editor] = uiManager.getEditors(0);
+            return editor.getData().titleObj?.str;
+          });
+          expect(author)
+            .withContext(`In ${browserName}`)
+            .toEqual("Tim van der Meij");
+        },
+        { options: { enableComment: true } }
+      );
+    });
+  });
 });

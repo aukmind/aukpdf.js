@@ -1909,6 +1909,7 @@ class AnnotationEditor {
       pageIndex,
       rect: this.getPDFRect(),
       richText,
+      titleObj: this._initialData?.titleObj,
       contentsObj: { str },
       creationDate,
       modificationDate: date || modificationDate,
