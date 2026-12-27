@@ -632,6 +632,8 @@ class AnnotationEditorLayer {
       // don't want to call any focus callbacks, hence we disable them and only
       // re-enable them when the editor has the focus.
       editor._focusEventsAllowed = false;
+      const { anchorNode, anchorOffset, focusNode, focusOffset } =
+        document.getSelection();
       this.#editorFocusTimeoutId = setTimeout(() => {
         this.#editorFocusTimeoutId = null;
         if (!editor.div.contains(document.activeElement)) {
@@ -643,6 +645,21 @@ class AnnotationEditorLayer {
             { once: true, signal: this.#uiManager._signal }
           );
           activeElement.focus();
+          if (
+            activeElement.isContentEditable &&
+            activeElement.contains(anchorNode) &&
+            activeElement.contains(focusNode)
+          ) {
+            // Moving the div collapsed the selection.
+            document
+              .getSelection()
+              .setBaseAndExtent(
+                anchorNode,
+                anchorOffset,
+                focusNode,
+                focusOffset
+              );
+          }
         } else {
           editor._focusEventsAllowed = true;
         }

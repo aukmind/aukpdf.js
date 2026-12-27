@@ -4313,4 +4313,55 @@ describe("FreeText Editor", () => {
       );
     });
   });
+
+  describe("Continue to edit after a commit", () => {
+    it("must check that the caret stays at its place (issue 22207)", async () => {
+      await withPages(
+        "empty.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await switchToFreeText(page);
+          const { x, y } = await getRect(page, ".annotationEditorLayer");
+          for (const [i, data] of ["ABCDEF", "GHIJKL"].entries()) {
+            await createFreeTextEditor({
+              page,
+              x: x + 100,
+              y: y + 100 + 100 * i,
+              data,
+            });
+          }
+          const editorSelector = getEditorSelector(1);
+          await selectEditor(page, editorSelector, /* count = */ 2);
+          await page.waitForSelector(
+            `${editorSelector} .internal[contenteditable="true"]`
+          );
+          await page.keyboard.press("End");
+          await page.keyboard.type("!");
+
+          // Like an application which saves the text while it's typed.
+          await page.evaluate(sel => {
+            const { annotationEditorUIManager: uiManager } =
+              window.PDFViewerApplication.pdfViewer._layerProperties;
+            const editor = uiManager.getActive();
+            const text = document.querySelector(`${sel} .internal`);
+            uiManager.commitOrRemove();
+            editor.enterInEditMode();
+            document
+              .getSelection()
+              .setBaseAndExtent(text.firstChild, 3, text.firstChild, 5);
+          }, editorSelector);
+          // The editor is moved in the DOM in a timeout.
+          // eslint-disable-next-line no-restricted-syntax
+          await waitForTimeout(100);
+          await page.keyboard.type("#");
+          await commit(page);
+
+          const values = await getSerialized(page, e => e.value);
+          expect(values)
+            .withContext(`In ${browserName}`)
+            .toEqual(["ABCDEF", "GHI#L!"]);
+        }
+      );
+    });
+  });
 });
