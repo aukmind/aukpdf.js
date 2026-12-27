@@ -21,6 +21,12 @@
 /** @typedef {import("../../shared/message_handler.js").MessageHandler} MessageHandler */
 
 import {
+  AnnotationEditorPrefix,
+  isArrayEqual,
+  makeArr,
+  stringToBytes,
+} from "../../shared/util.js";
+import {
   deepCompare,
   getInheritableProperty,
   getModificationDate,
@@ -37,7 +43,6 @@ import {
   RefSet,
 } from "../primitives.js";
 import { incrementalUpdate, writeObject, writeValue } from "../writer.js";
-import { isArrayEqual, makeArr, stringToBytes } from "../../shared/util.js";
 import { NameTree, NumberTree } from "../name_number_tree.js";
 import { stringToAsciiOrUTF16BE, stringToPDFString } from "../string_utils.js";
 import { AnnotationFactory } from "../annotation.js";
@@ -154,6 +159,10 @@ class PDFEditor {
   // Reference mappings for each copy of the primary document.
   #primaryRefMappings = [];
 
+  #primaryDocument = null;
+
+  #annotationChanges = null;
+
   // Deduplicates resource streams (fonts/images) shared across the merged
   // documents. Maps a cheap content key to a bucket of { ref, dictStr, stream }
   // candidates; the key only groups possible matches, an exact byte comparison
@@ -261,6 +270,17 @@ class PDFEditor {
   }
 
   /**
+   * Get the updated form data of an object in the primary document.
+   * @param {Ref} ref
+   * @returns {*}
+   */
+  #getAnnotationChange(ref) {
+    return this.currentDocument.document === this.#primaryDocument
+      ? this.#annotationChanges?.get(ref)?.data
+      : undefined;
+  }
+
+  /**
    * Collect the dependencies of an object and create new references for each
    * dependency.
    * @param {*} obj
@@ -284,7 +304,8 @@ class PDFEditor {
         return existingRef;
       }
       const oldRef = obj;
-      obj = await xref.fetchAsync(oldRef);
+      obj =
+        this.#getAnnotationChange(oldRef) ?? (await xref.fetchAsync(oldRef));
       const mappedRef = oldRefMapping.get(oldRef);
       if (mappedRef) {
         // Another concurrent traversal may have allocated the clone while the
@@ -1138,6 +1159,27 @@ class PDFEditor {
     }
     this.isSingleFile = documents.size === 1;
     promises.length = 0;
+
+    this.#primaryDocument = primaryDocument;
+    if (
+      documents.has(primaryDocument) &&
+      annotationStorage
+        ?.keys()
+        .some(key => !key.startsWith(AnnotationEditorPrefix))
+    ) {
+      const changes = (this.#annotationChanges = new RefMap());
+      // A widget can share its value with one on an excluded page: save all the
+      // fields, without changing the source XRef or its cached dictionaries.
+      for (let i = 0; i < primaryDocument.numPages; i++) {
+        promises.push(
+          primaryDocument
+            .getPage(i)
+            .then(page => page.save(handler, task, annotationStorage, changes))
+        );
+      }
+      await Promise.all(promises);
+      promises.length = 0;
+    }
 
     if (generateAppearances && newAnnotationsByPage) {
       const annotations = this.oldPages.flatMap(
@@ -2072,7 +2114,10 @@ class PDFEditor {
 
   #setAcroFormDefaultBasicValues(allDocumentData) {
     let sigFlags = 0;
-    let needAppearances = false;
+    let needAppearances =
+      this.#annotationChanges
+        ?.values()
+        .some(change => change.needAppearances) || false;
     for (const documentData of allDocumentData) {
       if (!documentData.acroForm) {
         continue;
@@ -2283,7 +2328,8 @@ class PDFEditor {
         continue;
       }
       processed.put(oldKidRef);
-      const kid = xref.fetchIfRef(oldKidRef);
+      const kid =
+        this.#getAnnotationChange(oldKidRef) ?? xref.fetchIfRef(oldKidRef);
       if (!(kid instanceof Dict)) {
         continue;
       }
