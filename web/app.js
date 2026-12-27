@@ -2341,6 +2341,10 @@ const PDFViewerApplication = {
       setRotation(this.initialRotation);
       delete this.initialRotation;
 
+      if (storedHash && this.pdfHistory?.initialBookmark) {
+        // The browser history doesn't always contain the zoom level.
+        this.pdfLinkService.setHash(storedHash);
+      }
       this.pdfLinkService.setHash(this.initialBookmark);
       this.initialBookmark = null;
     } else if (storedHash) {

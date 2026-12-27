@@ -2866,4 +2866,37 @@ describe("PDF viewer", () => {
       );
     });
   });
+
+  describe("Zoom level after reloading", () => {
+    it("must be kept when a page number has been entered (issue 14798)", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          await page.evaluate(() => {
+            window.PDFViewerApplication.pdfViewer.currentScaleValue = "2";
+          });
+          await page.click("#pageNumber", { count: 3 });
+          await page.type("#pageNumber", "4");
+          await page.keyboard.press("Enter");
+          await page.waitForFunction(() => {
+            const { files } = JSON.parse(
+              localStorage.getItem("pdfjs.history") || '{ "files": [] }'
+            );
+            return files.some(({ page: p, zoom }) => p === 4 && zoom === 200);
+          });
+
+          await page.reload();
+          await page.waitForSelector(
+            ".page[data-page-number='4'] .textLayer .endOfContent"
+          );
+          const state = await page.evaluate(() => [
+            window.PDFViewerApplication.page,
+            window.PDFViewerApplication.pdfViewer.currentScale,
+          ]);
+          expect(state).withContext(`In ${browserName}`).toEqual([4, 2]);
+        }
+      );
+    });
+  });
 });
