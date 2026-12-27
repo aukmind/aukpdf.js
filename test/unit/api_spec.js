@@ -10501,6 +10501,58 @@ have written that much by now. So, here’s to squashing bugs.`);
       await loadingTask.destroy();
     });
 
+    it("hides what's drawn outside of a small soft mask (issue 22470)", async function () {
+      for (const entries of [
+        "/S /Luminosity",
+        "/S /Luminosity /BC [0]",
+        "/S /Alpha",
+      ]) {
+        const loadingTask = getDocument({
+          data: buildSinglePagePdf(
+            "/MediaBox [0 0 400 400] /Contents 4 0 R /Resources << " +
+              `/ExtGState << /GS0 << /SMask << ${entries} /G 5 0 R >> >> >> >>`,
+            [
+              streamObject(
+                "/GS0 gs 1 0 0 rg 200 200 100 100 re f 100 0 50 50 re f " +
+                  "50 50 100 20 re f"
+              ),
+              streamObject(
+                "1 g 0 0 100 100 re f",
+                "/Type /XObject /Subtype /Form /BBox [0 0 100 100] " +
+                  "/Group << /S /Transparency /CS /DeviceGray >>"
+              ),
+            ]
+          ),
+          disableWorkerRendering: true,
+        });
+        const pdfDoc = await loadingTask.promise;
+        const pdfPage = await pdfDoc.getPage(1);
+        const viewport = pdfPage.getViewport({ scale: 1 });
+        const canvasAndCtx = pdfDoc.canvasFactory.create(400, 400);
+        await pdfPage.render({ canvas: canvasAndCtx.canvas, viewport }).promise;
+
+        const getPixel = (x, y) =>
+          Array.from(canvasAndCtx.context.getImageData(x, y, 1, 1).data);
+        const RED = [255, 0, 0, 255],
+          WHITE = [255, 255, 255, 255];
+        expect(getPixel(250, 150))
+          .withContext(`${entries}, away`)
+          .toEqual(WHITE);
+        expect(getPixel(110, 380))
+          .withContext(`${entries}, next`)
+          .toEqual(WHITE);
+        expect(getPixel(120, 340))
+          .withContext(`${entries}, partly`)
+          .toEqual(WHITE);
+        expect(getPixel(75, 340))
+          .withContext(`${entries}, inside`)
+          .toEqual(RED);
+
+        pdfDoc.canvasFactory.destroy(canvasAndCtx);
+        await loadingTask.destroy();
+      }
+    });
+
     async function checkTransferFunction(disableWorkerRendering) {
       // Browser main-thread rendering uses SVG transfer filters when supported.
       // Node.js and renderer workers use the JavaScript fallback.

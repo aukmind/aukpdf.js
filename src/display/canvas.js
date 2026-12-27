@@ -2003,8 +2003,6 @@ class CanvasGraphics {
         clipH = y1 - clipY;
       }
       if (clipW > 0 && clipH > 0) {
-        const srcX = clipX - this.smaskPreparedOffsetX;
-        const srcY = clipY - this.smaskPreparedOffsetY;
         layerCtx.save();
         layerCtx.globalAlpha = 1;
         layerCtx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2012,16 +2010,11 @@ class CanvasGraphics {
         clip.rect(clipX, clipY, clipW, clipH);
         layerCtx.clip(clip);
         layerCtx.globalCompositeOperation = "destination-in";
+        // The clip is also cleared where there's no mask.
         layerCtx.drawImage(
           preparedEntry.canvas,
-          srcX,
-          srcY,
-          clipW,
-          clipH,
-          clipX,
-          clipY,
-          clipW,
-          clipH
+          this.smaskPreparedOffsetX,
+          this.smaskPreparedOffsetY
         );
         layerCtx.restore();
       }
@@ -2151,17 +2144,7 @@ class CanvasGraphics {
     clip.rect(layerOffsetX, layerOffsetY, width, height);
     layerCtx.clip(clip);
     layerCtx.globalCompositeOperation = "destination-in";
-    layerCtx.drawImage(
-      maskCtx.canvas,
-      layerOffsetX - maskOffsetX,
-      layerOffsetY - maskOffsetY,
-      width,
-      height,
-      layerOffsetX,
-      layerOffsetY,
-      width,
-      height
-    );
+    layerCtx.drawImage(maskCtx.canvas, maskOffsetX, maskOffsetY);
     layerCtx.restore();
   }
 
