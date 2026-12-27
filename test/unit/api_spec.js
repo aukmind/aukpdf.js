@@ -10834,6 +10834,27 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(getPixel(80, 50)).withContext("square").toEqual([255, 255, 255]);
     });
 
+    it("fills paths without area as lines of one pixel (issue 17877)", async function () {
+      const getPixel = await renderContent(
+        "9 w 1 0 0 rg 10 90.5 m 30 90.5 l 10 90.5 l f 10 80 20 0 re f* " +
+          "10 60 m 20 70 l h f " +
+          "0 1 0 rg 70 60 m f 10 50 m 10 50 l h f " +
+          "0 0 1 rg q 10 40 20 1 re W n 10 40.5 m 30 40.5 l f Q",
+        "",
+        []
+      );
+      const red = [255, 0, 0],
+        white = [255, 255, 255];
+      expect(getPixel(20, 9)).toEqual(red);
+      expect(getPixel(20, 8)).toEqual(white);
+      expect(getPixel(20, 10)).toEqual(white);
+      expect(getPixel(20, 19)).withContext("rectangle").not.toEqual(white);
+      expect(getPixel(15, 34)).withContext("diagonal").not.toEqual(white);
+      expect(getPixel(70, 40)).withContext("point").toEqual(white);
+      expect(getPixel(10, 50)).withContext("empty line").toEqual(white);
+      expect(getPixel(20, 59)).withContext("clipped").toEqual([0, 0, 255]);
+    });
+
     it("doesn't stretch the outline of stretched text (issue 22668)", async function () {
       const loadingTask = getDocument(buildGetDocumentParams("issue22668.pdf"));
       const pdfDoc = await loadingTask.promise;

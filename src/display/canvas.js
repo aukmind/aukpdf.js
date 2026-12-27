@@ -20,6 +20,7 @@ import {
 import {
   DEFAULT_VERTICAL_ADVANCE,
   DEFAULT_VERTICAL_ORIGIN_Y,
+  DrawOPS,
   F32_BBOX_INIT,
   FeatureTest,
   FONT_IDENTITY_MATRIX,
@@ -320,6 +321,36 @@ class CanvasExtraState {
   getClippedPathBoundingBox(pathType = PathType.FILL, ctx = null) {
     return Util.intersect(this.clipBox, this.getPathBoundingBox(pathType, ctx));
   }
+}
+
+// Whether a path has only straight lines without any area. The canvas doesn't
+// fill those, but in a PDF they're one pixel wide.
+function hasOnlyLines(data) {
+  let x0, y0, dx, dy;
+  let hasLength = false;
+  for (let i = 0, ii = data.length; i < ii;) {
+    const op = data[i++];
+    if (op === DrawOPS.closePath) {
+      continue;
+    }
+    if (op !== DrawOPS.moveTo && op !== DrawOPS.lineTo) {
+      return false;
+    }
+    const x = data[i++],
+      y = data[i++];
+    if (op === DrawOPS.moveTo) {
+      x0 = x;
+      y0 = y;
+      dx = dy = 0;
+    } else if (dx === 0 && dy === 0) {
+      dx = x - x0;
+      dy = y - y0;
+      hasLength ||= dx !== 0 || dy !== 0;
+    } else if (dx * (y - y0) !== dy * (x - x0)) {
+      return false;
+    }
+  }
+  return hasLength;
 }
 
 function putBinaryImageData(ctx, imgData) {
@@ -2270,6 +2301,8 @@ class CanvasGraphics {
 
     if (!path) {
       path = makePathFromDrawOPS(data[0], this.ctx.lineCap === "round");
+      path.isLine =
+        (op === OPS.fill || op === OPS.eoFill) && hasOnlyLines(data[0]);
       this._pathCache.set(opIdx, path);
     }
     Util.transformedRectBoundingBox(
@@ -2373,7 +2406,11 @@ class CanvasGraphics {
     const fillColor = this.current.fillColor;
     const isPatternFill = this.current.patternFill;
     let needRestore = false;
-    const intersect = this.current.getClippedPathBoundingBox();
+    const { isLine } = path;
+    const intersect = this.current.getClippedPathBoundingBox(
+      isLine ? PathType.STROKE : PathType.FILL,
+      ctx
+    );
 
     if (isPatternFill) {
       const dims = this.current.tilingPatternDims;
@@ -2418,7 +2455,14 @@ class CanvasGraphics {
     this.pendingEOFill = false;
     if (this.contentVisible && intersect !== null) {
       const transferred = !isPatternFill && this.#transferSolidColors(ctx);
-      if (evenOdd) {
+      if (isLine) {
+        ctx.save();
+        ctx.strokeStyle = ctx.fillStyle;
+        ctx.lineWidth = this.getSinglePixelWidth();
+        ctx.setLineDash([]);
+        ctx.stroke(path);
+        ctx.restore();
+      } else if (evenOdd) {
         ctx.fill(path, "evenodd");
       } else {
         ctx.fill(path);
