@@ -13,7 +13,10 @@
  * limitations under the License.
  */
 
-import { PDFWorker } from "../../src/display/api.js";
+import { AbortException, RenderingIntentFlag } from "../../src/shared/util.js";
+import { getDocument, PDFWorker } from "../../src/display/api.js";
+import { buildGetDocumentParams } from "./test_utils.js";
+import { LoopbackPort } from "../../src/display/api_utils.js";
 import { WorkerMessageHandler } from "../../src/core/worker.js";
 
 const expectedAPI = Object.freeze({
@@ -42,5 +45,43 @@ describe("pdfworker_api", function () {
     expect(Object.keys(globalThis.pdfjsWorker).sort()).toEqual(
       Object.keys(expectedAPI).sort()
     );
+  });
+});
+
+describe("WorkerMessageHandler", function () {
+  it("doesn't parse a page whose rendering is already cancelled", async function () {
+    // Without a real worker, the cancellation always arrives in time.
+    const port = new LoopbackPort();
+    const worker = new PDFWorker({ port });
+    WorkerMessageHandler.initializeFromPort(port);
+    const loadingTask = getDocument(
+      buildGetDocumentParams("basicapi.pdf", { worker })
+    );
+    const pdfDocument = await loadingTask.promise;
+    const page = await pdfDocument.getPage(1);
+    const startRenderPage = spyOn(page, "_startRenderPage").and.callThrough();
+
+    const reader = page._transport.messageHandler
+      .sendWithStream("GetOperatorList", {
+        pageId: 0,
+        pageIndex: 0,
+        pageProxyId: page._id,
+        intent: RenderingIntentFlag.DISPLAY,
+        cacheKey: "cancelled",
+        annotationStorage: null,
+        modifiedIds: "",
+      })
+      .getReader();
+    await reader.cancel(new AbortException("Cancelled."));
+
+    // The next operator list is handled after the cancelled one.
+    const { fnArray } = await page.getOperatorList();
+    expect(fnArray.length).toBeGreaterThan(0);
+    const cacheKeys = startRenderPage.calls.allArgs().map(args => args[1]);
+    expect(cacheKeys.length).toEqual(1);
+    expect(cacheKeys).not.toContain("cancelled");
+
+    await loadingTask.destroy();
+    worker.destroy();
   });
 });

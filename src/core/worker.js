@@ -1119,7 +1119,14 @@ class WorkerMessageHandler {
         },
         sink
       ) {
-        pdfManager.getPage(pageId).then(function (page) {
+        pdfManager.getPage(pageId).then(async function (page) {
+          // Let a pending cancellation be handled before the parsing starts.
+          await new Promise(resolve => {
+            setTimeout(resolve, 0);
+          });
+          if (sink.isCancelled) {
+            return;
+          }
           const task = new WorkerTask(`GetOperatorList: page ${pageIndex}`);
           startWorkerTask(task);
 
