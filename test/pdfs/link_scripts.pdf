@@ -1,0 +1,68 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [20 0 R] >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 7 0 R /Resources << /Font << /F1 6 0 R >> >> /Annots [10 0 R 11 0 R 12 0 R 13 0 R 20 0 R] >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+7 0 obj
+<<  /Length 165 >>
+stream
+BT /F1 12 Tf 24 256 Td (Say hello) Tj ET BT /F1 12 Tf 24 216 Td (Go to the last page) Tj ET BT /F1 12 Tf 24 176 Td (Print) Tj ET BT /F1 12 Tf 24 136 Td (Error) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Link /Border [0 0 1] /Rect [20 250 180 270] /A << /S /JavaScript /JS (app.alert("hello from " + event.type + " " + event.name);) >>  >>
+endobj
+11 0 obj
+<< /Type /Annot /Subtype /Link /Border [0 0 1] /Rect [20 210 180 230] /A << /S /JavaScript /JS (last = true; this.pageNum = this.numPages;) >>  >>
+endobj
+12 0 obj
+<< /Type /Annot /Subtype /Link /Border [0 0 1] /Rect [20 170 180 190] /A << /S /JavaScript /JS (this.print();) >>  >>
+endobj
+13 0 obj
+<< /Type /Annot /Subtype /Link /Border [0 0 1] /Rect [20 130 180 150] /A << /S /JavaScript /JS (foo.bar();) >>  >>
+endobj
+20 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 65536 /T (cover) /F 4 /Rect [20 210 180 230] /MK << >> >>
+endobj
+xref
+0 21
+0000000000 65535 f 
+0000000009 00000 n 
+0000000091 00000 n 
+0000000160 00000 n 
+0000000331 00000 n 
+0000000402 00000 n 
+0000000473 00000 n 
+0000000543 00000 n 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000760 00000 n 
+0000000938 00000 n 
+0000001101 00000 n 
+0000001235 00000 n 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000000000 00000 f 
+0000001366 00000 n 
+trailer
+<< /Size 21 /Root 1 0 R >>
+startxref
+1486
+%%EOF

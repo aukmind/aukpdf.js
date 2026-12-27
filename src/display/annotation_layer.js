@@ -1128,6 +1128,10 @@ class LinkAnnotationElement extends AnnotationElement {
     this.isTooltipOnly = parameters.data.isTooltipOnly;
   }
 
+  get #isLink() {
+    return this.data.annotationType === AnnotationType.LINK;
+  }
+
   render() {
     const { data, linkService } = this;
     const link = document.createElement("a");
@@ -1167,7 +1171,7 @@ class LinkAnnotationElement extends AnnotationElement {
 
     const hasJSAction =
       this.enableScripting &&
-      this.hasJSActions &&
+      (this.hasJSActions || this.#isLink) &&
       JS_EVENTS.keys().some(name => data.actions?.has(name));
     if (isBound) {
       if (hasJSAction) {
@@ -1316,8 +1320,12 @@ class LinkAnnotationElement extends AnnotationElement {
       if (!jsName || (skipClick && name === "Action")) {
         continue;
       }
+      // The sandbox only knows the fields, hence a link sends its scripts.
+      const detail = this.#isLink
+        ? { id: "link", name, actions: actions.get(name) }
+        : { id, name };
       link[jsName] = event => {
-        this._dispatchDOMEventInSandbox({ id, name }, event);
+        this._dispatchDOMEventInSandbox(detail, event);
         return false;
       };
     }

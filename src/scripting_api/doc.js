@@ -16,6 +16,7 @@
 import { exposeObject, makeArr, makeMap, serializeError } from "./app_utils.js";
 import { createMap } from "./common.js";
 import { FieldInternals } from "./field.js";
+import { MathClamp } from "../shared/proposals.js";
 import { PrintParams } from "./print_params.js";
 import { ZoomType } from "./constants.js";
 
@@ -173,6 +174,8 @@ class Doc {
     Object.assign(DocInternals, {
       addField: (doc, name, field) => doc.#addField(name, field),
       dispatchDocEvent: (doc, name) => doc.#dispatchDocEvent(name),
+      dispatchLinkEvent: (doc, name, actions) =>
+        doc.#evalActions(actions, `"${name}" for link`),
       dispatchPageEvent: (doc, name, actions, pageNumber) =>
         doc.#dispatchPageEvent(name, actions, pageNumber),
       getTerminalChildren: (doc, fieldName) =>
@@ -271,16 +274,16 @@ class Doc {
   }
 
   #runActions(name) {
-    const actions = this.#actions.get(name);
-    if (!actions) {
-      return;
-    }
-    for (const action of actions) {
+    this.#evalActions(this.#actions.get(name), `"${name}" for document`);
+  }
+
+  #evalActions(actions, description) {
+    for (const action of actions || []) {
       try {
         this.#globalEval(action);
       } catch (error) {
         this.#send(
-          serializeError(error, `Error when executing "${name}" for document\n`)
+          serializeError(error, `Error when executing ${description}\n`)
         );
       }
     }
@@ -642,9 +645,11 @@ class Doc {
     }
     this.#userActivationData.userActivation = false;
 
-    if (typeof value !== "number" || value < 0 || value >= this.#numPages) {
+    if (typeof value !== "number" || isNaN(value)) {
       return;
     }
+    // As in Acrobat, go to the closest page.
+    value = MathClamp(Math.trunc(value), 0, this.#numPages - 1);
     this.#send({ command: "page-num", value });
     this.#pageNum = value;
   }

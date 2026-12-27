@@ -4621,7 +4621,7 @@ class LinkAnnotation extends Annotation {
   constructor(params) {
     super(params);
 
-    const { dict, annotationGlobals } = params;
+    const { dict, xref, annotationGlobals } = params;
 
     // A link is never rendered on the main canvas so we must render its HTML
     // version.
@@ -4641,6 +4641,11 @@ class LinkAnnotation extends Annotation {
       docBaseUrl: annotationGlobals.baseUrl,
       docAttachments: annotationGlobals.attachments,
     });
+
+    const actions = collectActions(xref, dict, AnnotationActionEventType);
+    if (actions) {
+      this.data.actions = actions;
+    }
   }
 
   get overlaysTextContent() {

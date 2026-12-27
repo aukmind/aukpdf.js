@@ -3267,6 +3267,77 @@ describe("Interaction", () => {
     });
   });
 
+  describe("in link_scripts.pdf", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait("link_scripts.pdf", getSelector("10R"));
+      await Promise.all(pages.map(([, page]) => waitForScripting(page)));
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must only show the alert of a link when the user clicks on it", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await page.evaluate(() => {
+            window.alerts = [];
+            window.alert = msg => window.alerts.push(msg);
+          });
+          await page.$eval(getSelector("10R"), el => el.click());
+          await waitForSandboxTrip(page);
+          expect(await page.evaluate(() => window.alerts))
+            .withContext(`In ${browserName}`)
+            .toEqual([]);
+
+          await page.click(getSelector("10R"));
+          await waitForSandboxTrip(page);
+          expect(await page.evaluate(() => window.alerts))
+            .withContext(`In ${browserName}`)
+            .toEqual(["hello from Link Mouse Up"]);
+        })
+      );
+    });
+
+    it("must run the script of a link under a button without actions (issue 14308)", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          const { x, y, width, height } = await getRect(
+            page,
+            getSelector("11R")
+          );
+          await page.mouse.click(x + width / 2, y + height / 2);
+          // The script asks for a page after the last one (issue 13918).
+          await page.waitForFunction("window.PDFViewerApplication.page === 3");
+        })
+      );
+    });
+
+    it("must only print when the user clicks on a link", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await page.evaluate(() => {
+            window.printed = 0;
+            window.print = () => {};
+            window.PDFViewerApplication.eventBus.on("print", () => {
+              window.printed++;
+            });
+          });
+          await page.click(getSelector("12R"));
+          await page.waitForFunction("window.printed === 1");
+
+          await page.$eval(getSelector("12R"), el => el.click());
+          await waitForSandboxTrip(page);
+          expect(await page.evaluate(() => window.printed))
+            .withContext(`In ${browserName}`)
+            .toEqual(1);
+        })
+      );
+    });
+  });
+
   describe("in issue22713.pdf", () => {
     const WHITE = 0xffffffff;
     let pages;

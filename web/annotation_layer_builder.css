@@ -164,6 +164,11 @@
     display: none;
   }
 
+  /* A button which does nothing must not cover a link. */
+  .buttonWidgetAnnotation.pushButton:not(:has(> :is(a, input))) {
+    pointer-events: none;
+  }
+
   .textLayer.selecting ~ & section {
     pointer-events: none;
   }

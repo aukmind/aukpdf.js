@@ -119,7 +119,7 @@ class EventDispatcher {
     const id = baseEvent.id;
     if (!(id in this.#objects)) {
       let event;
-      if (id === "doc" || id === "page") {
+      if (id === "doc" || id === "page" || id === "link") {
         event = globalThis.event = createEvent(baseEvent);
         event.source = event.target = globalThis;
       }
@@ -147,6 +147,19 @@ class EventDispatcher {
           event.name,
           baseEvent.actions,
           baseEvent.pageNumber
+        );
+      } else if (id === "link") {
+        event.type = "Link";
+        if (event.name === "Action") {
+          event.name = "Mouse Up";
+        }
+        if (!baseEvent.scripted) {
+          this.#userActivation();
+        }
+        DocInternals.dispatchLinkEvent(
+          this.#doc,
+          event.name,
+          baseEvent.actions
         );
       } else if (id === "app" && baseEvent.name === "ResetForm") {
         this.#userActivation();
