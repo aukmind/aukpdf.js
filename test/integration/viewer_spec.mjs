@@ -2844,5 +2844,26 @@ describe("PDF viewer", () => {
         { zoom: "page-height" }
       );
     });
+
+    it("must be centered after having been zoomed in (issue 4186)", async () => {
+      await withPages(
+        "sizes.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const scrollLeft = await page.evaluate(async () => {
+            const { pdfViewer } = window.PDFViewerApplication;
+            await pdfViewer.pagesPromise;
+            for (const value of ["auto", "3.5", "auto"]) {
+              pdfViewer.currentScaleValue = value;
+              await new Promise(resolve => {
+                requestAnimationFrame(() => requestAnimationFrame(resolve));
+              });
+            }
+            return pdfViewer.container.scrollLeft;
+          });
+          expect(scrollLeft).withContext(`In ${browserName}`).toEqual(0);
+        }
+      );
+    });
   });
 });

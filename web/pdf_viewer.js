@@ -1542,6 +1542,24 @@ class PDFViewer {
   }
 
   /**
+   * Pages which fit horizontally are only centered when there's no horizontal
+   * scrolling, which is possible when the document has some larger pages.
+   */
+  #centerVisiblePages() {
+    const { container } = this;
+    if (
+      container.scrollLeft > 0 &&
+      this._scrollMode !== ScrollMode.HORIZONTAL &&
+      this._getVisiblePages().views.every(
+        ({ view: { div } }) =>
+          div.offsetLeft + div.offsetWidth <= container.clientWidth
+      )
+    ) {
+      container.scrollLeft = 0;
+    }
+  }
+
+  /**
    * Scroll the viewer by the given gesture deltas: like `GrabToPan` does, the
    * content follows the gesture.
    * @param {number} dx - Horizontal delta.
@@ -1665,6 +1683,9 @@ class PDFViewer {
       if (dx || dy) {
         // Applied before `scalechanging` listeners update `this._location`.
         this.panBy(dx, dy);
+      }
+      if (!origin && !pan) {
+        this.#centerVisiblePages();
       }
     }
 
@@ -1946,6 +1967,9 @@ class PDFViewer {
       top = Math.max(top, 0);
     }
     this.#scrollIntoView(pageView, /* pageSpot = */ { left, top });
+    if (!allowNegativeOffset) {
+      this.#centerVisiblePages();
+    }
   }
 
   _updateLocation(firstPage) {
