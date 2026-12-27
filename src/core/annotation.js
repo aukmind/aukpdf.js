@@ -504,6 +504,11 @@ class AnnotationFactory {
             StampAnnotation.createNewAnnotation(xref, annotation, changes, {})
           );
           break;
+        default:
+          // The other annotations aren't editable, except for their comment.
+          if (annotation.oldAnnotation && annotation.popup) {
+            promises.push(MarkupAnnotation.updateComment(annotation, changes));
+          }
       }
     }
 
@@ -1964,6 +1969,19 @@ class MarkupAnnotation extends Annotation {
     }
 
     return retRef;
+  }
+
+  static updateComment({ oldAnnotation: dict, popup, ref }, changes) {
+    dict.set("M", `D:${getModificationDate()}`);
+    dict.delete("RC");
+    if (popup.deleted) {
+      dict.delete("Popup");
+      dict.delete("Contents");
+    } else {
+      dict.set("Contents", stringToAsciiOrUTF16BE(popup.contents));
+    }
+    changes.put(ref, { data: dict });
+    return { ref };
   }
 
   static async createNewPrintAnnotation(

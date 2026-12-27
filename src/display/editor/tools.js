@@ -2298,7 +2298,18 @@ class AnnotationEditorUIManager {
         ) {
           // The annotation exists in the PDF and has a comment but there
           // is no editor for it (anymore).
-          allComments.push(annotation);
+          const popup = this.#annotationStorage.getRawValue(
+            `${AnnotationEditorPrefix}${id}`
+          )?.popup;
+          if (!popup) {
+            allComments.push(annotation);
+          } else if (!popup.deleted) {
+            allComments.push({
+              ...annotation,
+              contentsObj: { str: popup.contents },
+              richText: null,
+            });
+          }
         }
       }
       this.#commentManager?.showSidebar(allComments);

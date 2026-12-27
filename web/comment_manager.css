@@ -66,7 +66,8 @@
 }
 
 .annotationLayer.disabled :is(.annotationCommentButton) {
-  display: none;
+  /* The popup and the dialog are placed next to the button. */
+  visibility: hidden;
 }
 
 :is(.annotationLayer, .annotationEditorLayer) {

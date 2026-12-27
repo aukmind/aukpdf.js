@@ -39,6 +39,7 @@ import {
   AnnotationEditorPrefix,
   AnnotationEditorType,
   AnnotationPrefix,
+  AnnotationReplyType,
   AnnotationType,
   FeatureTest,
   LINE_FACTOR,
@@ -311,7 +312,13 @@ class AnnotationElement {
   }
 
   get hasCommentButton() {
-    return this.enableComment && this.hasPopupElement;
+    return (
+      this.enableComment &&
+      this.hasPopupElement &&
+      !this.annotationStorage.getRawValue(
+        `${AnnotationEditorPrefix}${this.data.id}`
+      )?.popup?.deleted
+    );
   }
 
   get commentButtonPosition() {
@@ -3249,7 +3256,10 @@ class PopupElement {
     this.#parentRect = parentRect;
     this.#elements = elements;
     this.#commentManager = commentManager;
-    this.#firstElement = elements[0];
+    // The members of a group take their comment from the primary annotation.
+    this.#firstElement =
+      elements.find(e => e.data.replyType !== AnnotationReplyType.GROUP) ||
+      elements[0];
 
     // The modification date is shown in the popup instead of the creation
     // date if it is available and can be parsed correctly, which is
@@ -3431,7 +3441,7 @@ class PopupElement {
       this,
       /* isSelected = */ true,
       /* visibility = */ true,
-      /* isEditable = */ false // Changes would be lost when saving (issue 22208).
+      /* isEditable = */ !this.#firstElement.hasOwnCommentButton
     );
   }
 
@@ -3462,6 +3472,19 @@ class PopupElement {
       return;
     }
     this.#firstElement.commentText = this.#commentText = text;
+    if (text) {
+      const { data, parent } = this.#firstElement;
+      this.#commentManager.updateComment({
+        ...data,
+        pageIndex: parent.page._pageIndex,
+        popupRef: true,
+        contentsObj: { str: text },
+        richText: null,
+        modificationDate: new Date(),
+      });
+    } else {
+      this.#commentManager.removeComments([this.uid]);
+    }
   }
 
   focus() {

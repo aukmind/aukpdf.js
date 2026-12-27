@@ -32,11 +32,13 @@ import {
   selectEditor,
   switchToEditor,
   waitAndClick,
+  waitForAnnotationModeChanged,
   waitForBrowserTrip,
   waitForSerialized,
   waitForTextToBe,
   waitForTimeout,
   waitForTooltipToBe,
+  withPages,
 } from "./test_utils.mjs";
 
 const switchToHighlight = switchToEditor.bind(null, "Highlight");
@@ -714,6 +716,100 @@ describe("Comment", () => {
             visible: true,
           });
         })
+      );
+    });
+  });
+
+  describe("Edit a comment of a non-editable annotation (issue 22208)", () => {
+    const itemSelector = "#editorCommentsSidebarList li:first-child";
+    const popupSelector = "#commentPopup";
+
+    const closeSidebar = async page => {
+      const modeChangedHandle = await waitForAnnotationModeChanged(page);
+      await page.click("#editorCommentsSidebarCloseButton");
+      await awaitPromise(modeChangedHandle);
+    };
+
+    // Save the document and get the comment in the new file.
+    const getSavedComment = page =>
+      page.evaluate(async () => {
+        const data =
+          await window.PDFViewerApplication.pdfDocument.saveDocument();
+        const loadingTask = window.pdfjsLib.getDocument({ data });
+        const pdf = await loadingTask.promise;
+        const annotations = await (await pdf.getPage(1)).getAnnotations();
+        await loadingTask.destroy();
+        return annotations.map(({ subtype, contentsObj }) => [
+          subtype,
+          contentsObj.str,
+        ]);
+      });
+
+    it("must check that the changes are saved and in the sidebar", async () => {
+      await withPages(
+        "annotation-underline.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await switchToComment(page);
+          await waitAndClick(page, itemSelector);
+          await waitAndClick(page, `${popupSelector} button.commentPopupEdit`);
+          const inputSelector = "#commentManagerTextInput";
+          await page.waitForSelector(inputSelector, { visible: true });
+          await clearInput(page, inputSelector);
+          await page.type(inputSelector, "Edited comment");
+          await page.click("#commentManagerSaveButton");
+          const edited = "Edited comment";
+          await waitForTextToBe(
+            page,
+            `${itemSelector} .sidebarCommentText`,
+            edited
+          );
+          expect(await getSavedComment(page))
+            .withContext(`In ${browserName}`)
+            .toEqual([
+              ["Underline", edited],
+              ["Popup", edited],
+            ]);
+
+          // Close and open the sidebar.
+          await closeSidebar(page);
+          await switchToComment(page);
+          await waitForTextToBe(
+            page,
+            `${itemSelector} .sidebarCommentText`,
+            edited
+          );
+
+          await waitAndClick(page, itemSelector);
+          await waitAndClick(
+            page,
+            `${popupSelector} button.commentPopupDelete`
+          );
+          await page.waitForSelector("#editorCommentsSidebarList .noComments");
+          expect(await getSavedComment(page))
+            .withContext(`In ${browserName}`)
+            .toEqual([["Underline", ""]]);
+
+          // The page must be rendered again without the comment button.
+          await closeSidebar(page);
+          const handle = await createPromise(page, resolve => {
+            window.PDFViewerApplication.eventBus.on(
+              "annotationlayerrendered",
+              resolve,
+              { once: true }
+            );
+          });
+          await page.evaluate(() => {
+            window.PDFViewerApplication.pdfViewer.getPageView(0).reset();
+            window.PDFViewerApplication.forceRendering();
+          });
+          await awaitPromise(handle);
+          await page.waitForSelector(".underlineAnnotation");
+          expect(await page.$(".annotationCommentButton"))
+            .withContext(`In ${browserName}`)
+            .toBeNull();
+        },
+        { zoom: "page-fit", options: { enableComment: true } }
       );
     });
   });
