@@ -219,14 +219,13 @@ class XMLParserBase {
               this.onCdata(s.substring(j + 8, q));
               j = q + 3;
             } else if (s.substring(j + 1, j + 8) === "DOCTYPE") {
-              const q2 = s.indexOf("[", j + 8);
               let complexDoctype = false;
               q = s.indexOf(">", j + 8);
               if (q < 0) {
                 this.onError(XMLParserErrorCode.UnterminatedDoctypeDeclaration);
                 return;
               }
-              if (q2 > 0 && q > q2) {
+              if (s.substring(j + 8, q).includes("[")) {
                 q = s.indexOf("]>", j + 8);
                 if (q < 0) {
                   this.onError(

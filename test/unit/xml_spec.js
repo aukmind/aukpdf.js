@@ -187,6 +187,27 @@ describe("XML", function () {
     });
   });
 
+  it("should handle many DOCTYPE declarations efficiently", function () {
+    const start = performance.now();
+    new SimpleXMLParser({}).parseFromString(
+      `<a>${"<!DOCTYPE a>".repeat(150000)}</a>`
+    );
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
+
+  it("should parse DOCTYPE declarations", function () {
+    const doctypes = [];
+    class DoctypeParser extends SimpleXMLParser {
+      onDoctype(content) {
+        doctypes.push(content);
+      }
+    }
+    new DoctypeParser({}).parseFromString(
+      '<!DOCTYPE a><!DOCTYPE b [<!ENTITY c "d">]><!DOCTYPE e><a>[</a>'
+    );
+    expect(doctypes).toEqual([" a", ' b [<!ENTITY c "d">]', " e"]);
+  });
+
   describe("errors", function () {
     class ErrorXMLParser extends SimpleXMLParser {
       errorCode = XMLParserErrorCode.NoError;
