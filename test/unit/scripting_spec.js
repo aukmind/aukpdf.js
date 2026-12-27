@@ -1696,6 +1696,8 @@ describe("Scripting", function () {
           "2012-02-05"
         );
         expect(await scandDate("d-mmm-yy", "5/2/12")).toEqual("2012-02-05");
+        expect(await scandDate("d-mmm-yy", "5feb12")).toEqual("2012-02-05");
+        expect(await scandDate("d-mmm-yy", "5-sept-12")).toEqual("2012-09-05");
         expect(await scandDate("mmm-yy", "feb-12")).toEqual("2012-02-01");
         expect(await scandDate("mmm d, yyyy", "5 feb 2012")).toEqual(
           "2012-02-05"

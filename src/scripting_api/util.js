@@ -358,9 +358,9 @@ class Util {
   #findMonthName(cDate) {
     // Match either the full name or its three-letter abbreviation.
     this.#monthNamesRegex ??= new RegExp(
-      `\\b(?:${this.#months
+      `(?<![a-z])(?:${this.#months
         .map(month => `${month.substring(0, 3)}(?:${month.substring(3)})?`)
-        .join("|")})\\b`,
+        .join("|")}|Sept)(?![a-z])`,
       "i"
     );
     const name = this.#monthNamesRegex
