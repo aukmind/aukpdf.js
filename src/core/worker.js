@@ -676,7 +676,8 @@ class WorkerMessageHandler {
             pdfManager.pdfDocument,
             handler,
             task,
-            generateAnnotationAppearances
+            generateAnnotationAppearances,
+            /* saveFormValues = */ !flatten
           );
           if (!data || !flatten) {
             return data;

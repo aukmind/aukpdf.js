@@ -1009,6 +1009,8 @@ class PDFEditor {
    * @param {function(Array<object>, XRefWrapper): Promise<RefMap|null>}
    *  [generateAppearances] - Generates platform appearances for the edited
    *  annotations.
+   * @param {boolean} [saveFormValues] - Write the edited form values. False
+   *  when flattening, which applies them itself.
    * @returns {Promise<Uint8Array>}
    */
   async extractPages(
@@ -1017,7 +1019,8 @@ class PDFEditor {
     primaryDocument,
     handler,
     task,
-    generateAppearances = null
+    generateAppearances = null,
+    saveFormValues = true
   ) {
     pageInfos = this.#resolveInsertAfterIndices(pageInfos);
     const promises = [];
@@ -1162,6 +1165,7 @@ class PDFEditor {
 
     this.#primaryDocument = primaryDocument;
     if (
+      saveFormValues &&
       documents.has(primaryDocument) &&
       annotationStorage
         ?.keys()
