@@ -10621,6 +10621,48 @@ have written that much by now. So, here’s to squashing bugs.`);
       }
     });
 
+    it("ignores the field appearances with unknown glyphs (issue 17958)", async function () {
+      const loadingTask = getDocument({
+        data: buildSinglePagePdf(
+          "/MediaBox [0 0 100 100] /Annots [4 0 R 5 0 R]",
+          [
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (known) /V (1234) " +
+              "/Rect [0 0 50 20] /DA (/Helv 12 Tf) /AP << /N 6 0 R >> >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (unknown) /V (1234) " +
+              "/Rect [0 50 50 70] /DA (/Helv 12 Tf) /AP << /N 7 0 R >> >>",
+            streamObject(
+              "/Tx BMC BT /Helv 12 Tf (1,234) Tj ET EMC",
+              "/Type /XObject /Subtype /Form /BBox [0 0 50 20] /Resources " +
+                "<< /Font << /Helv 8 0 R >> >>"
+            ),
+            streamObject(
+              "/Tx BMC BT /F0 12 Tf <01FE01FF0200> Tj ET EMC",
+              "/Type /XObject /Subtype /Form /BBox [0 0 50 20] /Resources " +
+                "<< /Font << /Helv 8 0 R /F0 9 0 R >> >>"
+            ),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            "<< /Type /Font /Subtype /Type0 /BaseFont /ArialMT " +
+              "/Encoding /Identity-H /DescendantFonts [10 0 R] >>",
+            "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /ArialMT " +
+              "/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) " +
+              "/Supplement 0 >> /FontDescriptor 11 0 R >>",
+            "<< /Type /FontDescriptor /FontName /ArialMT /Flags 32 " +
+              "/FontBBox [0 -211 1000 905] /ItalicAngle 0 /Ascent 905 " +
+              "/Descent -211 /CapHeight 716 /StemV 80 >>",
+          ]
+        ),
+      });
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+      const [known, unknown] = await pdfPage.getAnnotations();
+
+      expect(known.textContent).toEqual(["1,234"]);
+      expect(unknown.textContent).toBeUndefined();
+      expect(unknown.hasAppearance).toBeTrue();
+
+      await loadingTask.destroy();
+    });
+
     it("clips with the text of fonts that aren't embedded (issue 16302)", async function () {
       const loadingTask = getDocument({
         data: buildPdfWithFont(

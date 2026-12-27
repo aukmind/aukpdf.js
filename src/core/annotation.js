@@ -3093,6 +3093,9 @@ class TextWidgetAnnotation extends WidgetAnnotation {
       this.data.fieldValue = "";
     }
 
+    if (this.data.fieldValue && this.#hasUnknownGlyphs()) {
+      this.appearance = null;
+    }
     if (!this.appearance && this.data.fieldValue && !this.data.password) {
       // Generate an appearance for the value, as for /NeedAppearances.
       this._hasValueWithoutAppearance = true;
@@ -3384,6 +3387,37 @@ class TextWidgetAnnotation extends WidgetAnnotation {
     }
 
     return chunks;
+  }
+
+  /**
+   * Whether the appearance uses the glyph ids of a font which isn't embedded,
+   * without any way to know their characters.
+   */
+  #hasUnknownGlyphs() {
+    const fonts = this._fieldResources.appearanceResources?.get("Font");
+    if (!(fonts instanceof Dict)) {
+      return false;
+    }
+    for (const key of fonts.getKeys()) {
+      const font = fonts.get(key);
+      if (
+        !(font instanceof Dict) ||
+        !isName(font.get("Encoding"), "Identity-H") ||
+        font.has("ToUnicode")
+      ) {
+        continue;
+      }
+      const cidFont = font.getArray("DescendantFonts")?.[0];
+      if (
+        cidFont?.get("CIDSystemInfo")?.get("Ordering") === "Identity" &&
+        !cidFont
+          .get("FontDescriptor")
+          ?.get("FontFile", "FontFile2", "FontFile3")
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   async extractTextContent(evaluator, task, viewBox) {
