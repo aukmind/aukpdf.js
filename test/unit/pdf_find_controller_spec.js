@@ -619,6 +619,30 @@ describe("pdf_find_controller", function () {
     await loadingTask.destroy();
   });
 
+  it("finds a compound word whose hyphen is at the end of a line (issue 20176)", async function () {
+    const { eventBus, loadingTask, pdfFindController } =
+      await initPdfFindController();
+
+    await testSearch({
+      eventBus,
+      pdfFindController,
+      state: { query: "3d-raytrace" },
+      matchesPerPage: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0],
+      selectedMatch: { pageIndex: 10, matchIndex: 0 },
+    });
+    // The matches with and without the hyphen must not overlap.
+    await testSearch({
+      eventBus,
+      pdfFindController,
+      state: { query: ["3d-raytrace", "3d"] },
+      matchesPerPage: [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3, 0, 0],
+      selectedMatch: { pageIndex: 10, matchIndex: 0 },
+    });
+
+    pdfFindController.setDocument(null);
+    await loadingTask.destroy();
+  });
+
   it("performs a search where the result is on two lines", async function () {
     const { eventBus, loadingTask, pdfFindController } =
       await initPdfFindController();
@@ -1209,13 +1233,13 @@ describe("pdf_find_controller", function () {
       state: {
         query,
       },
-      matchesPerPage: [1],
+      matchesPerPage: [2],
       selectedMatch: {
         pageIndex: 0,
         matchIndex: 0,
       },
-      pageMatches: [[6]],
-      pageMatchesLength: [[query.length]],
+      pageMatches: [[0, 6]],
+      pageMatchesLength: [[query.length, query.length]],
     });
 
     pdfFindController.setDocument(null);

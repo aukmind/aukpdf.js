@@ -196,6 +196,8 @@ function normalize(text, options = {}) {
   const positions = [0, 0];
   // Positions, in the normalized string, of the spaces replacing the EOLs.
   const eolSpaces = [];
+  // Positions, in the normalized string, of the hyphens removed at the EOLs.
+  const eolHyphens = [];
   let rawDiacriticsIndex = 0;
   let syllableIndex = 0;
   let shift = 0;
@@ -280,6 +282,7 @@ function normalize(text, options = {}) {
           // Diacritics are followed by a -\n.
           // See comments in `if (p6)` block.
           i += len - 1;
+          eolHyphens.push(i - shift + 1);
           positions.push(i - shift + 1, 1 + shift);
           shift += 1;
           shiftOrigin += 1;
@@ -303,6 +306,7 @@ function normalize(text, options = {}) {
         // The \n isn't in the original text so here y = i, n = X.len - 2 and
         // o = X.len - 1.
         const len = p5.length - 2;
+        eolHyphens.push(i - shift + len);
         positions.push(i - shift + len, 1 + shift);
         shift += 1;
         shiftOrigin += 1;
@@ -369,7 +373,7 @@ function normalize(text, options = {}) {
 
   return [
     normalized,
-    [starts, shifts, new Uint32Array(eolSpaces)],
+    [starts, shifts, new Uint32Array(eolSpaces), eolHyphens],
     hasDiacritics,
   ];
 }
@@ -809,19 +813,23 @@ class PDFFindController {
       return; // Do nothing: the matches should be wiped out already.
     }
     const pageContent = this._pageContents[pageIndex];
-    const matcherResult = this.match(query, pageContent, pageIndex);
 
     const matches = (this._pageMatches[pageIndex] = []);
     const matchesLength = (this._pageMatchesLength[pageIndex] = []);
     const diffs = this._pageDiffs[pageIndex];
 
-    matcherResult?.forEach(({ index, length }) => {
+    for (const { index, length } of this.#matchHyphens(
+      query,
+      pageContent,
+      pageIndex,
+      diffs?.[3]
+    )) {
       const [matchPos, matchLen] = getOriginalIndex(diffs, index, length);
       if (matchLen) {
         matches.push(matchPos);
         matchesLength.push(matchLen);
       }
-    });
+    }
 
     // When `highlightAll` is set, ensure that the matches on previously
     // rendered (and still active) pages are correctly highlighted.
@@ -845,6 +853,46 @@ class PDFFindController {
       // the Java side provides only one object to update the counts.
       this.#updateUIResultsCount();
     }
+  }
+
+  // A hyphen at the end of a line is removed from the content, but it can also
+  // belong to the word: search for it too when there's one in the query.
+  #matchHyphens(query, content, pageIndex, eolHyphens) {
+    const matches = this.match(query, content, pageIndex) || [];
+    if (
+      !eolHyphens?.length ||
+      !query.toString().includes("-") ||
+      this.match !== PDFFindController.prototype.match
+    ) {
+      return matches;
+    }
+    let text = "",
+      start = 0;
+    for (const position of eolHyphens) {
+      text += `${content.substring(start, position)}-`;
+      start = position;
+    }
+    text += content.substring(start);
+
+    const hyphensBefore = index =>
+      eolHyphens.filter((position, i) => position + i < index).length;
+    for (const { index, length } of this.match(query, text, pageIndex) || []) {
+      const before = hyphensBefore(index);
+      const inside = hyphensBefore(index + length) - before;
+      if (inside > 0) {
+        matches.push({ index: index - before, length: length - inside });
+      }
+    }
+    let end = 0;
+    return matches
+      .sort((a, b) => a.index - b.index || b.length - a.length)
+      .filter(({ index, length }) => {
+        const keep = index >= end;
+        if (keep) {
+          end = index + length;
+        }
+        return keep;
+      });
   }
 
   /**
