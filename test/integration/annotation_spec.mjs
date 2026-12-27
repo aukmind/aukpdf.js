@@ -1831,3 +1831,30 @@ describe("Links to the parent document (issue 20672)", () => {
     );
   });
 });
+
+describe("Subject of an annotation (issue 20987)", () => {
+  for (const [enableComment, triggerSelector, titleSelector] of [
+    [false, ".highlightAnnotation", ".popupAnnotation .title"],
+    [true, ".annotationCommentButton", "#commentPopup .commentPopupTitle"],
+  ]) {
+    it(`must be in the popup (enableComment = ${enableComment})`, async () => {
+      const pages = await loadAndWait(
+        "issue11362.pdf",
+        triggerSelector,
+        "page-fit",
+        null,
+        { enableComment }
+      );
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await page.hover(triggerSelector);
+          await page.waitForSelector(titleSelector, { visible: true });
+          expect(await page.$eval(titleSelector, el => el.textContent))
+            .withContext(`In ${browserName}`)
+            .toEqual("Kommentar till text - Issue 11362");
+        })
+      );
+      await closePages(pages);
+    });
+  }
+});

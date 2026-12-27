@@ -3489,11 +3489,20 @@ class PopupElement {
     );
   }
 
+  get #titleWithSubject() {
+    const title = this.#titleObj;
+    const subject = this.#firstElement.data.subjectObj;
+    if (!subject?.str || !title?.str || subject.str === title.str) {
+      return title?.str ? title : subject;
+    }
+    return { str: `${subject.str} - ${title.str}`, dir: subject.dir };
+  }
+
   getData() {
     const { richText, color, opacity, creationDate, modificationDate } =
       this.#firstElement.commentData;
     return {
-      titleObj: this.#titleObj,
+      titleObj: this.#titleWithSubject,
       contentsObj: { str: this.comment },
       richText,
       color,
@@ -3632,11 +3641,12 @@ class PopupElement {
 
     const header = document.createElement("span");
     header.className = "header";
-    if (this.#titleObj?.str) {
+    const titleObj = this.#titleWithSubject;
+    if (titleObj?.str) {
       const title = document.createElement("span");
       title.className = "title";
       header.append(title);
-      ({ dir: title.dir, str: title.textContent } = this.#titleObj);
+      ({ dir: title.dir, str: title.textContent } = titleObj);
     }
     popup.append(header);
 
