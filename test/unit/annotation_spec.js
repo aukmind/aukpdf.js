@@ -1912,6 +1912,29 @@ describe("annotation", function () {
       );
     });
 
+    it("should remove all the line breaks from single-line text", async function () {
+      const textWidgetRef = Ref.get(271, 0);
+      const xref = new XRefMock([
+        { ref: textWidgetRef, data: textWidgetDict },
+        helvRefObj,
+      ]);
+      partialEvaluator.xref = xref;
+
+      const annotation = await AnnotationFactory.create(
+        xref,
+        textWidgetRef,
+        annotationGlobalsMock,
+        idFactoryMock
+      );
+      const appearance = await annotation._getAppearance(
+        partialEvaluator,
+        new WorkerTask("test print"),
+        RenderingIntentFlag.PRINT,
+        new Map([[annotation.data.id, { value: "a\r\nb\nc\rd" }]])
+      );
+      expect(appearance).toContain("(abcd) Tj");
+    });
+
     it("should render fixed-size text in a narrow field for printing", async function () {
       textWidgetDict.set("Rect", [0, 0, 4, 10]);
 

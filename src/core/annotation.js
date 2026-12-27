@@ -2600,7 +2600,7 @@ class WidgetAnnotation extends Annotation {
       lines = value.split(/\r\n?|\n/).map(line => line.normalize("NFC"));
       lineCount = lines.length;
     } else {
-      lines = [value.replace(/\r\n?|\n/, "").normalize("NFC")];
+      lines = [value.replaceAll(/\r\n?|\n/g, "").normalize("NFC")];
     }
 
     const defaultPadding = 1;
