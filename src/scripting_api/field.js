@@ -195,6 +195,15 @@ class Field {
         }
       }
       this.#value = data.value || "";
+      if (!this.exportValues.includes(this.#value)) {
+        // Each widget can have its own state, see /AS.
+        const checked = otherWidgets.find(
+          ({ value, exportValues }) => value && value === exportValues
+        );
+        if (checked) {
+          this.#check(this.#radioIds.indexOf(checked.id), checked.value);
+        }
+      }
     } else {
       if (otherWidgets.length > 0) {
         this.#otherWidgetIds = otherWidgets.map(widget => widget.id);

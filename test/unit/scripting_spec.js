@@ -344,6 +344,29 @@ describe("Scripting", function () {
       expect(value).toEqual([false, true]);
     });
 
+    it("should find the checked radio button when only its widget has a value", async () => {
+      const refIds = [getId(), getId()];
+      sandbox.createSandbox({
+        appInfo: { language: "en-US", platform: "Linux x86_64" },
+        objects: {
+          radio: ["First", "Second"].map((exportValues, i) => ({
+            id: refIds[i],
+            value: i === 1 ? "Second" : "Off",
+            exportValues,
+            actions: {},
+            type: "radiobutton",
+          })),
+        },
+        calculationOrder: [],
+      });
+
+      expect(
+        await myeval(
+          `[getField("radio").value, getField("radio").isBoxChecked(1)]`
+        )
+      ).toEqual(["Second", true]);
+    });
+
     it("should report unchecked radio buttons and checkboxes", async () => {
       sandbox.createSandbox({
         appInfo: { language: "en-US", platform: "Linux x86_64" },

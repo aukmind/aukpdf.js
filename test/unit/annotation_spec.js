@@ -4147,6 +4147,45 @@ describe("annotation", function () {
       expect(data.buttonValue).toEqual("2");
     });
 
+    it("should use the appearance state of radio buttons without a field value", async function () {
+      const getData = async (value, state) => {
+        const parentDict = new Dict();
+        parentDict.setIfName("V", value);
+        parentDict.set("DV", Name.get("2"));
+
+        const appearanceStatesDict = new Dict();
+        const normalAppearanceDict = new Dict();
+        normalAppearanceDict.set("1", null);
+        appearanceStatesDict.set("N", normalAppearanceDict);
+
+        const radioDict = buttonWidgetDict.clone();
+        radioDict.set("Ff", AnnotationFieldFlag.RADIO);
+        radioDict.set("Parent", parentDict);
+        radioDict.set("AP", appearanceStatesDict);
+        radioDict.setIfName("AS", state);
+
+        const radioRef = Ref.get(124, 0);
+        const { data } = await AnnotationFactory.create(
+          new XRefMock([{ ref: radioRef, data: radioDict }]),
+          radioRef,
+          annotationGlobalsMock,
+          idFactoryMock
+        );
+        return data;
+      };
+
+      for (const [value, state, expected] of [
+        [undefined, "1", "1"],
+        ["Off", "1", "1"],
+        [undefined, "Off", "2"],
+        ["2", "1", "2"],
+      ]) {
+        const { buttonValue, fieldValue } = await getData(value, state);
+        expect(buttonValue).toEqual("1");
+        expect(fieldValue).toEqual(expected);
+      }
+    });
+
     it("should render radio buttons for printing", async function () {
       const appearanceStatesDict = new Dict();
       const normalAppearanceDict = new Dict();

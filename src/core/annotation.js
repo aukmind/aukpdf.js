@@ -4166,6 +4166,17 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
         this.data.fieldValue = this._decodeFormValue(fieldParentValue);
       }
     }
+    // Without a field value, only /AS tells which button is on.
+    const value = getInheritableProperty({ dict: params.dict, key: "V" });
+    const state = params.dict.get("AS");
+    if (
+      !this._hasValueFromXFA &&
+      (value === undefined || isName(value, "Off")) &&
+      state instanceof Name &&
+      state.name !== "Off"
+    ) {
+      this.data.fieldValue = this._decodeFormValue(state);
+    }
 
     // The button's value corresponds to its appearance state.
     const appearanceStates = params.dict.get("AP");
