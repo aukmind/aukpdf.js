@@ -39,6 +39,7 @@ async function runTests(results) {
       "digital_signature_spec.mjs",
       "document_properties_spec.mjs",
       "find_spec.mjs",
+      "floating_toolbar_spec.mjs",
       "freetext_editor_spec.mjs",
       "geckoview_spec.mjs",
       "highlight_editor_spec.mjs",

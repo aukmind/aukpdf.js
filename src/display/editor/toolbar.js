@@ -15,6 +15,9 @@
 
 import { noContextMenu, stopEvent } from "../dom_utils.js";
 
+// Must be in sync with --editor-toolbar-vert-offset.
+const VERT_OFFSET = 6;
+
 class EditorToolbar {
   #toolbar = null;
 
@@ -321,6 +324,7 @@ class FloatingToolbar {
   #getLastPoint(boxes, isLTR) {
     let lastY = 0;
     let lastX = 0;
+    let lastHeight = 0;
     for (const box of boxes) {
       const y = box.y + box.height;
       if (y < lastY) {
@@ -330,6 +334,7 @@ class FloatingToolbar {
       if (y > lastY) {
         lastX = x;
         lastY = y;
+        lastHeight = box.height;
         continue;
       }
       if (isLTR) {
@@ -340,11 +345,13 @@ class FloatingToolbar {
         lastX = x;
       }
     }
-    return [lastX, lastY];
+    return [lastX, lastY, lastHeight];
   }
 
   show(parent, boxes, isLTR, rotation = 0) {
-    let [x, y] = this.#getLastPoint(boxes, isLTR);
+    const [lastX, lastY, lastHeight] = this.#getLastPoint(boxes, isLTR);
+    let x = lastX;
+    let y = lastY;
     // The boxes are in non-rotated page coordinates, but the toolbar is
     // inserted in the page element which, unlike the text layer, is sized
     // with the rotated dimensions and isn't rotated itself. Hence the anchor
@@ -365,7 +372,23 @@ class FloatingToolbar {
     style.insetInlineEnd = `${100 * (isLTR ? 1 - x : x)}%`;
     style.top = `${100 * y}%`;
     style.transformOrigin = isLTR ? "100% 0" : "0 0";
-    style.transform = `rotate(${rotation}deg) translateY(var(--editor-toolbar-vert-offset))`;
+
+    // Keep the toolbar in the page, else it can be out of reach.
+    const { offsetWidth, offsetHeight } = this.#toolbar;
+    const { clientWidth, clientHeight } = parent;
+    const [width, height] =
+      rotation % 180 === 0
+        ? [clientWidth, clientHeight]
+        : [clientHeight, clientWidth];
+    const shift = isLTR
+      ? Math.max(0, offsetWidth - lastX * width)
+      : Math.min(0, (1 - lastX) * width - offsetWidth);
+    const offset = "var(--editor-toolbar-vert-offset)";
+    const translateY =
+      lastY * height + VERT_OFFSET + offsetHeight > height
+        ? `calc(-100% - ${lastHeight * height}px - ${offset})`
+        : offset;
+    style.transform = `rotate(${rotation}deg) translateX(${shift}px) translateY(${translateY})`;
   }
 
   hide() {
