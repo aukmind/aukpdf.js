@@ -110,6 +110,12 @@ const prefsMetadata = {
     title: "Enable debugging tools",
     description: "Whether to enable debugging tools.",
   },
+  printResolution: {
+    title: "Print resolution",
+    description:
+      "The resolution (in dpi) of the printed pages. A higher one gives sharper pages, but needs a lot more memory.",
+    enum: [150, 300],
+  },
   scrollModeOnLoad: {
     title: "Scroll mode on load",
     description:

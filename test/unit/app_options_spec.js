@@ -46,6 +46,11 @@ describe("AppOptions", function () {
       MAX_NUMBER_OF_PREFS
     );
   });
+
+  it("checks that the print resolution can be stored (issue 12278)", function () {
+    const { printResolution } = AppOptions.getAll(OptionKind.PREFERENCE);
+    expect(printResolution).toEqual(150);
+  });
 });
 
 describe("BasePreferences", function () {

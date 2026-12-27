@@ -661,7 +661,7 @@ const defaultOptions = new Map([
     {
       /** @type {number} */
       value: 150,
-      kind: OptionKind.VIEWER,
+      kind: OptionKind.VIEWER + OptionKind.PREFERENCE,
     },
   ],
   ...(typeof PDFJSDev !== "undefined" && PDFJSDev.test("MOZCENTRAL")
