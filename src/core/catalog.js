@@ -1947,6 +1947,16 @@ class Catalog {
           break;
 
         case "GoToE":
+          const parent = action.get("T");
+          if (
+            parent instanceof Dict &&
+            isName(parent.get("R"), "P") &&
+            !parent.has("T")
+          ) {
+            // NOTE: the destination is relative to the *parent* document.
+            resultObj.parentDest = fetchRemoteDest(action) || "";
+            break;
+          }
           const MAX_TARGETS = 10;
           const targetRefs = new RefSet();
           const ids = [];

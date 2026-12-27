@@ -270,6 +270,25 @@ class PDFLinkService {
   }
 
   /**
+   * Go back to the viewer that this document was opened from, as an attachment.
+   * @param {string} dest - The destination hash, can be empty.
+   */
+  goToParentDocument(dest) {
+    const { opener } = window;
+    try {
+      const { pdfLinkService } = opener.PDFViewerApplication;
+      if (dest) {
+        pdfLinkService.setHash(escape(dest));
+      }
+      // Opening a window by its name brings the existing one to the front.
+      opener.name ||= `pdfjs-${Math.random()}`;
+      window.open("", opener.name);
+    } catch {
+      console.warn("The parent document isn't open anymore.");
+    }
+  }
+
+  /**
    * Adds various attributes (href, title, target, rel) to hyperlinks.
    * @param {HTMLAnchorElement} link
    * @param {string} url

@@ -5335,6 +5335,16 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    it("gets annotations with a GoToE action to the parent document (issue 20672)", async function () {
+      const loadingTask = getDocument(buildGetDocumentParams("issue20672.pdf"));
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+      const annotations = await pdfPage.getAnnotations();
+
+      expect(annotations.map(a => a.parentDest)).toEqual(["page.1", "page.2"]);
+      await loadingTask.destroy();
+    });
+
     it("gets FileAttachment annotation content that stays readable after cleanup", async function () {
       // The embedded files are reachable only via the annotations (no catalog
       // `/Names` tree), so their content must survive `cleanup` by being

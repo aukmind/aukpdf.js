@@ -1801,3 +1801,33 @@ describe("Text annotation icons (issue 20938)", () => {
     );
   });
 });
+
+describe("Links to the parent document (issue 20672)", () => {
+  let pages;
+  beforeEach(async () => {
+    pages = await loadAndWait("issue20672.pdf", getAnnotationSelector("13R"));
+  });
+  afterEach(async () => closePages(pages));
+
+  it("must go to the destination in the viewer that opened this one", async () => {
+    await Promise.all(
+      pages.map(async ([browserName, page]) => {
+        await page.evaluate(() => {
+          window.calls = [];
+          const pdfLinkService = {
+            setHash: hash => window.calls.push(hash),
+          };
+          window.opener = {
+            name: "parent",
+            PDFViewerApplication: { pdfLinkService },
+          };
+          window.open = (...args) => window.calls.push(...args);
+        });
+        await page.click(`${getAnnotationSelector("13R")} > a`);
+        expect(await page.evaluate(() => window.calls))
+          .withContext(`In ${browserName}`)
+          .toEqual(["page.2", "", "parent"]);
+      })
+    );
+  });
+});

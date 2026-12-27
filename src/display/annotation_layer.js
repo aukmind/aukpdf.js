@@ -1180,6 +1180,9 @@ class LinkAnnotationElement extends AnnotationElement {
         data.attachmentDest
       );
       isBound = true;
+    } else if (data.parentDest !== undefined) {
+      this.#bindParent(link, data.parentDest, data.overlaidText);
+      isBound = true;
     } else if (data.setOCGState) {
       this.#bindSetOCGState(link, data.setOCGState, data.overlaidText);
       isBound = true;
@@ -1309,6 +1312,23 @@ class LinkAnnotationElement extends AnnotationElement {
     link.onclick = event => {
       if (this._isUserActivation(event)) {
         openAttachment();
+      }
+      return false;
+    };
+    this.#setInternalLink();
+  }
+
+  /**
+   * Bind links to the document that this one is attached to.
+   */
+  #bindParent(link, dest, overlaidText = "") {
+    link.href = this.linkService.getAnchorUrl("");
+    if (overlaidText) {
+      link.title = overlaidText;
+    }
+    link.onclick = event => {
+      if (this._isUserActivation(event)) {
+        this.linkService.goToParentDocument(dest);
       }
       return false;
     };
