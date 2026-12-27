@@ -2783,6 +2783,44 @@ describe("Highlight Editor", () => {
     });
   });
 
+  describe("Existing free highlight on a rotated page (issue 20153)", () => {
+    it("must check that the highlight stays at the same place", async () => {
+      await withPages(
+        "issue20153.pdf",
+        ".inkAnnotation",
+        async (browserName, page) => {
+          const expected = await getRect(page, ".inkAnnotation");
+          await switchToHighlight(page);
+          const editorSelector = getEditorSelector(0);
+          await page.waitForSelector(editorSelector);
+
+          for (const selector of [
+            editorSelector,
+            ".canvasWrapper svg.highlight",
+          ]) {
+            const rect = await getRect(page, selector);
+            for (const name of ["x", "y", "width", "height"]) {
+              expect(Math.abs(rect[name] - expected[name]))
+                .withContext(`${selector}, ${name} in ${browserName}`)
+                .toBeLessThan(3);
+            }
+          }
+
+          // The path must also be the same once the color has been changed.
+          await selectEditor(page, editorSelector);
+          await page.click("#editorHighlightColorPicker button[title='Green']");
+          const { rect } = await getFirstSerialized(page);
+          const expectedRect = [93.25, 575.02, 217.31, 600.61];
+          for (let i = 0; i < 4; i++) {
+            expect(Math.abs(rect[i] - expectedRect[i]))
+              .withContext(`In ${browserName}`)
+              .toBeLessThan(3);
+          }
+        }
+      );
+    });
+  });
+
   describe("Highlight must change their color when selected", () => {
     let pages;
 

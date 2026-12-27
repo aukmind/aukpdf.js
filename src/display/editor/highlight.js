@@ -561,7 +561,6 @@ class HighlightEditor extends DrawingEditor {
         data: {
           inkLists,
           rect,
-          rotation,
           id,
           color,
           borderStyle: { rawWidth: thickness },
@@ -582,7 +581,8 @@ class HighlightEditor extends DrawingEditor {
         inkLists,
         pageIndex: pageNumber - 1,
         rect: rect.slice(0),
-        rotation,
+        // The outlines are built from points in page coordinates.
+        rotation: 0,
         annotationElementId: id,
         id,
         deleted: false,
