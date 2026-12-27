@@ -3250,4 +3250,39 @@ describe("PDF viewer", () => {
       );
     });
   });
+
+  describe("Toolbar", () => {
+    it("must move between the buttons with the arrow keys (issue 9556)", async () => {
+      await withPages(
+        "basicapi.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const press = async key => {
+            await page.keyboard.press(key);
+            return page.evaluate(() => document.activeElement.id);
+          };
+          expect(
+            await page.$eval("#toolbarContainer", el => [el.role, el.ariaLabel])
+          )
+            .withContext(`In ${browserName}`)
+            .toEqual(["toolbar", "Toolbar"]);
+
+          await page.focus("#next");
+          expect(await press("ArrowRight"))
+            .withContext(`In ${browserName}`)
+            .toEqual("zoomOutButton");
+          expect(await press("ArrowLeft"))
+            .withContext(`In ${browserName}`)
+            .toEqual("next");
+          // The first page is shown, hence the previous button is disabled.
+          expect(await press("ArrowLeft"))
+            .withContext(`In ${browserName}`)
+            .toEqual("viewFindButton");
+          expect(await page.evaluate(() => window.PDFViewerApplication.page))
+            .withContext(`In ${browserName}`)
+            .toEqual(1);
+        }
+      );
+    });
+  });
 });

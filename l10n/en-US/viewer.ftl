@@ -4,6 +4,9 @@
 
 ## Main toolbar buttons (tooltips and alt text for images)
 
+pdfjs-toolbar =
+    .aria-label = Toolbar
+
 pdfjs-previous-button =
     .title = Previous Page
 pdfjs-previous-button-label = Previous

@@ -44,6 +44,39 @@ import { internalOpt } from "./internal_evt.js";
  * @property {HTMLButtonElement} download - Button to download the document.
  */
 
+/**
+ * Move between the buttons with the left/right arrow keys, see
+ * https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/.
+ */
+function moveFocus(evt) {
+  const { key, currentTarget, target } = evt;
+  if (
+    (key !== "ArrowLeft" && key !== "ArrowRight") ||
+    evt.ctrlKey ||
+    evt.altKey ||
+    evt.shiftKey ||
+    evt.metaKey
+  ) {
+    return;
+  }
+  const buttons = Array.from(
+    currentTarget.querySelectorAll(".toolbarButton")
+  ).filter(
+    el =>
+      !el.disabled &&
+      el.checkVisibility() &&
+      !el.closest("#viewsManager, .doorHanger, .doorHangerRight, .menu")
+  );
+  const index = buttons.indexOf(target);
+  if (index === -1) {
+    return;
+  }
+  const isRTL = document.documentElement.dir === "rtl";
+  buttons[index + ((key === "ArrowRight") === isRTL ? -1 : 1)]?.focus();
+  evt.preventDefault();
+  evt.stopPropagation();
+}
+
 class Toolbar {
   #colorPicker = null;
 
@@ -240,6 +273,8 @@ class Toolbar {
         }
       });
     }
+    this.#opts.container.addEventListener("keydown", moveFocus);
+
     // The non-button elements within the toolbar.
     pageNumber.addEventListener("click", function () {
       this.select();
