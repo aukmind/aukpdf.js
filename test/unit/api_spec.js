@@ -64,6 +64,7 @@ import { isSameOrigin, StatTimer } from "../../src/display/api_utils.js";
 import { Lexer, Parser } from "../../src/core/parser.js";
 import { AutoPrintRegExp } from "../../web/ui_utils.js";
 import { CipherTransformFactory } from "../../src/core/crypto.js";
+import { DOMCanvasFactory } from "../../src/display/dom_canvas_factory.js";
 import { fetchData as fetchDataDOM } from "../../src/display/dom_utils.js";
 import { FontTestData } from "./font_test_utils.js";
 import { GlobalImageCache } from "../../src/core/image_utils.js";
@@ -10865,6 +10866,123 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(imgData.reusedDecodedImage).toBeUndefined();
 
       await loadingTask.destroy();
+    });
+
+    it("re-uses the downscaled copies of small repeated images (bug 1445735)", async function () {
+      if (isNodeJS) {
+        pending("Node.js doesn't decode images into bitmaps.");
+      }
+      // Enough different images to exceed the limit of the cache.
+      const NUM_IMAGES = 300;
+      const paint = (i, x, y, size) =>
+        `q ${size} 0 0 ${size} ${x} ${y} cm /Im${i} Do Q 0 0 0 0 re f\n`;
+      const pixels = Array.from({ length: 64 }, (_, i) =>
+        (i * 4).toString(16).padStart(2, "0")
+      )
+        .join("")
+        .repeat(64);
+
+      const renderPage = async (contents, numImages) => {
+        const imgIds = Array.from({ length: numImages }, (_, i) => 5 + i);
+        const data = assemblePdf([
+          "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+          "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+          "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] " +
+            `/Resources << /XObject << ${imgIds.map((id, i) => `/Im${i} ${id} 0 R`).join(" ")} >> >> ` +
+            "/Contents 4 0 R >>\nendobj\n",
+          `4 0 obj\n<< /Length ${contents.length} >>\nstream\n${contents}endstream\nendobj\n`,
+          ...imgIds.map(
+            id =>
+              `${id} 0 obj\n<< /Type /XObject /Subtype /Image /Width 64 ` +
+              "/Height 64 /ColorSpace /DeviceGray /BitsPerComponent 8 " +
+              `/Filter /ASCIIHexDecode /Length ${pixels.length + 1} >>\n` +
+              `stream\n${pixels}>\nendstream\nendobj\n`
+          ),
+        ]);
+        let created = 0,
+          destroyed = 0;
+
+        class CountingCanvasFactory extends DOMCanvasFactory {
+          create(width, height) {
+            created++;
+            return super.create(width, height);
+          }
+
+          destroy(canvasAndContext) {
+            destroyed++;
+            super.destroy(canvasAndContext);
+          }
+        }
+        const loadingTask = getDocument({
+          data,
+          CanvasFactory: CountingCanvasFactory,
+          disableWorkerRendering: true,
+        });
+        const pdfDoc = await loadingTask.promise;
+        const pdfPage = await pdfDoc.getPage(1);
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 100;
+        await pdfPage.render({
+          canvas,
+          viewport: pdfPage.getViewport({ scale: 1 }),
+        }).promise;
+
+        const ctx = canvas.getContext("2d");
+        const getPixels = (x, y, size) =>
+          ctx.getImageData(x, 100 - y - size, size, size).data;
+        await loadingTask.destroy();
+        return { created, destroyed, getPixels };
+      };
+      const empty = await renderPage("0 0 0 0 re f\n", 1);
+      const numCanvases = async (contents, numImages = 1) => {
+        const result = await renderPage(contents, numImages);
+        expect(result.destroyed - empty.destroyed)
+          .withContext("Every canvas is released.")
+          .toEqual(result.created - empty.created);
+        return { ...result, count: result.created - empty.created };
+      };
+
+      const once = await numCanvases(paint(0, 0, 0, 10));
+      expect(once.count).toBeGreaterThan(0);
+
+      // Paint the same image alone, i.e. without re-use, and compare.
+      const checkPixels = async (result, x, size) => {
+        const alone = await renderPage(paint(0, x, 0, size), 1);
+        expect(result.getPixels(x, 0, size))
+          .withContext(`x: ${x}, size: ${size}`)
+          .toEqual(alone.getPixels(x, 0, size));
+      };
+
+      const repeated = await numCanvases(
+        [0, 20, 40, 60].map(x => paint(0, x, 0, 10)).join("")
+      );
+      expect(repeated.count).toEqual(once.count);
+      for (const x of [0, 20, 40, 60]) {
+        await checkPixels(repeated, x, 10);
+      }
+
+      // Another size isn't painted from the same copy.
+      const mixed = await numCanvases(
+        paint(0, 0, 0, 10) + paint(0, 20, 0, 30) + paint(0, 60, 0, 10)
+      );
+      await checkPixels(mixed, 20, 30);
+      await checkPixels(mixed, 60, 10);
+
+      // The first image is used all the time, hence it's kept, whereas the
+      // second one is dropped once the limit is reached.
+      let paintAll = "";
+      for (let i = 0; i < NUM_IMAGES; i++) {
+        paintAll += paint(i, 0, 0, 10) + paint(0, 20, 0, 10);
+      }
+      const all = await numCanvases(paintAll, NUM_IMAGES);
+      expect(all.count).toEqual(NUM_IMAGES * once.count);
+      const again = await numCanvases(
+        paintAll + paint(0, 40, 0, 10) + paint(1, 60, 0, 10),
+        NUM_IMAGES
+      );
+      expect(again.count).toEqual((NUM_IMAGES + 1) * once.count);
+      await checkPixels(again, 40, 10);
+      await checkPixels(again, 60, 10);
     });
 
     it("caches image resources at the document/page level, with corrupt images (issue 18042)", async function () {

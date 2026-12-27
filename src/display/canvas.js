@@ -58,6 +58,10 @@ import { MathClamp } from "../shared/proposals.js";
 const MIN_FONT_SIZE = 16;
 // Maximum font size that would be used during canvas fillText operations.
 const MAX_FONT_SIZE = 100;
+// Largest side, in pixels, and number of the downscaled images kept for re-use
+// while rendering, i.e. at most 4 MB.
+const MAX_CACHED_SCALED_DIM = 64;
+const MAX_CACHED_SCALED_IMAGES = 256;
 
 // Defines the time the `executeOperatorList`-method is going to be executing
 // before it stops and schedules a continue of execution.
@@ -558,6 +562,9 @@ const NORMAL_CLIP = {};
 const EO_CLIP = {};
 
 class CanvasGraphics {
+  // The least recently used image comes first.
+  #scaledImages = new Map();
+
   // Only used in rescaleAndStroke. The goal is to avoid
   // creating a new DOMMatrix object each time we need it.
   static #SCALE_MATRIX = null;
@@ -857,6 +864,11 @@ class CanvasGraphics {
   }
 
   endDrawing() {
+    for (const entry of this.#scaledImages.values()) {
+      this.canvasFactory.destroy(entry);
+    }
+    this.#scaledImages.clear();
+
     this.#restoreInitialState();
 
     // Destroy all smask group canvases now that rendering is complete.
@@ -919,7 +931,7 @@ class CanvasGraphics {
     }
   }
 
-  _scaleImage(img, inverseTransform) {
+  _scaleImage(img, inverseTransform, canCache = false) {
     // Vertical or horizontal scaling shall not be more than 2 to not lose the
     // pixels during drawImage operation, painting on the temporary canvas(es)
     // that are twice smaller in size.
@@ -960,6 +972,34 @@ class CanvasGraphics {
 
     if (scaleSteps.length === 0) {
       return { img, paintWidth: width, paintHeight: height, tmpCanvas: null };
+    }
+
+    // Small images are often repeated many times, e.g. the symbols of a map.
+    canCache &&= pw <= MAX_CACHED_SCALED_DIM && ph <= MAX_CACHED_SCALED_DIM;
+    if (canCache) {
+      const scaledImages = this.#scaledImages;
+      const cached = scaledImages.get(img);
+      scaledImages.delete(img);
+      if (cached?.canvas.width === pw && cached.canvas.height === ph) {
+        scaledImages.set(img, cached);
+        return {
+          img: cached.canvas,
+          paintWidth: pw,
+          paintHeight: ph,
+          tmpCanvas: null,
+        };
+      }
+      const scaled = this._scaleImage(img, inverseTransform);
+      if (cached) {
+        this.canvasFactory.destroy(cached);
+      } else if (scaledImages.size >= MAX_CACHED_SCALED_IMAGES) {
+        const [oldestImg, oldest] = scaledImages.entries().next().value;
+        this.canvasFactory.destroy(oldest);
+        scaledImages.delete(oldestImg);
+      }
+      scaledImages.set(img, scaled.tmpCanvas);
+      scaled.tmpCanvas = null;
+      return scaled;
     }
 
     if (scaleSteps.length === 1) {
@@ -4319,7 +4359,8 @@ class CanvasGraphics {
 
     const scaled = this._scaleImage(
       imgToPaint,
-      getCurrentTransformInverse(ctx)
+      getCurrentTransformInverse(ctx),
+      /* canCache = */ imgToPaint === imgData.bitmap
     );
     ctx.imageSmoothingEnabled = getImageSmoothingEnabled(
       getCurrentTransform(ctx),
