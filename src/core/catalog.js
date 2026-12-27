@@ -15,6 +15,7 @@
 
 import {
   _isValidExplicitDest,
+  AbortException,
   createValidAbsoluteUrl,
   DocumentActionEventType,
   FormatError,
@@ -1333,8 +1334,23 @@ class Catalog {
         }
         visitedNodes.put(currentNode);
 
-        const obj = await (pageDictCache.get(currentNode) ||
-          xref.fetchAsync(currentNode));
+        let obj;
+        try {
+          obj = await (pageDictCache.get(currentNode) ||
+            xref.fetchAsync(currentNode));
+        } catch (ex) {
+          if (
+            ex instanceof AbortException ||
+            !xref.isDocumentLoaded ||
+            currentPageIndex === pageIndex
+          ) {
+            throw ex;
+          }
+          // Don't let a broken page hide the next ones.
+          warn(`getPageDict - skipping broken node ${currentNode}: "${ex}".`);
+          currentPageIndex++;
+          continue;
+        }
         if (obj instanceof Dict) {
           let type = obj.getRaw("Type");
           if (type instanceof Ref) {
@@ -1627,6 +1643,13 @@ class Catalog {
         throw new FormatError("Kids must be an array.");
       }
 
+      const onBrokenKid = ex => {
+        if (ex instanceof AbortException) {
+          throw ex;
+        }
+        // Counted as one page, see `getPageDict`.
+        total++;
+      };
       const kidPromises = [];
       let found = false;
       for (const kid of kids) {
@@ -1652,7 +1675,7 @@ class Catalog {
             }
             // Page leaf node.
             total++;
-          })
+          }, onBrokenKid)
         );
       }
       if (!found) {

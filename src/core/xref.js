@@ -996,6 +996,10 @@ class XRef {
     this.#documentLoaded = true;
   }
 
+  get isDocumentLoaded() {
+    return this.#documentLoaded;
+  }
+
   #findEntry({ num, gen }) {
     if (!this.#documentLoaded || this.#parsedWithRecovery) {
       return null;

@@ -1044,6 +1044,25 @@ describe("api", function () {
 
         await loadingTask.destroy();
       });
+
+      it("gets the pages that follow a missing one", async function () {
+        const objects = getObjects();
+        objects[3] = "garbage\n";
+
+        const loadingTask = getDocument({ data: assemblePdf(objects) });
+        const pdfDocument = await loadingTask.promise;
+        expect(pdfDocument.numPages).toEqual(4);
+
+        await expectAsync(pdfDocument.getPage(2)).toBeRejectedWithError(
+          UnknownErrorException,
+          "Bad (uncompressed) XRef entry: 4R"
+        );
+        const { view } = await pdfDocument.getPage(3);
+        expect(view).toEqual([0, 0, 500, 100]);
+        expect(await pdfDocument.getPageIndex({ num: 5, gen: 0 })).toEqual(2);
+
+        await loadingTask.destroy();
+      });
     });
 
     it("creates pdf doc from PDF file with bad /Resources entry", async function () {
