@@ -1011,6 +1011,26 @@ dialog :link {
     pointer-events: none;
   }
 
+  /* Browsers only show the title on hover, hence show the label here. */
+  &:focus-visible:not(.labeled, [aria-expanded="true"]) > span {
+    position: absolute;
+    top: calc(100% + 4px);
+    inset-inline-start: 0;
+    z-index: 30000;
+    width: max-content;
+    height: auto;
+    padding: 2px 6px;
+    border: 1px solid var(--field-border-color);
+    border-radius: 2px;
+    background-color: var(--field-bg-color);
+    color: var(--field-color);
+    pointer-events: none;
+
+    #toolbarViewerRight & {
+      inset-inline: auto 0;
+    }
+  }
+
   &.labeled {
     width: 100%;
     min-height: var(--menuitem-height);

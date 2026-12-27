@@ -13,7 +13,13 @@
  * limitations under the License.
  */
 
-import { awaitPromise, waitForPageRendered, withPages } from "./test_utils.mjs";
+import {
+  awaitPromise,
+  getRect,
+  kbFocusNext,
+  waitForPageRendered,
+  withPages,
+} from "./test_utils.mjs";
 
 async function isStructTreeVisible(page) {
   const tree = await page.waitForSelector(".structTree");
@@ -21,6 +27,40 @@ async function isStructTreeVisible(page) {
 }
 
 describe("accessibility", () => {
+  it("shows the label of the toolbar button focused with the keyboard (issue 19156)", async () => {
+    await withPages("empty.pdf", ".textLayer", async (browserName, page) => {
+      const label = "#zoomInButton > span";
+      expect(await page.$eval(label, el => el.offsetWidth))
+        .withContext(browserName)
+        .toEqual(0);
+
+      await page.focus("#zoomOutButton");
+      await kbFocusNext(page, "#zoomInButton");
+      const [button, { x, y, width, height }] = await Promise.all([
+        getRect(page, "#zoomInButton"),
+        getRect(page, label),
+      ]);
+      expect(width).withContext(browserName).toBeGreaterThan(button.width);
+      expect(y)
+        .withContext(browserName)
+        .toBeGreaterThan(button.y + button.height);
+      // Nothing covers it.
+      expect(
+        await page.$eval(
+          label,
+          (el, px, py) => {
+            el.style.pointerEvents = "auto";
+            return document.elementFromPoint(px, py) === el;
+          },
+          x + width / 2,
+          y + height / 2
+        )
+      )
+        .withContext(browserName)
+        .toBeTrue();
+    });
+  });
+
   describe("structure tree", () => {
     it("maps headings and paragraphs to text runs", async () => {
       await withPages(
