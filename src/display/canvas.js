@@ -2426,7 +2426,11 @@ class CanvasGraphics {
     );
     this.fill(opIdx, path, false);
     this.stroke(opIdx, path, false);
-    this.consumePath(opIdx, path);
+    this.consumePath(
+      opIdx,
+      path,
+      this.current.getClippedPathBoundingBox(PathType.STROKE, this.ctx)
+    );
     this.#endKnockoutElement(started);
   }
 
@@ -2445,7 +2449,7 @@ class CanvasGraphics {
   }
 
   endPath(opIdx, path) {
-    this.consumePath(opIdx, path);
+    this.consumePath(opIdx, path, /* clipBox = */ null);
   }
 
   rawFillPath(opIdx, path) {
@@ -4223,14 +4227,13 @@ class CanvasGraphics {
 
   consumePath(opIdx, path, clipBox) {
     const isEmpty = this.current.isEmptyClip();
-    if (this.pendingClip) {
-      this.current.updateClipFromPath();
-    }
-    if (!this.pendingClip && clipBox !== null) {
+    // Composite the painted path before it's used for clipping.
+    if (clipBox !== null) {
       this.compose(clipBox);
     }
     const ctx = this.ctx;
     if (this.pendingClip) {
+      this.current.updateClipFromPath();
       if (!isEmpty) {
         if (this.pendingClip === EO_CLIP) {
           ctx.clip(path, "evenodd");

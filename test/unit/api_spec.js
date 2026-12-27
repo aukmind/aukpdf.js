@@ -10559,6 +10559,7 @@ have written that much by now. So, here’s to squashing bugs.`);
       const WHITE = [255, 255, 255];
       const RED = [255, 127, 127];
       const BLUE = [127, 127, 255];
+      const OVERLAP = [127, 63, 191];
 
       async function renderWithSoftMask(content) {
         const loadingTask = getDocument({
@@ -10620,6 +10621,23 @@ have written that much by now. So, here’s to squashing bugs.`);
           expect(getPixel(x, y)).toEqual(RED);
           expect(getPixel(45, y)).toEqual(WHITE);
           expect(getPixel(100, 100)).toEqual(BLUE);
+        });
+      }
+
+      for (const [title, op, inside, edge, center] of [
+        ["filled", "f", RED, WHITE, OVERLAP],
+        ["stroked", "S", WHITE, RED, BLUE],
+        ["filled and stroked", "B", RED, RED, OVERLAP],
+        ["filled with the even-odd rule", "f*", RED, WHITE, OVERLAP],
+      ]) {
+        it(`draws a path that's ${title} and used for clipping`, async function () {
+          const { getPixel } = await renderWithSoftMask(
+            `10 w 50 50 100 100 re W ${op}${BLUE_SQUARE} 1 0 0 rg 0 0 200 48 re f`
+          );
+          expect(getPixel(70, 70)).toEqual(inside);
+          expect(getPixel(47, 100)).toEqual(edge);
+          expect(getPixel(100, 100)).toEqual(center);
+          expect(getPixel(100, 20)).toEqual(WHITE);
         });
       }
 
