@@ -916,6 +916,17 @@ describe("PostScript Type 4 lexer, parser, and Wasm compiler", function () {
       expect(r).toBeCloseTo(-6, 9);
     });
 
+    it("keeps the type of `x x xor` when it is unknown at compile time", function () {
+      const src = "{ 0 gt { 1 } { true } ifelse dup xor not }";
+      expect(buildPostScriptWasmFunction(src, [-1, 1], [-8, 8])).toBeNull();
+      const fn = buildPostScriptJsFunction(src, [-1, 1], [-8, 8]);
+      const dest = new Float64Array(1);
+      fn(new Float64Array([0.5]), 0, dest, 0);
+      expect(dest[0]).toEqual(-1);
+      fn(new Float64Array([-0.5]), 0, dest, 0);
+      expect(dest[0]).toEqual(1);
+    });
+
     it("interprets boolean and integer not", function () {
       const fn = src => {
         const interpFn = buildPostScriptJsFunction(

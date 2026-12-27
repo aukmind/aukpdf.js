@@ -1070,6 +1070,11 @@ class PSStackToTree {
         case TOKEN.sub:
           return new PsConstNode(0); // x − x → 0
         case TOKEN.xor:
+          if (first.valueType === PS_VALUE_TYPE.unknown) {
+            // The type of the result is only known by the interpreter.
+            this._failed = true;
+            break;
+          }
           // Boolean operands: true xor true = false xor false = false.
           // Integer operands: n xor n = 0.
           return new PsConstNode(
