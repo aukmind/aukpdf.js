@@ -1051,7 +1051,8 @@ class PDFViewer {
               // GeckoView needs unselected signatures as buttons for TalkBack.
               typeof PDFJSDev === "undefined"
                 ? window.isGECKOVIEW
-                : PDFJSDev.test("GECKOVIEW")
+                : PDFJSDev.test("GECKOVIEW"),
+              firstPdfPage.userUnit
             );
             eventBus.dispatch("annotationeditoruimanager", {
               source: this,

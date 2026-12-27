@@ -4399,6 +4399,44 @@ describe("FreeText Editor", () => {
       );
     });
   });
+
+  describe("FreeText in a page with a UserUnit (issue 19199)", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait("issue19199.pdf", ".annotationEditorLayer");
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must be saved where it's shown", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await switchToFreeText(page);
+          const pageRect = await getRect(page, ".annotationEditorLayer");
+          const editorSelector = await createFreeTextEditor({
+            page,
+            x: pageRect.x + 0.2 * pageRect.width,
+            y: pageRect.y + 0.3 * pageRect.height,
+            data: "Hello",
+          });
+          const { x, y, width, height } = await getRect(page, editorSelector);
+          const [{ rect }] = await getSerialized(page);
+          const centerX = (x + width / 2 - pageRect.x) / pageRect.width;
+          const centerY = (y + height / 2 - pageRect.y) / pageRect.height;
+          expect(Math.abs((rect[0] + rect[2]) / 2 - 300 * centerX))
+            .withContext(`In ${browserName}`)
+            .toBeLessThan(5);
+          expect(Math.abs((rect[1] + rect[3]) / 2 - 400 * (1 - centerY)))
+            .withContext(`In ${browserName}`)
+            .toBeLessThan(5);
+          expect(centerX).withContext(`In ${browserName}`).toBeLessThan(0.3);
+        })
+      );
+    });
+  });
 });
 
 describe("Unsaved changes in the title", () => {

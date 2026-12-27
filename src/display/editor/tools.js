@@ -1017,7 +1017,8 @@ class AnnotationEditorUIManager {
     editorUndoBar,
     supportsPinchToZoom,
     keepToolbarInPage,
-    useButtonRoleForUnselectedSignatures
+    useButtonRoleForUnselectedSignatures,
+    userUnit = 1
   ) {
     const signal = (this._signal = this.#abortController.signal);
     this.#container = container;
@@ -1073,9 +1074,11 @@ class AnnotationEditorUIManager {
     this.#enableUpdatedAddImage = enableUpdatedAddImage;
     this.#enableNewAltTextWhenAddingImage = enableNewAltTextWhenAddingImage;
     this.#mlManager = mlManager || null;
+    // The size of a unit is assumed to be the same for all the pages.
     this.viewParameters = {
-      realScale: PixelsPerInch.PDF_TO_CSS_UNITS,
+      realScale: PixelsPerInch.PDF_TO_CSS_UNITS * userUnit,
       rotation: 0,
+      userUnit,
     };
     this.isShiftKeyDown = false;
     this._editorUndoBar = editorUndoBar || null;
@@ -1415,7 +1418,8 @@ class AnnotationEditorUIManager {
 
   onScaleChanging({ scale }) {
     this.commitBeforeScaling();
-    this.viewParameters.realScale = scale * PixelsPerInch.PDF_TO_CSS_UNITS;
+    this.viewParameters.realScale =
+      scale * PixelsPerInch.PDF_TO_CSS_UNITS * this.viewParameters.userUnit;
     for (const editor of this.#editorsToRescale) {
       editor.onScaleChanging();
     }
