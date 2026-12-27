@@ -597,12 +597,42 @@ class App {
     /* Not implemented */
   }
 
-  popUpMenu() {
-    /* Not implemented */
+  popUpMenu(...items) {
+    // A submenu is an array, which starts with its title.
+    const convert = item =>
+      Array.isArray(item)
+        ? { cName: item[0], oSubMenu: item.slice(1).map(convert) }
+        : { cName: item };
+    return this.#pickItem(items.map(convert));
   }
 
-  popUpMenuEx() {
-    /* Not implemented */
+  popUpMenuEx(...items) {
+    return this.#pickItem(items);
+  }
+
+  // A script waits for the choice, hence the menu is a list in a prompt.
+  #pickItem(menu) {
+    const lines = [];
+    const values = [];
+    const addItems = (items, indent) => {
+      for (const item of [].concat(items)) {
+        const { cName, cReturn, bEnabled = true, oSubMenu } = item ?? {};
+        if (cName === "-") {
+          lines.push("");
+        } else if (oSubMenu) {
+          lines.push(`${indent}${cName}`);
+          addItems(oSubMenu, `${indent}    `);
+        } else if (cName !== undefined) {
+          const isEnabled = bEnabled && values.push(cReturn ?? cName);
+          lines.push(
+            `${indent}${isEnabled ? `${values.length}. ` : ""}${cName}`
+          );
+        }
+      }
+    };
+    addItems(menu, "");
+    const choice = lines.length > 0 ? this.response(lines.join("\n")) : null;
+    return values[parseInt(choice, 10) - 1] ?? null;
   }
 
   removeToolButton() {

@@ -3157,6 +3157,60 @@ describe("Interaction", () => {
     });
   });
 
+  describe("in popup_menu.pdf", () => {
+    it("must let the user pick an item (issue 22467)", async () => {
+      await withPages(
+        "popup_menu.pdf",
+        getSelector("5R"),
+        async (browserName, page) => {
+          await waitForScripting(page);
+          const menus = [];
+          const logs = [];
+          let choice;
+          page.on("dialog", async dialog => {
+            menus.push(dialog.message());
+            await (choice ? dialog.accept(choice) : dialog.dismiss());
+          });
+          page.on("console", msg => logs.push(msg.text()));
+          const clickOn = async (id, value) => {
+            choice = value;
+            await page.click(getSelector(id));
+            await waitForSandboxTrip(page);
+          };
+
+          await clickOn("5R", "2");
+          await clickOn("5R", "4");
+          await clickOn("5R", null);
+          const list = "Part\n    1. C1\n    2. 10 nF\n\n3. Page 2";
+          expect(menus.splice(0))
+            .withContext(`In ${browserName}`)
+            .toEqual([list, list, list]);
+          expect(logs)
+            .withContext(`In ${browserName}`)
+            .toEqual([
+              "PDF.js Console:: 10 nF",
+              "PDF.js Console:: null",
+              "PDF.js Console:: null",
+            ]);
+
+          // Only one menu per click.
+          await clickOn("7R", "1");
+          expect(menus.splice(0))
+            .withContext(`In ${browserName}`)
+            .toEqual(["1. A"]);
+
+          await clickOn("6R", "2");
+          expect(menus)
+            .withContext(`In ${browserName}`)
+            .toEqual(["Off\nGo to\n    1. Page 1\n    2. Page 2"]);
+          expect(logs.at(-1))
+            .withContext(`In ${browserName}`)
+            .toEqual("PDF.js Console:: #2");
+        }
+      );
+    });
+  });
+
   describe("in issue18230_reduced.pdf", () => {
     let pages;
 
