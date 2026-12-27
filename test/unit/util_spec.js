@@ -19,6 +19,7 @@ import {
   createValidAbsoluteUrl,
   getUuid,
   stringToBytes,
+  Util,
 } from "../../src/shared/util.js";
 
 describe("util", function () {
@@ -138,6 +139,25 @@ describe("util", function () {
       const uuid = getUuid();
       expect(typeof uuid).toEqual("string");
       expect(uuid.length).toBeGreaterThanOrEqual(32);
+    });
+  });
+
+  describe("Util", function () {
+    it("keeps the geometry helpers that are only used by API consumers", function () {
+      const bbox = [Infinity, Infinity, -Infinity, -Infinity];
+      Util.axialAlignedBoundingBox([1, 2, 3, 4], [0, 1, -1, 0, 10, 0], bbox);
+      expect(bbox).toEqual([6, 1, 8, 3]);
+
+      expect(
+        Util.multiplyByDOMMatrix([2, 0, 0, 2, 1, 1], {
+          a: 1,
+          b: 0,
+          c: 0,
+          d: 1,
+          e: 5,
+          f: 6,
+        })
+      ).toEqual([2, 0, 0, 2, 11, 13]);
     });
   });
 });

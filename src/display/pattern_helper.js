@@ -20,7 +20,6 @@ import {
   unreachable,
   Util,
 } from "../shared/util.js";
-import { CanvasNestedDependencyTracker } from "./canvas_dependency_tracker.js";
 import { drawMeshWithGPU } from "./webgpu.js";
 import { getCurrentTransform } from "./display_utils.js";
 
@@ -623,8 +622,11 @@ class TilingPattern {
   updatePatternDims(clippedBBox, dims) {
     // Two diagonal corners aren't enough when the pattern matrix is rotated.
     const bbox = BBOX_INIT.slice();
-    Util.axialAlignedBoundingBox(
-      clippedBBox,
+    Util.transformedRectBoundingBox(
+      clippedBBox[0],
+      clippedBBox[1],
+      clippedBBox[2],
+      clippedBBox[3],
       Util.inverseTransform(this.patternBaseMatrix),
       bbox
     );
@@ -635,11 +637,11 @@ class TilingPattern {
   }
 
   // Renders the tile operators onto a fresh canvas and returns it.
-  _renderTileCanvas(owner, opIdx, dimx, dimy) {
+  _renderTileCanvas(owner, dimx, dimy) {
     const [x0, y0] = this.bbox;
     const tmpCanvas = owner.canvasFactory.create(dimx.size, dimy.size);
     tmpCanvas.context.translate(-dimx.scale * x0, -dimy.scale * y0);
-    this._paintTile(owner, opIdx, tmpCanvas.context, [
+    this._paintTile(owner, tmpCanvas.context, [
       dimx.scale,
       0,
       0,
@@ -650,22 +652,15 @@ class TilingPattern {
     return tmpCanvas;
   }
 
-  _paintTile(owner, opIdx, tmpCtx, transform) {
+  _paintTile(owner, tmpCtx, transform) {
     const [x0, y0, x1, y1] = this.bbox;
-    const graphics = this.canvasGraphicsFactory.createCanvasGraphics(
-      tmpCtx,
-      opIdx
-    );
+    const graphics = this.canvasGraphicsFactory.createCanvasGraphics(tmpCtx);
     graphics.groupLevel = owner.groupLevel;
     // Inherit the owner's fallback while rendering the tile.
     graphics.current.transferMapsFallback = owner.current.transferMapsFallback;
 
     this.setFillAndStrokeStyleToContext(graphics, this.paintType, this.color);
 
-    // Later operations must not depend on the tile's transform.
-    graphics.dependencyTracker?.save();
-    // 0: sub-ops are indexed under the top-level opIdx from
-    // createCanvasGraphics.
     graphics.transform(0, ...transform);
 
     // Required to balance the save/restore in CanvasGraphics beginDrawing.
@@ -676,11 +671,10 @@ class TilingPattern {
     graphics.executeOperatorList(this.operatorList);
 
     graphics.endDrawing();
-    graphics.dependencyTracker?.restore();
     tmpCtx.restore();
   }
 
-  _drawClippedTile(owner, opIdx) {
+  _drawClippedTile(owner) {
     const bounds = owner.current.getClippedPathBoundingBox();
     if (!bounds) {
       return;
@@ -695,7 +689,7 @@ class TilingPattern {
     const transform = getCurrentTransform(owner.ctx);
     transform[4] -= x;
     transform[5] -= y;
-    this._paintTile(owner, opIdx, tmpCanvas.context, transform);
+    this._paintTile(owner, tmpCanvas.context, transform);
     owner.ctx.setTransform(1, 0, 0, 1, 0, 0);
     owner.ctx.drawImage(tmpCanvas.canvas, x, y);
     owner.canvasFactory.destroy(tmpCanvas);
@@ -710,77 +704,63 @@ class TilingPattern {
   }
 
   // Draws a single tile directly onto owner, clipped to path.
-  drawPattern(owner, path, useEOFill = false, [n, m], opIdx) {
+  drawPattern(owner, path, useEOFill = false, [n, m]) {
     const [x0, y0, x1, y1] = this.bbox;
 
-    const dependencyTracker = owner.dependencyTracker;
-    if (dependencyTracker) {
-      owner.dependencyTracker = new CanvasNestedDependencyTracker(
-        dependencyTracker,
-        opIdx
+    owner.save();
+    if (useEOFill) {
+      owner.ctx.clip(path, "evenodd");
+    } else {
+      owner.ctx.clip(path);
+    }
+    // Changing the transform leaves the clip in device space.
+    owner.ctx.setTransform(...this.patternBaseMatrix);
+    owner.ctx.translate(n * this.xstep, m * this.ystep);
+    if (
+      this.needsIsolation ||
+      owner.ctx.globalAlpha !== 1 ||
+      owner.ctx.globalCompositeOperation !== "source-over" ||
+      owner.inSMaskMode
+    ) {
+      const bboxWidth = x1 - x0;
+      const bboxHeight = y1 - y0;
+      const [combinedScaleX, combinedScaleY] = this._getCombinedScales();
+      const dimx = this.getSizeAndScale(
+        bboxWidth,
+        this.ctx.canvas.width,
+        combinedScaleX
       );
-    }
-
-    try {
-      owner.save();
-      if (useEOFill) {
-        owner.ctx.clip(path, "evenodd");
-      } else {
-        owner.ctx.clip(path);
-      }
-      // Changing the transform leaves the clip in device space.
-      owner.ctx.setTransform(...this.patternBaseMatrix);
-      owner.ctx.translate(n * this.xstep, m * this.ystep);
+      const dimy = this.getSizeAndScale(
+        bboxHeight,
+        this.ctx.canvas.height,
+        combinedScaleY
+      );
       if (
-        this.needsIsolation ||
-        owner.ctx.globalAlpha !== 1 ||
-        owner.ctx.globalCompositeOperation !== "source-over" ||
-        owner.inSMaskMode
+        bboxWidth * combinedScaleX > dimx.size ||
+        bboxHeight * combinedScaleY > dimy.size
       ) {
-        const bboxWidth = x1 - x0;
-        const bboxHeight = y1 - y0;
-        const [combinedScaleX, combinedScaleY] = this._getCombinedScales();
-        const dimx = this.getSizeAndScale(
-          bboxWidth,
-          this.ctx.canvas.width,
-          combinedScaleX
-        );
-        const dimy = this.getSizeAndScale(
-          bboxHeight,
-          this.ctx.canvas.height,
-          combinedScaleY
-        );
-        if (
-          bboxWidth * combinedScaleX > dimx.size ||
-          bboxHeight * combinedScaleY > dimy.size
-        ) {
-          // Stretching a capped canvas over the whole cell would distort it.
-          this._drawClippedTile(owner, opIdx);
-        } else {
-          const tmpCanvas = this._renderTileCanvas(owner, opIdx, dimx, dimy);
-          owner.ctx.drawImage(tmpCanvas.canvas, x0, y0, bboxWidth, bboxHeight);
-          owner.canvasFactory.destroy(tmpCanvas);
-        }
+        // Stretching a capped canvas over the whole cell would distort it.
+        this._drawClippedTile(owner);
       } else {
-        // Render directly when isolation is unnecessary.
-        owner.resetGraphicsState();
-        this.setFillAndStrokeStyleToContext(owner, this.paintType, this.color);
-        this.clipBbox(owner, x0, y0, x1, y1);
-        owner.baseTransformStack.push(owner.baseTransform);
-        owner.baseTransform = getCurrentTransform(owner.ctx);
-        owner.executeOperatorList(this.operatorList);
-        owner.baseTransform = owner.baseTransformStack.pop();
+        // Composite the tile as a single image.
+        const tmpCanvas = this._renderTileCanvas(owner, dimx, dimy);
+        owner.ctx.drawImage(tmpCanvas.canvas, x0, y0, bboxWidth, bboxHeight);
+        owner.canvasFactory.destroy(tmpCanvas);
       }
-
-      owner.restore();
-    } finally {
-      if (dependencyTracker) {
-        owner.dependencyTracker = dependencyTracker;
-      }
+    } else {
+      owner.resetGraphicsState();
+      this.setFillAndStrokeStyleToContext(owner, this.paintType, this.color);
+      this.clipBbox(owner, x0, y0, x1, y1);
+      owner.baseTransformStack.push(owner.baseTransform);
+      owner.baseTransform = getCurrentTransform(owner.ctx);
+      owner.executeOperatorList(this.operatorList);
+      owner.baseTransform = owner.baseTransformStack.pop();
     }
+
+    owner.restore();
   }
 
-  createPatternCanvas(owner, opIdx) {
+  createPatternCanvas(owner) {
     const [x0, y0, x1, y1] = this.bbox;
     const width = x1 - x0;
     const height = y1 - y0;
@@ -845,7 +825,7 @@ class TilingPattern {
       combinedScaleY
     );
 
-    const tmpCanvas = this._renderTileCanvas(owner, opIdx, dimx, dimy);
+    const tmpCanvas = this._renderTileCanvas(owner, dimx, dimy);
 
     if (redrawHorizontally || redrawVertically) {
       // The tile is overlapping itself, so we create a new tile with
@@ -966,8 +946,11 @@ class TilingPattern {
     const bboxHeight = y1 - y0;
     const clip = new Path2D();
     clip.rect(x0, y0, bboxWidth, bboxHeight);
-    Util.axialAlignedBoundingBox(
-      [x0, y0, x1, y1],
+    Util.transformedRectBoundingBox(
+      x0,
+      y0,
+      x1,
+      y1,
       getCurrentTransform(graphics.ctx),
       graphics.current.minMax
     );
@@ -1001,7 +984,7 @@ class TilingPattern {
     return false;
   }
 
-  getPattern(ctx, owner, inverse, pathType, opIdx) {
+  getPattern(ctx, owner, inverse, pathType) {
     // PDF spec 8.7.2: prepend inverse CTM to patternBaseMatrix to position
     // the CSS pattern.
     const matrix =
@@ -1009,7 +992,7 @@ class TilingPattern {
         ? Util.transform(inverse, this.patternBaseMatrix)
         : inverse;
 
-    const temporaryPatternCanvas = this.createPatternCanvas(owner, opIdx);
+    const temporaryPatternCanvas = this.createPatternCanvas(owner);
 
     let domMatrix = new DOMMatrix(matrix);
     // Rescale and so that the ctx.createPattern call generates a pattern with
