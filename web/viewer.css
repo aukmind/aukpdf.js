@@ -965,6 +965,7 @@ dialog :link {
   border-radius: 2px;
   box-sizing: border-box;
   font: message-box;
+  font-size: 12px;
   flex: none;
   position: relative;
   padding: 0;
@@ -1802,6 +1803,7 @@ dialog :link {
 
     input {
       font: message-box;
+      font-size: 12px;
     }
 
     .toolbarButtonSpacer {

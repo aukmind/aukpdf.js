@@ -3284,5 +3284,23 @@ describe("PDF viewer", () => {
         }
       );
     });
+
+    it("must use the same font size everywhere (issue 16024)", async () => {
+      await withPages(
+        "empty.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const sizes = await page.evaluate(() =>
+            ["#pageNumber", "#numPages", "#scaleSelect", "#firstPage"].map(
+              selector =>
+                getComputedStyle(document.querySelector(selector)).fontSize
+            )
+          );
+          expect(new Set(sizes).size)
+            .withContext(`In ${browserName}`)
+            .toEqual(1);
+        }
+      );
+    });
   });
 });
