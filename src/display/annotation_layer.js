@@ -2065,7 +2065,10 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
       }
     } else {
       element = document.createElement("div");
-      element.textContent = this.data.fieldValue;
+      const { fieldValue, password } = this.data;
+      element.textContent = password
+        ? "*".repeat(fieldValue.length)
+        : fieldValue;
       element.style.verticalAlign = "middle";
       element.style.display = "table-cell";
 
