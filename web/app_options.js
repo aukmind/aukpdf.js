@@ -377,6 +377,14 @@ const defaultOptions = new Map([
       ]
     : []),
   [
+    "enableEraser",
+    {
+      /** @type {boolean} */
+      value: typeof PDFJSDev === "undefined" || PDFJSDev.test("TESTING"),
+      kind: OptionKind.VIEWER + OptionKind.PREFERENCE,
+    },
+  ],
+  [
     "enableGuessAltText",
     {
       /** @type {boolean} */

@@ -60,6 +60,12 @@ class InkDrawingOptions extends DrawingOptions {
  * Basic draw editor in order to generate an Ink annotation.
  */
 class InkEditor extends DrawingEditor {
+  #points = null;
+
+  #erased = false;
+
+  #hasBeenErased = false;
+
   static _type = "ink";
 
   static _editorType = AnnotationEditorType.INK;
@@ -68,6 +74,7 @@ class InkEditor extends DrawingEditor {
 
   constructor(params) {
     super({ ...params, name: "inkEditor" });
+    this._erasable = true;
     this._willKeepAspectRatio = true;
     this.defaultL10nId = "pdfjs-editor-ink-editor";
   }
@@ -332,6 +339,7 @@ class InkEditor extends DrawingEditor {
       this.hasEditedComment ||
       this._hasBeenMoved ||
       this._hasBeenResized ||
+      this.#hasBeenErased ||
       serialized.color.some((c, i) => c !== color[i]) ||
       serialized.thickness !== thickness ||
       serialized.opacity !== opacity ||
@@ -354,6 +362,198 @@ class InkEditor extends DrawingEditor {
     });
 
     return null;
+  }
+
+  /**
+   * Erase everything in a radius of (x,y) position.
+   * @param {number} x
+   * @param {number} y
+   * @param {number} radius
+   */
+  erase(x, y, radius) {
+    this.#points ||= this.serializeDraw(/* isForCopying = */ false).points;
+
+    const newPaths = [];
+    let modified = false;
+
+    for (const path of this.#points) {
+      let newPath = path.length === 2 ? Array.from(path) : [];
+      const flush = () => {
+        if (newPath.length >= 2) {
+          newPaths.push(new Float32Array(newPath));
+        }
+        newPath = [];
+      };
+      if (path.length === 2) {
+        const [lx, ly] = this.#pagePointToLayer(path[0], path[1]);
+        if (Math.hypot(lx - x, ly - y) < radius) {
+          modified = true;
+          newPath = [];
+        }
+        flush();
+        continue;
+      }
+
+      let [ax, ay] = this.#pagePointToLayer(path[0], path[1]);
+      if (Math.hypot(ax - x, ay - y) >= radius) {
+        newPath.push(path[0], path[1]);
+      }
+      for (let i = 2; i < path.length; i += 2) {
+        const [bx, by] = this.#pagePointToLayer(path[i], path[i + 1]);
+        // The points can be far from each other, hence the segments must be cut
+        // where they cross the eraser.
+        const [t0, t1] = InkEditor.#intersect(
+          ax - x,
+          ay - y,
+          bx - ax,
+          by - ay,
+          radius
+        );
+        ax = bx;
+        ay = by;
+        if (t0 >= t1) {
+          newPath.push(path[i], path[i + 1]);
+          continue;
+        }
+        modified = true;
+        const px = path[i - 2];
+        const py = path[i - 1];
+        const dx = path[i] - px;
+        const dy = path[i + 1] - py;
+        if (t0 > 0) {
+          newPath.push(px + t0 * dx, py + t0 * dy);
+        }
+        flush();
+        if (t1 < 1) {
+          newPath.push(px + t1 * dx, py + t1 * dy, path[i], path[i + 1]);
+        }
+      }
+      flush();
+    }
+
+    if (modified) {
+      this.#points = newPaths;
+      this.#erased = true;
+      this.parent.drawLayer.updateProperties(this._drawId, {
+        path: {
+          d: newPaths.length ? this.#deserializePoints().toSVGPath() : "",
+        },
+      });
+    }
+  }
+
+  /**
+   * Get the part of the segment P + t * D, 0 <= t <= 1, which is in the disc
+   * centered on the origin.
+   */
+  static #intersect(px, py, dx, dy, radius) {
+    const a = dx * dx + dy * dy;
+    const c = px * px + py * py - radius * radius;
+    if (a === 0) {
+      return c < 0 ? [0, 1] : [0, 0];
+    }
+    const b = px * dx + py * dy;
+    const delta = b * b - a * c;
+    if (delta <= 0) {
+      return [0, 0];
+    }
+    const root = Math.sqrt(delta);
+    return [Math.max(0, (-b - root) / a), Math.min(1, (-b + root) / a)];
+  }
+
+  /** @inheritdoc */
+  endErase() {
+    const points = this.#points;
+    const isErased = this.#erased;
+    this.#erased = false;
+    if (!isErased) {
+      this.#points = null;
+      return {};
+    }
+
+    if (points.length === 0) {
+      this.#points = null;
+      const cmd = () => this.remove();
+      cmd();
+      return { cmd, undo: () => this._uiManager.rebuild(this) };
+    }
+
+    const oldOutlines = this._drawOutlines;
+    const newOutlines = this.#deserializePoints();
+    this.#points = null;
+    const wasErased = this.#hasBeenErased;
+    const setOutlines = (drawOutlines, hasBeenErased) => {
+      this.#hasBeenErased = hasBeenErased;
+      this._addOutlines({
+        drawOutlines,
+        drawId: this._drawId,
+        drawingOptions: this._drawingOptions,
+      });
+    };
+    const cmd = () => setOutlines(newOutlines, true);
+    cmd();
+
+    return { cmd, undo: () => setOutlines(oldOutlines, wasErased) };
+  }
+
+  #deserializePoints() {
+    const {
+      viewport: {
+        rawDims: { pageWidth, pageHeight, pageX, pageY },
+      },
+    } = this.parent;
+
+    const thickness = this._drawingOptions["stroke-width"];
+    const rotation = this.rotation;
+
+    const newOutline = InkEditor.deserializeDraw(
+      pageX,
+      pageY,
+      pageWidth,
+      pageHeight,
+      InkEditor._INNER_MARGIN,
+      {
+        paths: { points: this.#points },
+        rotation,
+        thickness,
+      }
+    );
+
+    return newOutline;
+  }
+
+  #pagePointToLayer(px, py) {
+    const [pageX, pageY] = this.pageTranslation;
+    const [pageW, pageH] = this.pageDimensions;
+    const { width: layerW, height: layerH } =
+      this.parent.div.getBoundingClientRect();
+
+    const nx = (px - pageX) / pageW;
+    const ny = (py - pageY) / pageH;
+
+    let rx, ry;
+    switch (this.parentRotation) {
+      case 90:
+        rx = ny;
+        ry = 1 - nx;
+        break;
+      case 180:
+        rx = 1 - nx;
+        ry = 1 - ny;
+        break;
+      case 270:
+        rx = 1 - ny;
+        ry = nx;
+        break;
+      default:
+        rx = nx;
+        ry = ny;
+        break;
+    }
+
+    const lx = rx * layerW;
+    const ly = (1 - ry) * layerH;
+    return [lx, ly];
   }
 }
 
