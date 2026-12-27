@@ -4363,5 +4363,38 @@ describe("FreeText Editor", () => {
         }
       );
     });
+
+    it("must check that the selected editor is still reported (issue 22209)", async () => {
+      await withPages(
+        "empty.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await switchToFreeText(page);
+          const { x, y } = await getRect(page, ".annotationEditorLayer");
+          await createFreeTextEditor({
+            page,
+            x: x + 100,
+            y: y + 100,
+            data: "Hello",
+          });
+          const states = await page.evaluate(() => {
+            const { eventBus, pdfViewer } = window.PDFViewerApplication;
+            const { annotationEditorUIManager: uiManager } =
+              pdfViewer._layerProperties;
+            const reported = [];
+            eventBus.on("editingstateschanged", ({ details }) => {
+              reported.push(details.hasSelectedEditor);
+            });
+            uiManager.removeEditListeners();
+            uiManager.addEditListeners();
+            uiManager.unselectAll();
+            return reported;
+          });
+          expect(states)
+            .withContext(`In ${browserName}`)
+            .toEqual([true, true, false]);
+        }
+      );
+    });
   });
 });
