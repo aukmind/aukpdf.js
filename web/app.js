@@ -3149,6 +3149,9 @@ function onImageAltTextSettings() {
 }
 
 function onFindFromUrlHash(evt) {
+  if (evt.query) {
+    this.findBar?.setHashQuery(evt.query);
+  }
   this.eventBus.dispatch("find", {
     source: evt.source,
     type: "",

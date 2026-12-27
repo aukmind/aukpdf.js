@@ -428,6 +428,48 @@ describe("find bar", () => {
     });
   });
 
+  describe("search from the URL hash (issue 8185)", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait(
+        "tracemonkey.pdf",
+        ".textLayer .highlight.selected",
+        100,
+        null,
+        { search: "dynamic compilers" }
+      );
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must show and continue the search in the find bar", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await page.click("#viewFindButton");
+          expect(await page.$eval("#findInput", el => el.value))
+            .withContext(`In ${browserName}`)
+            .toEqual("dynamic compilers");
+
+          const waitForMatch = text =>
+            page.waitForFunction(
+              start =>
+                document
+                  .getElementById("findResultsCount")
+                  .textContent.startsWith(start),
+              {},
+              text
+            );
+          await waitForMatch(`${FSI}1${PDI} of`);
+          await page.click("#findNextButton");
+          await waitForMatch(`${FSI}2${PDI} of`);
+        })
+      );
+    });
+  });
+
   describe("search in the XFA layer", () => {
     let pages;
 

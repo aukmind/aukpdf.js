@@ -27,6 +27,9 @@ const MATCHES_COUNT_LIMIT = 1000;
 class PDFFindBar {
   #mainContainer;
 
+  // Words from the URL hash, any of them matches.
+  #queryWords = null;
+
   #resizeObserver = new ResizeObserver(this.#resizeObserverCallback.bind(this));
 
   opened = false;
@@ -59,6 +62,7 @@ class PDFFindBar {
     });
 
     this.findField.addEventListener("input", () => {
+      this.#queryWords = null;
       this.dispatchEvent("");
     });
 
@@ -96,11 +100,24 @@ class PDFFindBar {
     this.updateUIState();
   }
 
+  /**
+   * Show the search from the URL hash, so that it can be continued.
+   * @param {string | Array<string>} query
+   */
+  setHashQuery(query) {
+    const isArray = Array.isArray(query);
+    this.#queryWords = isArray ? query : null;
+    this.findField.value = isArray ? query.join(" ") : query;
+
+    this.highlightAll.checked = this.matchDiacritics.checked = true;
+    this.caseSensitive.checked = this.entireWord.checked = false;
+  }
+
   dispatchEvent(type, findPrev = false) {
     this.eventBus.dispatch("find", {
       source: this,
       type,
-      query: this.findField.value,
+      query: this.#queryWords ?? this.findField.value,
       caseSensitive: this.caseSensitive.checked,
       entireWord: this.entireWord.checked,
       highlightAll: this.highlightAll.checked,
