@@ -2641,7 +2641,8 @@ class CanvasGraphics {
     x,
     y,
     patternFillTransform,
-    patternStrokeTransform
+    patternStrokeTransform,
+    strokeTransform
   ) {
     const ctx = this.ctx;
     const current = this.current;
@@ -2661,13 +2662,17 @@ class CanvasGraphics {
       (font.disableFontFace ||
         isAddToPathSet ||
         patternFill ||
-        patternStroke) &&
+        patternStroke ||
+        strokeTransform) &&
       !font.missingFile
     ) {
       path = font.getPathGenerator(this.commonObjs, character);
     }
 
-    if (path && (font.disableFontFace || patternFill || patternStroke)) {
+    if (
+      path &&
+      (font.disableFontFace || patternFill || patternStroke || strokeTransform)
+    ) {
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(fontSize, -fontSize);
@@ -2713,6 +2718,13 @@ class CanvasGraphics {
           ctx.lineWidth *= Math.max(XY[0], XY[1]) / fontSize;
           ctx.stroke(
             this.#getScaledPath(path, currentTransform, patternStrokeTransform)
+          );
+        } else if (strokeTransform) {
+          currentTransform ||= ctx.getTransform();
+          ctx.setTransform(...strokeTransform);
+          this.rescaleAndStroke(
+            this.#getScaledPath(path, currentTransform, strokeTransform),
+            /* saveRestore */ false
           );
         } else {
           ctx.lineWidth /= fontSize;
@@ -2816,6 +2828,7 @@ class CanvasGraphics {
       !current.patternFill;
 
     ctx.save();
+    const userTransform = getCurrentTransform(ctx);
     if (current.textMatrix) {
       ctx.transform(...current.textMatrix);
     }
@@ -2836,6 +2849,19 @@ class CanvasGraphics {
     const needsStroke =
       fillStrokeMode === TextRenderingMode.STROKE ||
       fillStrokeMode === TextRenderingMode.FILL_STROKE;
+
+    // The line width is in user space, so it isn't stretched with the text.
+    let strokeTransform = null;
+    if (needsStroke) {
+      const [a, b, c, d] = current.textMatrix || [1, 0, 0, 1];
+      const scaleX = Math.hypot(a, b) * Math.abs(textHScale);
+      const scaleY = Math.hypot(c, d);
+      const isStretched = Math.abs(scaleX - scaleY) > 0.01 * scaleY;
+      const isSkewed = Math.abs(a * c + b * d) > 0.01 * scaleY ** 2;
+      if (isStretched || isSkewed) {
+        strokeTransform = userTransform;
+      }
+    }
 
     let lineWidth = current.lineWidth;
     const scale = current.textMatrixScale;
@@ -3013,7 +3039,8 @@ class CanvasGraphics {
             scaledX,
             scaledY,
             patternFillTransform,
-            patternStrokeTransform
+            patternStrokeTransform,
+            strokeTransform
           );
           if (accent) {
             const scaledAccentX =
@@ -3026,7 +3053,8 @@ class CanvasGraphics {
               scaledAccentX,
               scaledAccentY,
               patternFillTransform,
-              patternStrokeTransform
+              patternStrokeTransform,
+              strokeTransform
             );
           }
         }

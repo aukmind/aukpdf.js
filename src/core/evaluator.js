@@ -1128,11 +1128,13 @@ class PartialEvaluator {
     const glyphs = font.charsToGlyphs(chars);
 
     if (font.data && !font.missingFile) {
-      const isAddToPathSet = !!(
-        state.textRenderingMode & TextRenderingMode.ADD_TO_PATH_FLAG
-      );
+      const { textRenderingMode } = state;
+      const fillStrokeMode =
+        textRenderingMode & TextRenderingMode.FILL_STROKE_MASK;
       if (
-        isAddToPathSet ||
+        textRenderingMode & TextRenderingMode.ADD_TO_PATH_FLAG ||
+        fillStrokeMode === TextRenderingMode.STROKE ||
+        fillStrokeMode === TextRenderingMode.FILL_STROKE ||
         state.fillColorSpace.name === "Pattern" ||
         state.strokeColorSpace.name === "Pattern" ||
         font.disableFontFace

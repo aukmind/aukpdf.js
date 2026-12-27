@@ -10734,6 +10734,29 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(getPixel(80, 50)).withContext("square").toEqual([255, 255, 255]);
     });
 
+    it("doesn't stretch the outline of stretched text (issue 22668)", async function () {
+      const loadingTask = getDocument(buildGetDocumentParams("issue22668.pdf"));
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+      const { canvasFactory } = pdfDoc;
+      const viewport = pdfPage.getViewport({ scale: 4 });
+      const canvasAndCtx = canvasFactory.create(800, 800);
+      await pdfPage.render({ canvas: canvasAndCtx.canvas, viewport }).promise;
+
+      // A column through the first "O" of the tall text, with four lines of
+      // 0.6 units.
+      const { data } = canvasAndCtx.context.getImageData(137, 310, 1, 150);
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        count += data[i] < 128 ? 1 : 0;
+      }
+      expect(count).toBeGreaterThanOrEqual(8);
+      expect(count).toBeLessThanOrEqual(12);
+
+      canvasFactory.destroy(canvasAndCtx);
+      await loadingTask.destroy();
+    });
+
     const renderShading = (...objects) =>
       renderContent("/S sh", "/Shading << /S 5 0 R >>", objects);
 

@@ -15945,5 +15945,12 @@
       "minY": 0.25,
       "maxY": 0.5
     }
+  },
+  {
+    "id": "issue22668",
+    "file": "pdfs/issue22668.pdf",
+    "md5": "e87279a19c9ca1e818107630594c006a",
+    "rounds": 1,
+    "type": "eq"
   }
 ]
