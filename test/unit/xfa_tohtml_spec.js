@@ -267,6 +267,71 @@ describe("XFAFactory", function () {
       }
     });
 
+    it("should give the para margins to each paragraph", async () => {
+      const xml = `
+<?xml version="1.0"?>
+<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">
+  <template xmlns="http://www.xfa.org/schema/xfa-template/3.3">
+    <subform name="root" mergeMode="matchTemplate">
+      <pageSet>
+        <pageArea>
+          <contentArea x="0pt" w="456pt" h="789pt"/>
+          <medium stock="default" short="456pt" long="789pt"/>
+        </pageArea>
+      </pageSet>
+      <draw name="rich" w="200pt" h="100pt">
+        <para spaceBelow="5pt" marginLeft="7pt" textIndent="-2pt"/>
+        <value>
+          <exData contentType="text/html">
+            <body xmlns="http://www.w3.org/1999/xhtml">
+              <p>one</p><p style="margin-left:4pt;margin-bottom:0pt">two</p>
+            </body>
+          </exData>
+        </value>
+      </draw>
+      <draw name="separator" w="200pt" h="100pt">
+        <para spaceBelow="5pt"/>
+        <value><text>three\u2029four</text></value>
+      </draw>
+      <draw name="plain" w="200pt" h="100pt">
+        <para spaceBelow="5pt"/>
+        <value><text>five</text></value>
+      </draw>
+    </subform>
+  </template>
+  <xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/">
+    <xfa:data>
+    </xfa:data>
+  </xfa:datasets>
+</xdp:xdp>
+      `;
+      const factory = new XFAFactory(new Map([["xdp:xdp", xml]]));
+      factory.setFonts([]);
+      const pages = await factory.getPages();
+      const getRich = name =>
+        searchHtmlNode(pages, "xfaName", name, true).children[0];
+      const getPadding = ({ attributes: { style } }) => [
+        style.paddingLeft,
+        style.paddingBottom,
+      ];
+
+      const rich = getRich("rich");
+      expect(getPadding(rich)).toEqual([undefined, undefined]);
+      const [one, two] = rich.children.filter(({ name }) => name === "p");
+      expect(getPadding(one)).toEqual(["9px", "5px"]);
+      // Its own margins win, but it still has the hanging indent.
+      expect(getPadding(two)).toEqual(["2px", undefined]);
+
+      const separator = getRich("separator");
+      expect(getPadding(separator)).toEqual([undefined, undefined]);
+      expect(separator.children.map(getPadding)).toEqual([
+        [undefined, "5px"],
+        [undefined, "5px"],
+      ]);
+
+      expect(getPadding(getRich("plain"))).toEqual([undefined, "5px"]);
+    });
+
     it("should have an alt attribute from toolTip", async () => {
       const xml = `
 <?xml version="1.0"?>

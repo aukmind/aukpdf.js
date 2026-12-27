@@ -15658,5 +15658,15 @@
         "value": "Custom country"
       }
     }
+  },
+  {
+    "id": "xfa_bug1722003",
+    "file": "pdfs/xfa_bug1722003.pdf",
+    "md5": "47453e6ea9426d22108c6307805464a2",
+    "link": true,
+    "rounds": 1,
+    "enableXfa": true,
+    "type": "eq",
+    "lastPage": 1
   }
 ]

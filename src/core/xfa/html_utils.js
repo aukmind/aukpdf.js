@@ -550,6 +550,29 @@ function getCurrentPara(node) {
   return stack.length ? stack.at(-1) : null;
 }
 
+function setParagraphPadding(para, style) {
+  const indent = getMeasurement(style.textIndent, `${para.textIndent || 0}px`);
+  const align = style.textAlign || (para.hAlign === "right" ? "right" : "left");
+  const indentSide = align === "right" ? "Right" : "Left";
+  for (const [side, margin] of [
+    ["Top", para.spaceAbove],
+    ["Right", para.marginRight],
+    ["Bottom", para.spaceBelow],
+    ["Left", para.marginLeft],
+  ]) {
+    // A paragraph can override the default margins.
+    let padding =
+      "margin" in style || `margin${side}` in style ? 0 : margin || 0;
+    if (side === indentSide && indent < 0) {
+      // It's a hanging indent.
+      padding -= indent;
+    }
+    if (padding) {
+      style[`padding${side}`] = measureToString(padding);
+    }
+  }
+}
+
 function setPara(node, nodeStyle, value) {
   if (value.attributes.class?.includes("xfaRich")) {
     if (nodeStyle) {
@@ -581,6 +604,18 @@ function setPara(node, nodeStyle, value) {
       }
 
       const paraStyle = para[$toStyle]();
+      const paragraphs = value.children?.filter(({ name }) => name === "p");
+      if (paragraphs?.length) {
+        // The margins are the ones of each paragraph.
+        for (const paragraph of paragraphs) {
+          const attributes = (paragraph.attributes ||= {});
+          attributes.style ||= Object.create(null);
+          setParagraphPadding(para, attributes.style);
+        }
+        for (const side of ["Top", "Right", "Bottom", "Left"]) {
+          delete paraStyle[`padding${side}`];
+        }
+      }
       for (const [key, val] of Object.entries(paraStyle)) {
         if (!(key in valueStyle)) {
           valueStyle[key] = val;
