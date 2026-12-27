@@ -1120,9 +1120,9 @@ describe("Choice widgets with duplicated export values (issue 22720)", () => {
       pages.map(async ([browserName, page]) => {
         await waitForScripting(page);
         for (const [buttonId, choiceId, entry] of [
-          ["15R", "14R", { value: "200" }],
+          ["15R", "14R", { value: "200", formattedValue: null }],
           ["18R", "17R", { value: "200", indices: [1] }],
-          ["21R", "20R", { value: "200" }],
+          ["21R", "20R", { value: "200", formattedValue: null }],
         ]) {
           await page.click(getAnnotationSelector(buttonId));
           await waitForEntryInStorage(page, choiceId, entry);
