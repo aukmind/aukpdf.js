@@ -401,6 +401,20 @@ function handleBreak(node) {
   return true;
 }
 
+function hasContent(node) {
+  const { children, failingNode } = node[$extra];
+  return (
+    children.length > 0 || !!(failingNode?.[$extra] && hasContent(failingNode))
+  );
+}
+
+function getFailingLeaf(node) {
+  while (node[$extra]?.failingNode) {
+    node = node[$extra].failingNode;
+  }
+  return node;
+}
+
 function handleOverflow(node, extraNode, space) {
   const root = node[$getTemplateRoot]();
   const saved = root[$extra].noLayoutFailure;
@@ -412,7 +426,9 @@ function handleOverflow(node, extraNode, space) {
 
   root[$extra].noLayoutFailure = true;
   const res = extraNode[$toHTML](space);
-  node[$addHTML](res.html, res.bbox);
+  if (res.html) {
+    node[$addHTML](res.html, res.bbox);
+  }
   root[$extra].noLayoutFailure = saved;
   extraNode[$getSubformParent] = savedMethod;
 }
@@ -5171,7 +5187,13 @@ class Subform extends XFAObject {
 
     if (this[$extra].attempt === maxRun) {
       if (this.overflow) {
-        this[$getTemplateRoot]()[$extra].overflowNode = this.overflow;
+        // The ancestors which overflow too come after this one.
+        root[$extra].overflowNodes.push({
+          overflow: this.overflow,
+          // A subform which moves as a whole to the next container isn't split:
+          // it needs no leader.
+          isSplit: isSplittable && hasContent(this),
+        });
       }
 
       if (!isSplittable) {
@@ -5415,7 +5437,7 @@ class Template extends XFAObject {
       });
     }
     this[$extra] = {
-      overflowNode: null,
+      overflowNodes: [],
       firstUnsplittable: null,
       currentContentArea: null,
       currentPageArea: null,
@@ -5489,6 +5511,7 @@ class Template extends XFAObject {
     let trailer = null;
     let hasSomething = true;
     let hasSomethingCounter = 0;
+    let lastFailingLeaf = null;
     let startIndex = 0;
 
     while (true) {
@@ -5596,14 +5619,35 @@ class Template extends XFAObject {
           continue;
         }
 
-        if (this[$extra].overflowNode) {
-          const node = this[$extra].overflowNode;
-          this[$extra].overflowNode = null;
+        if (this[$extra].overflowNodes.length > 0) {
+          const nodes = this[$extra].overflowNodes;
+          this[$extra].overflowNodes = [];
 
-          const overflowExtra = node[$getExtra]();
-          const target = overflowExtra.target;
-          overflowExtra.addLeader = overflowExtra.leader !== null;
-          overflowExtra.addTrailer = overflowExtra.trailer !== null;
+          // Each subform which has been split gets its leader and trailer,
+          // and the outermost one gives the target.
+          let overflowExtra;
+          // An element which doesn't fit below the leaders would fail forever:
+          // the next time, let it have the whole container.
+          const failingLeaf = getFailingLeaf(root);
+          const isStuck = failingLeaf === lastFailingLeaf;
+          lastFailingLeaf = failingLeaf;
+
+          const used = new Set([null]);
+          for (const { overflow, isSplit } of nodes.reverse()) {
+            const extra = overflow[$getExtra]();
+            overflowExtra ||= extra;
+            if (isStuck) {
+              extra.addLeader = extra.addTrailer = false;
+              continue;
+            }
+            // Don't repeat a leader shared with an ancestor.
+            extra.addLeader = isSplit && !used.has(extra.leader);
+            extra.addTrailer = isSplit && !used.has(extra.trailer);
+            if (isSplit) {
+              used.add(extra.leader).add(extra.trailer);
+            }
+          }
+          const { target } = overflowExtra;
 
           flush(i);
 
