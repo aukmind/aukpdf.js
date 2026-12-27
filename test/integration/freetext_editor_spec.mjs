@@ -4029,4 +4029,114 @@ describe("FreeText Editor", () => {
       );
     });
   });
+
+  describe("FreeText text wrapping", () => {
+    const longText =
+      "This is a very long  text string that must wrap onto multiple lines in order to stay inside the page.";
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait("empty.pdf", ".annotationEditorLayer", 100);
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    async function getValue(page) {
+      const [{ value }] = await getSerialized(page);
+      return value;
+    }
+
+    async function createLongText(page, ratio) {
+      await switchToFreeText(page);
+      const rect = await getRect(page, ".annotationEditorLayer");
+      return createFreeTextEditor({
+        page,
+        x: rect.x + rect.width * ratio,
+        y: rect.y + 200,
+        data: longText,
+      });
+    }
+
+    async function expectInsidePage(browserName, page, selector) {
+      const pageRect = await getRect(page, ".annotationEditorLayer");
+      const rect = await getRect(page, `${selector} .internal`);
+      expect(rect.x)
+        .withContext(`In ${browserName}`)
+        .toBeGreaterThanOrEqual(pageRect.x);
+      expect(rect.x + rect.width)
+        .withContext(`In ${browserName}`)
+        .toBeLessThanOrEqual(pageRect.x + pageRect.width);
+    }
+
+    it("must wrap a long text without changing its characters", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          const editorSelector = await createLongText(page, 0.6);
+          await expectInsidePage(browserName, page, editorSelector);
+
+          const value = await getValue(page);
+          expect(value.split("\n").length)
+            .withContext(`In ${browserName}`)
+            .toBeGreaterThan(1);
+          expect(value.replaceAll("\n", " "))
+            .withContext(`In ${browserName}`)
+            .toEqual(longText);
+        })
+      );
+    });
+
+    it("must wrap the text again when the font size changes", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          const editorSelector = await createLongText(page, 0.3);
+          const value = await getValue(page);
+          const setFontSize = async size => {
+            await page.evaluate(fontSize => {
+              window.PDFViewerApplication.eventBus.dispatch(
+                "switchannotationeditorparams",
+                {
+                  source: null,
+                  type: window.pdfjsLib.AnnotationEditorParamsType
+                    .FREETEXT_SIZE,
+                  value: fontSize,
+                }
+              );
+            }, size);
+            await page.waitForFunction(
+              fontSize =>
+                window.PDFViewerApplication.pdfDocument.annotationStorage.serializable.map
+                  .values()
+                  .next().value.fontSize === fontSize,
+              {},
+              size
+            );
+          };
+
+          for (const size of [15, 20, 30]) {
+            await setFontSize(size);
+          }
+          const bigValue = await getValue(page);
+          expect(bigValue.split("\n").length)
+            .withContext(`In ${browserName}`)
+            .toBeGreaterThan(value.split("\n").length);
+          expect(bigValue.replaceAll("\n", " "))
+            .withContext(`In ${browserName}`)
+            .toEqual(longText);
+          await expectInsidePage(browserName, page, editorSelector);
+
+          await kbUndo(page);
+          await page.waitForFunction(
+            text =>
+              window.PDFViewerApplication.pdfDocument.annotationStorage.serializable.map
+                .values()
+                .next().value.value === text,
+            {},
+            value
+          );
+        })
+      );
+    });
+  });
 });

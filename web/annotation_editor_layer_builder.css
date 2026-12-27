@@ -483,6 +483,12 @@
   user-select: none;
 }
 
+.annotationEditorLayer .freeTextEditor .internal.wrapping {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  width: max-content;
+}
+
 .annotationEditorLayer .freeTextEditor .overlay {
   position: absolute;
   display: none;

@@ -43,6 +43,9 @@ class FreeTextEditor extends AnnotationEditor {
 
   #fontSize;
 
+  // The text as it was typed, for the content it has been wrapped to.
+  #unwrapped = null;
+
   _colorPicker = null;
 
   static _freeTextDefaultContent = "";
@@ -217,16 +220,27 @@ class FreeTextEditor extends AnnotationEditor {
    * @param {number} fontSize
    */
   #updateFontSize(fontSize) {
-    const setFontsize = size => {
+    let newContent;
+    const setFontsize = (size, content) => {
       this.editorDiv.style.fontSize = `calc(${size}px * var(--total-scale-factor))`;
       this.translate(0, -(size - this.#fontSize) * this.parentScale);
       this.#fontSize = size;
+      if (this.isInEditMode()) {
+        this.#enableWrapping();
+      } else {
+        content ??= newContent ??= this.#wrapContent();
+        if (content !== this.#content) {
+          this.#content = content;
+          this.#setContent();
+        }
+      }
       this.#setEditorDimensions();
     };
     const savedFontsize = this.#fontSize;
+    const savedContent = this.#content;
     this.addCommands({
       cmd: setFontsize.bind(this, fontSize),
-      undo: setFontsize.bind(this, savedFontsize),
+      undo: setFontsize.bind(this, savedFontsize, savedContent),
       post: this._uiManager.updateUI.bind(this._uiManager, this),
       mustExec: true,
       type: AnnotationEditorParamsType.FREETEXT_SIZE,
@@ -311,6 +325,7 @@ class FreeTextEditor extends AnnotationEditor {
     }
 
     this.overlayDiv.classList.remove("enabled");
+    this.#enableWrapping();
     this.editorDiv.contentEditable = true;
     this._isDraggable = false;
     this.div.removeAttribute("aria-activedescendant");
@@ -415,12 +430,13 @@ class FreeTextEditor extends AnnotationEditor {
   }
 
   /**
-   * Extract the text from this editor.
+   * Extract the text from this editor, with the lines wrapped by the browser.
    * @returns {string}
    */
   #extractText() {
     // We don't use innerText because there are some bugs with line breaks.
     const buffer = [];
+    const unwrapped = [];
     this.editorDiv.normalize();
     let prevChild = null;
     for (const child of this.editorDiv.childNodes) {
@@ -430,10 +446,122 @@ class FreeTextEditor extends AnnotationEditor {
         // text and one for the br element).
         continue;
       }
-      buffer.push(FreeTextEditor.#getNodeContent(child));
+      buffer.push(...this.#getVisualLines(child));
+      unwrapped.push(FreeTextEditor.#getNodeContent(child));
       prevChild = child;
     }
-    return buffer.join("\n");
+    const content = buffer.join("\n").trimEnd();
+    this.#unwrapped = { content, text: unwrapped.join("\n").trimEnd() };
+    return content;
+  }
+
+  /**
+   * Wrap the current content again, from the text as it was typed.
+   * @returns {string}
+   */
+  #wrapContent() {
+    if (!this.#content || !this.isAttachedToDOM) {
+      return this.#content;
+    }
+    const savedContent = this.#content;
+    const savedUnwrapped = this.#unwrapped;
+    if (savedUnwrapped?.content === savedContent) {
+      this.#content = savedUnwrapped.text;
+    }
+    this.#setContent();
+    this.#enableWrapping(/* keepWidth = */ false);
+    const content = this.#extractText();
+    this.#disableWrapping();
+    this.#content = savedContent;
+    this.#setContent();
+    return content;
+  }
+
+  /**
+   * Wrap the text at the edge of the page while it's being edited.
+   */
+  #enableWrapping(keepWidth = true) {
+    const { style, offsetWidth } = this.editorDiv;
+    // Nothing must change when an existing text is edited, even when it's
+    // already too wide.
+    const current = keepWidth && this.width ? offsetWidth + 1 : 0;
+    const [parentWidth, parentHeight] = this.parentDimensions;
+    let available;
+    switch (this.rotation) {
+      case 90:
+        available = this.y * parentHeight;
+        break;
+      case 180:
+        available = this.x * parentWidth;
+        break;
+      case 270:
+        available = (1 - this.y) * parentHeight;
+        break;
+      default:
+        available = (1 - this.x) * parentWidth;
+    }
+    const maxWidth =
+      Math.max(available - this.#fontSize * this.parentScale, current) /
+      this.parentScale;
+    style.maxWidth = `max(5em, ${maxWidth}px * var(--total-scale-factor))`;
+    this.editorDiv.classList.add("wrapping");
+  }
+
+  #disableWrapping() {
+    this.editorDiv.style.maxWidth = "";
+    this.editorDiv.classList.remove("wrapping");
+  }
+
+  /**
+   * Get the content of a node, split where the browser wrapped it.
+   * @param {Node} node
+   * @returns {Array<string>}
+   */
+  #getVisualLines(node) {
+    const content = FreeTextEditor.#getNodeContent(node);
+    const textNode = node.nodeType === Node.TEXT_NODE ? node : node.firstChild;
+    if (
+      textNode?.nodeType !== Node.TEXT_NODE ||
+      (textNode !== node && node.childNodes.length > 1)
+    ) {
+      return [content];
+    }
+    const { data } = textNode;
+    const range = document.createRange();
+    const prop =
+      (this.rotation - this.parentRotation) % 180 === 0 ? "top" : "left";
+    const halfLine = (LINE_FACTOR * this.#fontSize * this.parentScale) / 2;
+    const isOnOneLine = (start, end) => {
+      range.setStart(textNode, start);
+      range.setEnd(textNode, end);
+      const rects = range.getClientRects();
+      const first = rects[0]?.[prop];
+      // Some fallback fonts or bidi text can lead to have several rectangles
+      // for one line.
+      return Array.prototype.every.call(
+        rects,
+        rect => Math.abs(rect[prop] - first) < halfLine
+      );
+    };
+
+    const lines = [];
+    let start = 0;
+    while (!isOnOneLine(start, data.length)) {
+      let low = start + 1;
+      let high = data.length;
+      while (high - low > 1) {
+        const middle = (low + high) >> 1;
+        if (isOnOneLine(start, middle)) {
+          low = middle;
+        } else {
+          high = middle;
+        }
+      }
+      lines.push(data.slice(start, low).trimEnd());
+      start = low;
+    }
+    lines.push(data.slice(start));
+    return lines.map(line => line.replaceAll(EOL_PATTERN, ""));
   }
 
   #setEditorDimensions() {
@@ -481,9 +609,14 @@ class FreeTextEditor extends AnnotationEditor {
     super.commit();
     this.disableEditMode();
     const savedText = this.#content;
-    const newText = (this.#content = this.#extractText().trimEnd());
+    const newText = (this.#content = this.#extractText());
+    this.#disableWrapping();
     if (savedText === newText) {
       return;
+    }
+    if (newText.split("\n").length !== this.editorDiv.childNodes.length) {
+      // Some lines have been wrapped.
+      this.#setContent();
     }
 
     const setText = text => {
