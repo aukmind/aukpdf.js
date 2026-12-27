@@ -3376,6 +3376,19 @@ class PopupElement {
     }, 0);
   }
 
+  get uid() {
+    return this.#firstElement.data.id;
+  }
+
+  showComment() {
+    this.#commentManager?.toggleCommentPopup(
+      this,
+      /* isSelected = */ true,
+      /* visibility = */ true,
+      /* isEditable = */ false // Changes would be lost when saving (issue 22208).
+    );
+  }
+
   getData() {
     const { richText, color, opacity, creationDate, modificationDate } =
       this.#firstElement.commentData;
@@ -5022,6 +5035,15 @@ class AnnotationLayer {
 
   getEditableAnnotation(id) {
     return this.#editableAnnotations.get(id);
+  }
+
+  /**
+   * Show the comment popup of the annotation with the given id.
+   * @param {string} id
+   */
+  showComment(id) {
+    const element = this.#elements.find(el => el.data.id === id);
+    (element?.extraPopupElement?.popup || element?.popup)?.showComment();
   }
 
   addFakeAnnotation(editor) {
