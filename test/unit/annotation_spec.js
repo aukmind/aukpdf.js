@@ -4852,8 +4852,13 @@ describe("annotation", function () {
       const { data: dict } = changes.get(buttonWidgetRef);
       expect(dict.get("A")).toBe(actionDict);
 
-      const imageRef = dict.get("MK").get("I");
-      const apRef = dict.get("AP").get("N");
+      const apRef = dict.get("AP").getRaw("N");
+      const imageRef = changes
+        .get(apRef)
+        .data.dict.get("Resources")
+        .get("XObject")
+        .getRaw("Img0");
+      expect(dict.get("MK").getRaw("I")).toBe(apRef);
       expect(imageRef).toBeInstanceOf(Ref);
       expect(apRef).toBeInstanceOf(Ref);
 

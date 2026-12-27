@@ -1082,7 +1082,6 @@ class Annotation {
 
   /**
    * Set the subject.
-   *
    * @public
    * @memberof Annotation
    * @param {string} subject - A short description of what the annotation is
@@ -1098,7 +1097,6 @@ class Annotation {
    * Unlike `id`, which identifies the object in the file, this is the name the
    * document itself gives the annotation, and the one other annotations and
    * external records refer to it by.
-   *
    * @public
    * @memberof Annotation
    * @param {string} annotationName - The annotation name, uniquely identifying
@@ -3482,24 +3480,63 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     );
   }
 
-  async #saveIcon(evaluator, storageEntry, changes) {
-    const { xref, options } = evaluator;
+  // Create an appearance with the picked icon scaled and centered in the
+  // widget, preserving its aspect ratio.
+  #createIconAppearance(xref, image, { width, height }, annotationStorage) {
+    const { width: rectWidth, height: rectHeight } = this;
+    const scale = Math.min(rectWidth / width, rectHeight / height);
+    const w = width * scale,
+      h = height * scale;
+    const matrix = [w, 0, 0, h, (rectWidth - w) / 2, (rectHeight - h) / 2].map(
+      numberToString
+    );
+
+    const resources = new Dict(xref);
+    const xobject = new Dict(xref);
+    resources.set("XObject", xobject);
+    xobject.set("Img0", image);
+
+    const appearanceDict = new Dict(xref);
+    appearanceDict.setIfName("Type", "XObject");
+    appearanceDict.setIfName("Subtype", "Form");
+    appearanceDict.set("FormType", 1);
+    appearanceDict.set("BBox", [0, 0, rectWidth, rectHeight]);
+    appearanceDict.set("Resources", resources);
+
+    const colors = this.getBorderAndBackgroundAppearances(annotationStorage);
+    return new StringStream(
+      `${colors && `q ${colors}Q `}q ${matrix.join(" ")} cm /Img0 Do Q`,
+      appearanceDict
+    );
+  }
+
+  async #createIconImage({ xref, options }, annotationStorage) {
+    const bitmap = annotationStorage?.get(this.data.id)?.bitmap;
+    if (!bitmap) {
+      return null;
+    }
     if (!options.isOffscreenCanvasSupported) {
       warn(
-        "ButtonWidgetAnnotation#save: cannot embed the icon since " +
+        "ButtonWidgetAnnotation: cannot use the icon since " +
           "OffscreenCanvas isn't supported."
       );
+      return null;
+    }
+    return createImage(bitmap, xref, { closeBitmap: true });
+  }
+
+  async #saveIcon(evaluator, annotationStorage, changes) {
+    const { xref } = evaluator;
+    const originalDict = xref.fetchIfRef(this.ref);
+    if (!(originalDict instanceof Dict)) {
+      return;
+    }
+    const image = await this.#createIconImage(evaluator, annotationStorage);
+    if (!image) {
       return;
     }
 
-    const image = await createImage(storageEntry.bitmap, xref, {
-      closeBitmap: true,
-    });
-    if (!image?.imageStream) {
-      return;
-    }
-
-    const { imageStream, smaskStream, width, height } = image;
+    const { imageStream, smaskStream } = image;
     if (smaskStream) {
       const smaskRef = xref.getNewTemporaryRef();
       changes.put(smaskRef, { data: smaskStream });
@@ -3508,56 +3545,59 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     const imageRef = xref.getNewTemporaryRef();
     changes.put(imageRef, { data: imageStream });
 
-    // Scale and center the image within the widget's rectangle, preserving
-    // its aspect ratio, the same way Acrobat's "Select Icon" feature does.
-    const { width: rectWidth, height: rectHeight } = this;
-    const scale = Math.min(rectWidth / width, rectHeight / height);
-    const w = width * scale,
-      h = height * scale;
-    const tx = (rectWidth - w) / 2,
-      ty = (rectHeight - h) / 2;
-
-    const resources = new Dict(xref);
-    const xobject = new Dict(xref);
-    resources.set("XObject", xobject);
-    xobject.set("Img0", imageRef);
-
-    const appearanceDict = new Dict(xref);
-    appearanceDict.set("Type", Name.get("XObject"));
-    appearanceDict.set("Subtype", Name.get("Form"));
-    appearanceDict.set("FormType", 1);
-    appearanceDict.set("BBox", [0, 0, rectWidth, rectHeight]);
-    appearanceDict.set("Resources", resources);
-
-    const appearanceStream = new StringStream(
-      `q ${w} 0 0 ${h} ${tx} ${ty} cm /Img0 Do Q`,
-      appearanceDict
-    );
     const apRef = xref.getNewTemporaryRef();
-    changes.put(apRef, { data: appearanceStream });
+    changes.put(apRef, {
+      data: this.#createIconAppearance(
+        xref,
+        imageRef,
+        image,
+        annotationStorage
+      ),
+    });
 
-    const originalDict = xref.fetchIfRef(this.ref);
-    if (!(originalDict instanceof Dict)) {
-      return;
-    }
-    const dict = new Dict(xref);
-    for (const [key, rawVal] of originalDict.getRawEntries()) {
-      if (key !== "AP" && key !== "MK") {
-        dict.set(key, rawVal);
-      }
-    }
-
+    const dict = originalDict.clone();
     const AP = new Dict(xref);
     AP.set("N", apRef);
     dict.set("AP", AP);
 
     const originalMK = originalDict.get("MK");
     const mk = originalMK instanceof Dict ? originalMK.clone() : new Dict(xref);
-    mk.set("I", imageRef);
+    // The icon must be a form XObject.
+    mk.set("I", apRef);
     dict.set("MK", mk);
     dict.set("M", `D:${getModificationDate()}`);
 
     changes.put(this.ref, { data: dict });
+  }
+
+  async #getIconOperatorList(evaluator, task, intent, annotationStorage) {
+    // The annotation layer shows the icon in interactive forms.
+    const image =
+      intent & RenderingIntentFlag.ANNOTATIONS_FORMS
+        ? null
+        : await this.#createIconImage(evaluator, annotationStorage);
+    if (!image) {
+      return super.getOperatorList(evaluator, task, intent, annotationStorage);
+    }
+    const { imageStream, imageRenderStream, smaskStream, smaskRenderStream } =
+      image;
+    const stream = imageRenderStream || imageStream;
+    if (smaskStream) {
+      stream.dict.set("SMask", smaskRenderStream || smaskStream);
+    }
+    return this.#getOperatorListForAppearance(
+      evaluator,
+      task,
+      intent,
+      annotationStorage,
+      /* rotation = */ null,
+      this.#createIconAppearance(
+        evaluator.xref,
+        stream,
+        image,
+        annotationStorage
+      )
+    );
   }
 
   #getOperatorListForAppearance(
@@ -3596,7 +3636,12 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
 
   async getOperatorList(evaluator, task, intent, annotationStorage) {
     if (this.data.pushButton) {
-      return super.getOperatorList(evaluator, task, intent, annotationStorage);
+      return this.#getIconOperatorList(
+        evaluator,
+        task,
+        intent,
+        annotationStorage
+      );
     }
 
     if (
@@ -3704,10 +3749,7 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     }
 
     if (this.data.pushButton) {
-      const storageEntry = annotationStorage?.get(this.data.id);
-      if (storageEntry?.bitmap) {
-        await this.#saveIcon(evaluator, storageEntry, changes);
-      }
+      await this.#saveIcon(evaluator, annotationStorage, changes);
     }
   }
 
@@ -3750,7 +3792,16 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     };
 
     const name = Name.get(value ? this._onStateName : "Off");
-    this.setValue(dict, name, evaluator.xref, changes, /* overwrite = */ value);
+    // Only the widget holding the field value can clear it.
+    if (value || this.data.fieldValue === this.data.exportValue) {
+      this.setValue(
+        dict,
+        name,
+        evaluator.xref,
+        changes,
+        /* overwrite = */ value
+      );
+    }
 
     dict.set("AS", name);
     dict.set("M", `D:${getModificationDate()}`);
