@@ -1293,7 +1293,7 @@ describe("FreeText Editor", () => {
 
           const newPopupText = await page.$eval(
             `${popupSelector} .popupContent`,
-            el => el.innerText.replaceAll("\xa0", " ")
+            el => el.innerText.replaceAll(/[\xa0\n]/g, " ")
           );
           expect(newPopupText)
             .withContext(`In ${browserName}`)

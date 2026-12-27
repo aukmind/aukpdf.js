@@ -3645,8 +3645,15 @@ class PopupElement {
   }
 
   #makePopupContent(text) {
-    const popupLines = [];
-    const popupContent = {
+    const attributes = {
+      style: {
+        color: this.#fontColor,
+        fontSize: this.#fontSize
+          ? `calc(${this.#fontSize}px * var(--total-scale-factor))`
+          : "",
+      },
+    };
+    return {
       str: text,
       html: {
         name: "div",
@@ -3656,27 +3663,12 @@ class PopupElement {
         children: [
           {
             name: "p",
-            children: popupLines,
+            // The line breaks are kept thanks to the CSS.
+            children: [{ name: "span", value: text, attributes }],
           },
         ],
       },
     };
-    const lineAttributes = {
-      style: {
-        color: this.#fontColor,
-        fontSize: this.#fontSize
-          ? `calc(${this.#fontSize}px * var(--total-scale-factor))`
-          : "",
-      },
-    };
-    for (const line of text.split("\n")) {
-      popupLines.push({
-        name: "span",
-        value: line,
-        attributes: lineAttributes,
-      });
-    }
-    return popupContent;
   }
 
   #keyDown(event) {
