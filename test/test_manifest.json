@@ -15952,5 +15952,13 @@
     "md5": "e87279a19c9ca1e818107630594c006a",
     "rounds": 1,
     "type": "eq"
+  },
+  {
+    "id": "issue20938_reduced",
+    "file": "pdfs/issue20938_reduced.pdf",
+    "md5": "b1df5def4b39377be67f9d1f591a5737",
+    "rounds": 1,
+    "type": "eq",
+    "annotations": true
   }
 ]

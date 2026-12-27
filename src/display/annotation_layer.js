@@ -1514,6 +1514,14 @@ class TextAnnotationElement extends AnnotationElement {
       "data-l10n-args",
       JSON.stringify({ type: this.data.name })
     );
+    const { color } = this.data;
+    if (color) {
+      // The icons are yellow, black and white: only replace the yellow.
+      const matrix = Array.from(color, c => `${c / 255} 0 ${1 - c / 255} 0 0`);
+      image.style.filter = `url("data:image/svg+xml,${encodeURIComponent(
+        `<svg xmlns="${SVG_NS}"><filter id="f" color-interpolation-filters="sRGB"><feColorMatrix values="${matrix.join(" ")} 0 0 0 1 0"/></filter></svg>`
+      )}#f")`;
+    }
 
     if (!this.data.popupRef && this.hasPopupData) {
       this.hasOwnCommentButton = true;

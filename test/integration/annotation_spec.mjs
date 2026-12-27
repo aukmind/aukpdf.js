@@ -1768,3 +1768,36 @@ describe("Text under a highlight (issue 18190)", () => {
     );
   });
 });
+
+describe("Text annotation icons (issue 20938)", () => {
+  let pages;
+  beforeEach(async () => {
+    pages = await loadAndWait(
+      "issue20938_reduced.pdf",
+      getAnnotationSelector("10R")
+    );
+  });
+  afterEach(async () => closePages(pages));
+
+  it("must use the color of the annotation", async () => {
+    await Promise.all(
+      pages.map(async ([browserName, page]) => {
+        const matrices = await page.evaluate(
+          selectors =>
+            selectors.map(selector => {
+              const { filter } = document.querySelector(selector).style;
+              return /values="(.+?)"/.exec(decodeURIComponent(filter))?.[1];
+            }),
+          ["10R", "18R", "26R"].map(id => `${getAnnotationSelector(id)} img`)
+        );
+        expect(matrices)
+          .withContext(`In ${browserName}`)
+          .toEqual([
+            "1 0 0 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 1 0",
+            "0.2 0 0.8 0 0 0.6 0 0.4 0 0 1 0 0 0 0 0 0 0 1 0",
+            undefined,
+          ]);
+      })
+    );
+  });
+});
