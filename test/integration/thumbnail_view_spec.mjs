@@ -20,6 +20,7 @@ import {
   FSI,
   getRect,
   getThumbnailSelector,
+  kbDelete,
   kbFocusNext,
   kbModifierDown,
   kbModifierUp,
@@ -623,7 +624,7 @@ describe("PDF Thumbnail View", () => {
     });
   });
 
-  describe("Selection rectangle", () => {
+  describe("Page selection", () => {
     const viewSelector = "#viewsManagerContent";
     const gridSelector = "#thumbnailsView";
     const thumbnailsSelector = `${gridSelector} > .thumbnail`;
@@ -643,9 +644,7 @@ describe("PDF Thumbnail View", () => {
       await Promise.all(pages.map(([, page]) => showViewsManager(page)));
     }
 
-    afterEach(async () => {
-      await closePages(pages);
-    });
+    afterEach(() => closePages(pages));
 
     function forEachBrowser(test) {
       return Promise.all(
@@ -679,9 +678,8 @@ describe("PDF Thumbnail View", () => {
       );
     }
 
-    async function deleteFirstPage(page) {
-      await waitAndClick(page, checkboxSelector(1));
-      await page.keyboard.press("Delete");
+    async function deleteSelectedPages(page) {
+      await kbDelete(page);
       await page.waitForSelector(undoSelector, { visible: true });
     }
 
@@ -714,7 +712,7 @@ describe("PDF Thumbnail View", () => {
       );
     }
 
-    describe("Scrollable thumbnails", () => {
+    describe("Selection rectangle with scrollable thumbnails", () => {
       beforeEach(() => openThumbnails("tracemonkey.pdf"));
 
       it("should check the pages under the rectangle", () =>
@@ -827,7 +825,8 @@ describe("PDF Thumbnail View", () => {
       it("should keep the pending undo when the selection is cancelled", () =>
         forEachBrowser(async (page, browserName) => {
           const pageNumbers = await getPageNumbers(page);
-          await deleteFirstPage(page);
+          await waitAndClick(page, checkboxSelector(1));
+          await deleteSelectedPages(page);
           await dragFromBesideThumbnail(page, 1, 2);
 
           await page.keyboard.press("Escape");
@@ -841,7 +840,8 @@ describe("PDF Thumbnail View", () => {
 
       it("should dismiss the pending undo when the selection is committed", () =>
         forEachBrowser(async (page, browserName) => {
-          await deleteFirstPage(page);
+          await waitAndClick(page, checkboxSelector(1));
+          await deleteSelectedPages(page);
           await dragFromBesideThumbnail(page, 1, 2);
           await page.waitForSelector(undoSelector, { visible: true });
 
@@ -852,7 +852,7 @@ describe("PDF Thumbnail View", () => {
         }));
     });
 
-    describe("Thumbnails with space below them", () => {
+    describe("Selection rectangle from below the thumbnails", () => {
       beforeEach(() => openThumbnails("two_pages.pdf"));
 
       it("should allow keyboard shortcuts after selecting from below the thumbnails", () =>
@@ -875,11 +875,106 @@ describe("PDF Thumbnail View", () => {
           await page.mouse.up();
           await expectCheckedPages(page, browserName, [2]);
 
-          await page.keyboard.press("Delete");
-          await page.waitForSelector(undoSelector, { visible: true });
+          await deleteSelectedPages(page);
           expect(await getPageNumbers(page))
             .withContext(`In ${browserName}`)
             .toEqual([1]);
+        }));
+    });
+
+    describe("Range selection with Shift", () => {
+      beforeEach(() => openThumbnails("tracemonkey.pdf"));
+
+      async function shiftClick(page, selector) {
+        await page.keyboard.down("Shift");
+        await waitAndClick(page, selector);
+        await page.keyboard.up("Shift");
+      }
+
+      function getCurrentPage(page) {
+        return page.evaluate(() => window.PDFViewerApplication.page);
+      }
+
+      it("should toggle the range from the last clicked checkbox", () =>
+        forEachBrowser(async (page, browserName) => {
+          await waitAndClick(page, checkboxSelector(3));
+          await shiftClick(page, checkboxSelector(1));
+          await waitForSelectedCount(page, 3);
+          await expectCheckedPages(page, browserName, [1, 2, 3]);
+
+          await shiftClick(page, checkboxSelector(2));
+          await expectCheckedPages(page, browserName, [3]);
+        }));
+
+      it("should toggle the range from the last clicked thumbnail", () =>
+        forEachBrowser(async (page, browserName) => {
+          await waitAndClick(page, getThumbnailSelector(2));
+          await page.waitForFunction(
+            () => window.PDFViewerApplication.page === 2
+          );
+          await expectCheckedPages(page, browserName, []);
+
+          await shiftClick(page, getThumbnailSelector(4));
+          await waitForSelectedCount(page, 3);
+          await expectCheckedPages(page, browserName, [2, 3, 4]);
+
+          await shiftClick(page, getThumbnailSelector(3));
+          await waitForSelectedCount(page, 1);
+          await expectCheckedPages(page, browserName, [2]);
+
+          // Selecting pages must not change the current one.
+          expect(await getCurrentPage(page))
+            .withContext(`In ${browserName}`)
+            .toEqual(2);
+        }));
+
+      it("should use the same anchor for the checkboxes and the thumbnails", () =>
+        forEachBrowser(async (page, browserName) => {
+          await waitAndClick(page, checkboxSelector(1));
+          await shiftClick(page, getThumbnailSelector(3));
+          await expectCheckedPages(page, browserName, [1, 2, 3]);
+
+          await waitAndClick(page, getThumbnailSelector(2));
+          await shiftClick(page, checkboxSelector(1));
+          await expectCheckedPages(page, browserName, [3]);
+        }));
+
+      it("should select a range from a thumbnail with the keyboard", () =>
+        forEachBrowser(async (page, browserName) => {
+          await waitAndClick(page, getThumbnailSelector(1));
+          await page.focus(getThumbnailSelector(3));
+          await page.keyboard.down("Shift");
+          await page.keyboard.press("Enter");
+          await expectCheckedPages(page, browserName, [1, 2, 3]);
+
+          await page.focus(getThumbnailSelector(2));
+          await page.keyboard.press(" ");
+          await page.keyboard.up("Shift");
+          await expectCheckedPages(page, browserName, [1]);
+        }));
+
+      it("should select a range with Shift+Space", () =>
+        forEachBrowser(async (page, browserName) => {
+          await page.focus(checkboxSelector(1));
+          await page.keyboard.press(" ");
+          await page.focus(checkboxSelector(3));
+          await page.keyboard.down("Shift");
+          await page.keyboard.press(" ");
+          await page.keyboard.up("Shift");
+          await expectCheckedPages(page, browserName, [1, 2, 3]);
+        }));
+
+      it("should forget the anchor when the pages are reorganized", () =>
+        forEachBrowser(async (page, browserName) => {
+          // Leave page 3 as the anchor and delete only page 1.
+          await waitAndClick(page, checkboxSelector(1));
+          await waitAndClick(page, checkboxSelector(3));
+          await waitAndClick(page, checkboxSelector(3));
+          await deleteSelectedPages(page);
+
+          await shiftClick(page, checkboxSelector(4));
+          await page.waitForSelector(undoSelector, { hidden: true });
+          await expectCheckedPages(page, browserName, [4]);
         }));
     });
   });
