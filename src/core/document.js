@@ -2013,52 +2013,88 @@ class PDFDocument {
   get fieldObjects() {
     const promise = this.pdfManager
       .ensureDoc("formInfo")
-      .then(async formInfo => {
-        if (!formInfo.hasFields) {
-          return null;
-        }
-        const annotationGlobals = await this.annotationGlobals;
-        if (!annotationGlobals) {
-          return null;
-        }
-        const { acroForm } = annotationGlobals;
-
-        const visitedRefs = new RefSet();
-        const allFields = new Map();
-        const fieldPromises = new Map();
-        const orphanFields = new RefMap();
-        for (const fieldRef of acroForm.get("Fields")) {
-          await this.#collectFieldObjects(
-            "",
-            null,
-            fieldRef,
-            fieldPromises,
-            annotationGlobals,
-            visitedRefs,
-            orphanFields
-          );
-        }
-
-        const allPromises = [];
-        for (const [name, promises] of fieldPromises) {
-          allPromises.push(
-            Promise.all(promises).then(fields => {
-              fields = fields.filter(Boolean);
-              if (fields.length > 0) {
-                allFields.set(name, fields);
-              }
-            })
-          );
-        }
-        await Promise.all(allPromises);
-
-        return {
-          allFields: allFields.size ? allFields : null,
-          orphanFields,
-        };
-      });
+      .then(formInfo =>
+        formInfo.hasFields
+          ? this.#getFieldObjects(this.catalog.acroForm.get("Fields"))
+          : null
+      );
 
     return shadow(this, "fieldObjects", promise);
+  }
+
+  async #getFieldObjects(fieldRefs) {
+    const annotationGlobals = await this.annotationGlobals;
+    if (!annotationGlobals) {
+      return null;
+    }
+    const visitedRefs = new RefSet();
+    const allFields = new Map();
+    const fieldPromises = new Map();
+    const orphanFields = new RefMap();
+    for (const fieldRef of fieldRefs) {
+      await this.#collectFieldObjects(
+        "",
+        null,
+        fieldRef,
+        fieldPromises,
+        annotationGlobals,
+        visitedRefs,
+        orphanFields
+      );
+    }
+
+    const allPromises = [];
+    for (const [name, promises] of fieldPromises) {
+      allPromises.push(
+        Promise.all(promises).then(fields => {
+          fields = fields.filter(Boolean);
+          if (fields.length > 0) {
+            allFields.set(name, fields);
+          }
+        })
+      );
+    }
+    await Promise.all(allPromises);
+
+    return {
+      allFields: allFields.size ? allFields : null,
+      orphanFields,
+    };
+  }
+
+  /**
+   * Get the fields from the widgets of all the pages, for the documents without
+   * any /Fields.
+   */
+  get pagesFieldObjects() {
+    const collect = async () => {
+      const fieldRefs = [];
+      for (let i = 0; i < this.numPages; i++) {
+        const page = await this.getPage(i);
+        for (let ref of await this.pdfManager.ensure(page, "annotations")) {
+          let dict = await this.xref.fetchIfRefAsync(ref);
+          if (
+            !(dict instanceof Dict) ||
+            !isName(dict.get("Subtype"), "Widget")
+          ) {
+            continue;
+          }
+          const visitedRefs = new RefSet();
+          while (dict.getRaw("Parent") instanceof Ref) {
+            const parentRef = dict.getRaw("Parent");
+            const parent = await this.xref.fetchAsync(parentRef);
+            if (!(parent instanceof Dict) || visitedRefs.has(parentRef)) {
+              break;
+            }
+            visitedRefs.put(parentRef);
+            [ref, dict] = [parentRef, parent];
+          }
+          fieldRefs.push(ref);
+        }
+      }
+      return this.#getFieldObjects(fieldRefs);
+    };
+    return shadow(this, "pagesFieldObjects", collect());
   }
 
   async #collectSignatureFields(fields, out, visitedRefs) {

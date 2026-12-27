@@ -559,6 +559,11 @@ class WorkerMessageHandler {
       return fieldObjects?.allFields || null;
     });
 
+    handler.on("GetPagesFieldObjects", async function () {
+      const fieldObjects = await pdfManager.ensureDoc("pagesFieldObjects");
+      return fieldObjects?.allFields || null;
+    });
+
     handler.on("GetSignatures", function () {
       return pdfManager.ensureDoc("signatures");
     });

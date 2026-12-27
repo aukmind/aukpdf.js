@@ -37,6 +37,7 @@ import {
   waitForSandboxTrip,
   waitForScripting,
   waitForTimeout,
+  withPages,
 } from "./test_utils.mjs";
 
 async function typeAndWaitForSandbox(page, selector, value) {
@@ -3104,6 +3105,54 @@ describe("Interaction", () => {
             `${getQuerySelector("19R")}.value === "veg = [Potato]"`
           );
         })
+      );
+    });
+  });
+
+  describe("Scripts which the document doesn't know", () => {
+    it("must use the fields which aren't in /AcroForm (issue 19926)", async () => {
+      await withPages(
+        "issue19926_reduced.pdf",
+        getSelector("5R"),
+        async (browserName, page) => {
+          await waitForScripting(page);
+          for (const id of ["5R", "7R"]) {
+            await page.type(getSelector(id), "21");
+            await page.keyboard.press("Tab");
+          }
+          await waitForSandboxTrip(page);
+          expect(await page.$eval(getSelector("8R"), el => el.value))
+            .withContext(`In ${browserName}`)
+            .toEqual("42");
+        }
+      );
+    });
+
+    it("must run the script of a link", async () => {
+      await withPages(
+        "link_script_only.pdf",
+        getSelector("5R"),
+        async (browserName, page) => {
+          await waitForScripting(page);
+          await page.click(getSelector("5R"));
+          await page.waitForFunction("window.PDFViewerApplication.page === 2");
+        }
+      );
+    });
+
+    it("must not start the scripting without any script", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          expect(
+            await page.evaluate(
+              () => window.PDFViewerApplication.scriptingReady
+            )
+          )
+            .withContext(`In ${browserName}`)
+            .toBeFalse();
+        }
       );
     });
   });

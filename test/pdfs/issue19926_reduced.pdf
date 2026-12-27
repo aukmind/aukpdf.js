@@ -1,0 +1,41 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] /CO [8 0 R] /DA (/Helv 10 Tf 0 g) >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Annots [5 0 R 7 0 R] >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Annots [8 0 R] >>
+endobj
+5 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (first) /F 4 /Rect [10 40 90 60] /DA (/Helv 10 Tf 0 g)  >>
+endobj
+6 0 obj
+<< /FT /Tx /T (group) /DA (/Helv 10 Tf 0 g) /Kids [7 0 R] >>
+endobj
+7 0 obj
+<< /Type /Annot /Subtype /Widget /Parent 6 0 R /T (second) /F 4 /Rect [100 40 180 60] >>
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (total) /F 4 /Rect [10 40 90 60] /DA (/Helv 10 Tf 0 g) /AA << /C << /S /JavaScript /JS (event.value = Number(this.getField("first").value) + Number(this.getField("group.second").value);) >> >> >>
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000119 00000 n 
+0000000182 00000 n 
+0000000275 00000 n 
+0000000362 00000 n 
+0000000480 00000 n 
+0000000556 00000 n 
+0000000660 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+915
+%%EOF

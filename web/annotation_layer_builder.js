@@ -146,7 +146,7 @@ class AnnotationLayerBuilder {
       return;
     }
 
-    const [annotations, hasJSActions, fieldObjects, optionalContentConfig] =
+    const [annotations, docHasJSActions, fieldObjects, optionalContentConfig] =
       await Promise.all([
         this.pdfPage.getAnnotations({ intent }),
         this._hasJSActionsPromise,
@@ -155,6 +155,17 @@ class AnnotationLayerBuilder {
       ]);
     if (this._cancelled) {
       return;
+    }
+
+    // The document doesn't know the scripts of its links, nor the fields which
+    // are missing in its /AcroForm: start the scripting for them.
+    const hasJSActions =
+      docHasJSActions ||
+      annotations.some(
+        ({ actions, fieldType }) => actions || (fieldType && !fieldObjects)
+      );
+    if (hasJSActions && !docHasJSActions && this.enableScripting) {
+      this._eventBus?.dispatch("scriptingneeded", { source: this });
     }
 
     // Create an annotation layer div and render the annotations

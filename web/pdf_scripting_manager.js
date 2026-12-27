@@ -158,21 +158,39 @@ class PDFScriptingManager {
     if (!pdfDocument) {
       return;
     }
+    const { signal } = (this.#eventAC = new AbortController());
+    const scriptingNeeded = new Promise(resolve => {
+      this.#eventBus.on("scriptingneeded", resolve, {
+        once: true,
+        signal,
+        ...internalOpt,
+      });
+    });
     const [objects, calculationOrder, docActions] = await Promise.all([
       pdfDocument.getFieldObjects(),
       pdfDocument.getCalculationOrderIds(),
       pdfDocument.getJSActions(),
     ]);
 
-    if (!objects && !docActions) {
-      // No FieldObjects or JavaScript actions were found in the document.
-      await this.#destroyScripting();
-      return;
-    }
     if (pdfDocument !== this.#pdfDocument) {
       return; // The document was closed while the data resolved.
     }
+    if (objects || docActions) {
+      await this.#start(pdfDocument, objects, calculationOrder, docActions);
+      return;
+    }
+    // Wait for a page with a script, or with a field which isn't in /AcroForm.
+    scriptingNeeded.then(async () => {
+      const pagesObjects = await pdfDocument
+        .getPagesFieldObjects()
+        .catch(() => null);
+      if (pdfDocument === this.#pdfDocument) {
+        await this.#start(pdfDocument, pagesObjects, calculationOrder, null);
+      }
+    });
+  }
 
+  async #start(pdfDocument, objects, calculationOrder, docActions) {
     // Collect the ids of every field annotation, so that any sandbox message
     // targeting an unknown id can be ignored.
     if (objects) {
@@ -194,7 +212,6 @@ class PDFScriptingManager {
     }
     const eventBus = this.#eventBus;
 
-    this.#eventAC = new AbortController();
     const evtOpts = { signal: this.#eventAC.signal, ...internalOpt };
 
     if (
@@ -753,6 +770,8 @@ class PDFScriptingManager {
     this.#sandboxCreated = false;
 
     if (!this.#scripting) {
+      this.#eventAC?.abort();
+      this.#eventAC = null;
       this.#pdfDocument = null;
 
       this.#destroyCapability?.resolve();

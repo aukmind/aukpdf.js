@@ -1139,6 +1139,15 @@ class PDFDocumentProxy {
   }
 
   /**
+   * Same as `getFieldObjects`, but look for the fields in all the pages. This
+   * is slow with long documents, and only useful when /AcroForm has no fields.
+   * @returns {Promise<Map<string, Array<object>> | null>}
+   */
+  getPagesFieldObjects() {
+    return this._transport.getPagesFieldObjects();
+  }
+
+  /**
    * @returns {Promise<Array<object> | null>} A promise that is resolved
    *   with an {Array} of digital signature metadata (signerName, reason,
    *   signingTime, byteRange, subFilter, …), or `null` when the document
@@ -3212,6 +3221,10 @@ class WorkerTransport {
 
   getFieldObjects() {
     return this.#cacheSimpleMethod("GetFieldObjects");
+  }
+
+  getPagesFieldObjects() {
+    return this.#cacheSimpleMethod("GetPagesFieldObjects");
   }
 
   getSignatures() {
