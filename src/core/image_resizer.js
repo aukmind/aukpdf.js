@@ -175,6 +175,10 @@ class ImageResizer {
   }
 
   static _areGoodDims(width, height) {
+    if (typeof OffscreenCanvas === "undefined") {
+      // There's no canvas to limit the size of the image, e.g. in Node.js.
+      return true;
+    }
     try {
       // This code is working in either Firefox or Chrome.
       // There is a faster solution using transferToImageBitmap which is faster

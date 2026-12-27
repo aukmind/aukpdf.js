@@ -190,10 +190,14 @@ class PDFImage {
           hasPalette,
         } = JpxImage.parseImageProperties(image.stream));
         image.stream.reset();
-        let reducePower = this.#imageResizer.getReducePowerForJPX(
-          image.width,
-          image.height,
-          image.numComps
+        // OpenJPEG fails when it's asked for more reductions than there are.
+        let reducePower = Math.min(
+          this.#imageResizer.getReducePowerForJPX(
+            image.width,
+            image.height,
+            image.numComps
+          ),
+          decompositionLevels
         );
         if (targetSize && !hasPalette && !isIndexedColorSpace(dict)) {
           const ratio = Math.min(

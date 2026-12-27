@@ -11910,6 +11910,30 @@ have written that much by now. So, here’s to squashing bugs.`);
       });
     });
 
+    it("only reduces JPX images when it's needed and possible (issue 22853)", async function () {
+      async function getImage(pageNumber, params) {
+        const loadingTask = getDocument(
+          buildGetDocumentParams("issue22853.pdf", params)
+        );
+        const pdfDoc = await loadingTask.promise;
+        const pdfPage = await pdfDoc.getPage(pageNumber);
+        const { fnArray, argsArray } = await pdfPage.getOperatorList();
+        const [id] = argsArray[fnArray.indexOf(OPS.paintImageXObject)];
+        const img = await new Promise(resolve => {
+          pdfPage.objs.get(id, resolve);
+        });
+        await loadingTask.destroy();
+        return img;
+      }
+
+      expect((await getImage(1)).width).toEqual(4096);
+
+      const canvasMaxAreaInBytes = 4 * 2 ** 20;
+      expect((await getImage(1, { canvasMaxAreaInBytes })).width).toEqual(1024);
+      // This image has a single resolution level.
+      expect(await getImage(2, { canvasMaxAreaInBytes })).not.toBeNull();
+    });
+
     it("caches image resources at the document/page level, with corrupt images (issue 18042)", async function () {
       const { NUM_PAGES_THRESHOLD } = GlobalImageCache;
 

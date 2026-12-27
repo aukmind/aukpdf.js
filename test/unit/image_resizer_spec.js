@@ -203,8 +203,7 @@ describe("image_resizer", function () {
         canvasMaxAreaInBytes: 4 * width * height,
       });
 
-      // The canvas can be as limited as 2048 pixels per side in Node.js.
-      expect(large.getReducePower(width, height)).toBeLessThan(2);
+      expect(large.getReducePower(width, height)).toEqual(0);
       expect(small.getReducePower(width, height)).toEqual(2);
     });
 
