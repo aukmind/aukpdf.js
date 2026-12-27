@@ -2480,6 +2480,12 @@ const PDFViewerApplication = {
   },
 
   async triggerPrinting() {
+    try {
+      await this.pdfLoadingTask?.promise;
+      await this.pdfViewer.pagesPromise;
+    } catch {
+      return; // The document couldn't be loaded, or was closed.
+    }
     if (this.supportsPrinting && (await this._printPermissionPromise)) {
       window.print();
     }

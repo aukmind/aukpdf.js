@@ -2656,6 +2656,47 @@ describe("PDF viewer", () => {
       );
     });
 
+    for (const name of ["button", "shortcut"]) {
+      it(`waits for the document to be loaded, with the ${name} (issue 6031)`, async () => {
+        pages = await loadPrintTest(
+          "empty.pdf",
+          ".textLayer .endOfContent",
+          () => {
+            window._capturePrint = () =>
+              document.querySelectorAll("#printContainer img").length;
+          }
+        );
+
+        await Promise.all(
+          pages.map(async ([browserName, page]) => {
+            const printed = await createPromise(page, resolve => {
+              window.addEventListener(
+                "afterprint",
+                () => resolve(window._printResult),
+                { once: true }
+              );
+            });
+            await page.evaluate(async useButton => {
+              const app = window.PDFViewerApplication;
+              await app.close();
+              app.open({ url: "/test/pdfs/basicapi.pdf" });
+
+              if (useButton) {
+                document.getElementById("printButton").click();
+              } else {
+                window.dispatchEvent(
+                  new KeyboardEvent("keydown", { keyCode: 80, ctrlKey: true })
+                );
+              }
+            }, name === "button");
+            expect(await awaitPromise(printed))
+              .withContext(`In ${browserName}`)
+              .toEqual(3);
+          })
+        );
+      });
+    }
+
     // A constructable stylesheet lets the viewer apply the print page size
     // under viewer.html's Content Security Policy.
     it("applies the print @page rule under CSP", async () => {

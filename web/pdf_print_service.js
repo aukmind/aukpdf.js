@@ -333,7 +333,7 @@ window.addEventListener(
       !event.altKey &&
       (!event.shiftKey || window.chrome || window.opera)
     ) {
-      window.print();
+      viewerApp.triggerPrinting();
 
       event.preventDefault();
       event.stopImmediatePropagation();
