@@ -169,6 +169,14 @@
     pointer-events: none;
   }
 
+  /* The text under these annotations has to be selectable, see
+     `AnnotationLayer.#forwardPointerEvents`. */
+  :is(
+    .highlightAnnotation,
+    .underlineAnnotation,
+    .squigglyAnnotation,
+    .strikeoutAnnotation
+  ),
   .textLayer.selecting ~ & section {
     pointer-events: none;
   }

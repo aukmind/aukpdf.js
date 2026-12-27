@@ -105,6 +105,16 @@ async function countHighlightPixels(page, pageNumber) {
   }, pageNumber);
 }
 
+// The text under a highlight gets the pointer events, hence puppeteer refuses
+// to click on the annotation itself.
+async function doubleClickAnnotation(page, id) {
+  const selector = getAnnotationSelector(id);
+  await page.waitForSelector(selector, { visible: true });
+  await page.$eval(selector, el => el.scrollIntoView({ block: "center" }));
+  const { x, y, width, height } = await getRect(page, selector);
+  await page.mouse.click(x + width / 2, y + height / 2, { count: 2 });
+}
+
 describe("Highlight Editor", () => {
   describe("Editor must be removed without exception", () => {
     let pages;
@@ -2153,7 +2163,7 @@ describe("Highlight Editor", () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {
           const modeChangedHandle = await waitForAnnotationModeChanged(page);
-          await waitAndClick(page, getAnnotationSelector("687R"), { count: 2 });
+          await doubleClickAnnotation(page, "687R");
           await awaitPromise(modeChangedHandle);
           await page.waitForSelector("#highlightParamsToolbarContainer");
 
@@ -2194,7 +2204,7 @@ describe("Highlight Editor", () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {
           const modeChangedHandle = await waitForAnnotationModeChanged(page);
-          await waitAndClick(page, getAnnotationSelector("24R"), { count: 2 });
+          await doubleClickAnnotation(page, "24R");
           await awaitPromise(modeChangedHandle);
           await page.waitForSelector("#highlightParamsToolbarContainer");
 
@@ -2244,7 +2254,7 @@ describe("Highlight Editor", () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {
           const modeChangedHandle = await waitForAnnotationModeChanged(page);
-          await page.click(getAnnotationSelector("693R"), { count: 2 });
+          await doubleClickAnnotation(page, "693R");
           await awaitPromise(modeChangedHandle);
           await page.waitForSelector("#highlightParamsToolbarContainer");
 
@@ -3129,7 +3139,7 @@ describe("Highlight Editor", () => {
         await Promise.all(
           pages.map(async ([browserName, page]) => {
             const modeChangedHandle = await waitForAnnotationModeChanged(page);
-            await page.click(getAnnotationSelector("997R"), { count: 2 });
+            await doubleClickAnnotation(page, "997R");
             await awaitPromise(modeChangedHandle);
             await page.waitForSelector("#highlightParamsToolbarContainer");
 

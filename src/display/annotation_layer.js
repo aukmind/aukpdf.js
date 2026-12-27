@@ -109,6 +109,13 @@ const SAFE_NAMED_ACTIONS = new Set([
   "PrevPage",
 ]);
 
+const TEXT_MARKUP_TYPES = new Set([
+  AnnotationType.HIGHLIGHT,
+  AnnotationType.UNDERLINE,
+  AnnotationType.SQUIGGLY,
+  AnnotationType.STRIKEOUT,
+]);
+
 // True during a focus() call requested by the sandbox.
 let isScriptFocusing = false;
 
@@ -4707,6 +4714,8 @@ class AnnotationLayer {
 
   #annotationStorage = null;
 
+  #abortController = new AbortController();
+
   #editableAnnotations = new Map();
 
   #structTreeLayer = null;
@@ -4857,6 +4866,82 @@ class AnnotationLayer {
     }
 
     this.#setAnnotationCanvasMap();
+    this.#forwardPointerEvents();
+  }
+
+  /**
+   * The text under a highlight, an underline, etc. has to be selectable, hence
+   * these annotations let the pointer events through, and get them from here.
+   */
+  #forwardPointerEvents() {
+    const pageDiv = this.div.parentElement;
+    const elements = this.#elements.filter(({ data: { annotationType } }) =>
+      TEXT_MARKUP_TYPES.has(annotationType)
+    );
+    if (!pageDiv || elements.length === 0) {
+      return;
+    }
+    const findElement = ({ target, clientX, clientY }) => {
+      if (
+        this.div.hidden ||
+        this.div.classList.contains("disabled") ||
+        target.closest(".annotationLayer, .annotationEditorLayer")
+      ) {
+        return undefined; // Disabled, or something is above the text.
+      }
+      const { x, y, width, height } = this.div.getBoundingClientRect();
+      const viewport = this.viewport.clone({ dontFlip: false });
+      const [pdfX, pdfY] = viewport.convertToPdfPoint(
+        ((clientX - x) / width) * viewport.width,
+        ((clientY - y) / height) * viewport.height
+      );
+      return elements.findLast(({ container: { hidden, style }, data }) => {
+        if (hidden || style.visibility === "hidden") {
+          return false;
+        }
+        const { quadPoints, rect } = data;
+        const quads = quadPoints ?? [0, 0, rect[2], rect[3], rect[0], rect[1]];
+        for (let i = 2, ii = quads.length; i < ii; i += 8) {
+          const [right, top, left, bottom] = quads.slice(i, i + 4);
+          if (pdfX >= left && pdfX <= right && pdfY >= bottom && pdfY <= top) {
+            return true;
+          }
+        }
+        return false;
+      });
+    };
+
+    const { signal } = this.#abortController;
+    let hovered;
+    const hover = element => {
+      if (element !== hovered) {
+        hovered?.container.dispatchEvent(new Event("pointerleave"));
+        element?.container.dispatchEvent(new Event("pointerenter"));
+        hovered = element;
+      }
+    };
+    pageDiv.addEventListener(
+      "pointermove",
+      event => {
+        if (event.buttons === 0) {
+          hover(findElement(event));
+        }
+      },
+      { signal }
+    );
+    pageDiv.addEventListener("pointerleave", () => hover(), { signal });
+    for (const type of ["click", "dblclick"]) {
+      pageDiv.addEventListener(
+        type,
+        event => {
+          // Selecting some text isn't a click on the annotation.
+          if (type === "dblclick" || document.getSelection().isCollapsed) {
+            findElement(event)?.container.dispatchEvent(new Event(type));
+          }
+        },
+        { signal }
+      );
+    }
   }
 
   async #addElementsToDOM() {
@@ -5020,6 +5105,7 @@ class AnnotationLayer {
   }
 
   destroy() {
+    this.#abortController.abort();
     for (const element of this.#elements) {
       element.destroy?.();
       this.#accessibilityManager?.removePointerInTextLayer(

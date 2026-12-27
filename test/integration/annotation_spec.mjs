@@ -22,6 +22,7 @@ import {
   getRawValue,
   getRect,
   getSelector,
+  getSpanRectFromText,
   kbOpenList,
   loadAndWait,
   openList,
@@ -1712,6 +1713,57 @@ describe("Editable combo box with several widgets", () => {
         )
           .withContext(`In ${browserName}, reopened`)
           .toEqual("pdfjs_internal_id_7R_listbox_1");
+      })
+    );
+  });
+});
+
+describe("Text under a highlight (issue 18190)", () => {
+  let pages;
+  beforeEach(async () => {
+    pages = await loadAndWait(
+      "issue18190_reduced.pdf",
+      getAnnotationSelector("6R")
+    );
+  });
+  afterEach(async () => closePages(pages));
+
+  it("must select the text, and show the popup", async () => {
+    await Promise.all(
+      pages.map(async ([browserName, page]) => {
+        const { x, y, width, height } = await getSpanRectFromText(
+          page,
+          1,
+          "Some highlighted text"
+        );
+        const midY = y + height / 2;
+        const isPopupVisible = () =>
+          page.$eval(".popupAnnotation", el => !el.hidden);
+
+        await page.mouse.move(x + width / 2, midY);
+        expect(await isPopupVisible())
+          .withContext(`In ${browserName}, hovered`)
+          .toBeTrue();
+
+        await page.mouse.move(x + 1, midY);
+        await page.mouse.down();
+        await page.mouse.move(x + width - 1, midY, { steps: 10 });
+        await page.mouse.up();
+        expect(await page.evaluate(() => getSelection().toString()))
+          .withContext(`In ${browserName}`)
+          .toEqual("Some highlighted text");
+
+        await page.mouse.click(x, midY + 3 * height);
+        expect(await isPopupVisible())
+          .withContext(`In ${browserName}, clicked elsewhere`)
+          .toBeFalse();
+
+        // A click keeps the popup open.
+        await page.mouse.click(x + width / 2, midY);
+        await page.mouse.move(x, midY + 3 * height);
+        expect(await isPopupVisible())
+          .withContext(`In ${browserName}, clicked`)
+          .toBeTrue();
       })
     );
   });
