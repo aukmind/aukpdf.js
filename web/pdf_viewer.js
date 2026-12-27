@@ -2056,8 +2056,19 @@ class PDFViewer {
       view.updateVisibleArea(visibleArea);
     }
     for (const view of this.#buffer) {
-      if (!visible.ids.has(view.id)) {
-        view.updateVisibleArea(null);
+      if (visible.ids.has(view.id)) {
+        continue;
+      }
+      view.updateVisibleArea(null);
+
+      const { id, renderingState } = view;
+      if (
+        (renderingState === RenderingStates.RUNNING ||
+          renderingState === RenderingStates.PAUSED) &&
+        (id < visible.first.id - 2 || id > visible.last.id + 2)
+      ) {
+        // The worker would parse the pages that were scrolled past first.
+        view.reset();
       }
     }
 

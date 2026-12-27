@@ -2759,6 +2759,62 @@ describe("PDF viewer", () => {
     });
   });
 
+  describe("Pages that are scrolled past (issue 22263)", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait("tracemonkey.pdf", ".textLayer .endOfContent");
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must stop rendering them", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          const goToPage = pageNumber =>
+            page.evaluate(n => {
+              const { pdfViewer } = window.PDFViewerApplication;
+              pdfViewer.currentPageNumber = n;
+            }, pageNumber);
+          const waitForState = (pageNumber, state) =>
+            page.waitForFunction(
+              (n, value) =>
+                window.PDFViewerApplication.pdfViewer.getPageView(n - 1)
+                  .renderingState === value,
+              {},
+              pageNumber,
+              state
+            );
+
+          // Pause every page as soon as it starts to be drawn.
+          await page.evaluate(() => {
+            const { pdfRenderingQueue } = window.PDFViewerApplication;
+            pdfRenderingQueue.isHighestPriority = () => false;
+          });
+          await goToPage(6);
+          await waitForState(6, /* PAUSED = */ 2);
+
+          await goToPage(7);
+          await waitForState(7, /* PAUSED = */ 2);
+          expect(
+            await page.evaluate(
+              () =>
+                window.PDFViewerApplication.pdfViewer.getPageView(5)
+                  .renderingState
+            )
+          )
+            .withContext(`In ${browserName}`)
+            .toEqual(2);
+
+          await goToPage(12);
+          await waitForState(6, /* INITIAL = */ 0);
+        })
+      );
+    });
+  });
+
   describe("Spreads of a right-to-left document (issue 10736)", () => {
     let pages;
 
