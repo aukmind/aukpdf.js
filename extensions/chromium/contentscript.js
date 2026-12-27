@@ -14,9 +14,20 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+/* globals getAutomaticPdfOpening, onAutomaticPdfOpeningChanged */ // From pdf-opening-preference.js
+
 "use strict";
 
 var VIEWER_URL = chrome.runtime.getURL("content/web/viewer.html");
+
+let automaticPdfOpening;
+onAutomaticPdfOpeningChanged(() => {
+  automaticPdfOpening = undefined;
+});
+
+function isAutomaticPdfOpeningEnabled() {
+  return (automaticPdfOpening ??= getAutomaticPdfOpening());
+}
 
 function getViewerURL(pdf_url) {
   return VIEWER_URL + "?file=" + encodeURIComponent(pdf_url);
@@ -24,7 +35,14 @@ function getViewerURL(pdf_url) {
 
 document.addEventListener("animationstart", onAnimationStart, true);
 if (document.contentType === "application/pdf") {
-  chrome.runtime.sendMessage({ action: "canRequestBody" }, maybeRenderPdfDoc);
+  isAutomaticPdfOpeningEnabled().then(enabled => {
+    if (enabled) {
+      chrome.runtime.sendMessage(
+        { action: "canRequestBody" },
+        maybeRenderPdfDoc
+      );
+    }
+  });
 }
 
 function onAnimationStart(event) {
@@ -87,21 +105,30 @@ function watchObjectOrEmbed(elem) {
     return;
   }
 
-  var lastSrc;
-  var isUpdating = false;
+  let lastSrc;
+  let originalType;
+  let hasViewer = false;
 
-  function updateViewerFrame() {
-    if (!isUpdating) {
-      isUpdating = true;
-      try {
-        if (lastSrc !== elem[srcAttribute]) {
-          updateEmbedOrObject(elem);
-          lastSrc = elem[srcAttribute];
-        }
-      } finally {
-        isUpdating = false;
-      }
+  async function updateViewerFrame() {
+    if (lastSrc === elem[srcAttribute]) {
+      return;
     }
+    const enabled = await isAutomaticPdfOpeningEnabled();
+    if (!elem.isConnected || lastSrc === elem[srcAttribute]) {
+      return;
+    }
+    // Chrome never leaves the fallback content of an <object>, so once the
+    // viewer is in there it has to stay.
+    if (enabled || (hasViewer && tagName === "OBJECT")) {
+      originalType ??= elem.getAttribute("type") ?? "";
+      updateEmbedOrObject(elem);
+      hasViewer = true;
+    } else if (hasViewer) {
+      // The site changed the source after automatic opening was turned off.
+      restoreEmbedElement(elem, originalType);
+      hasViewer = false;
+    }
+    lastSrc = elem[srcAttribute];
   }
 
   updateViewerFrame();
@@ -114,6 +141,20 @@ function watchObjectOrEmbed(elem) {
     characterData: false,
     attributeFilter: [srcAttribute],
   });
+}
+
+// Let Chrome display the PDF in an <embed> again.
+function restoreEmbedElement(elem, type) {
+  // The element must be re-inserted to be reloaded with its original type.
+  const { nextSibling, parentNode } = elem;
+  elem.remove();
+  if (type) {
+    elem.type = type;
+  } else {
+    elem.removeAttribute("type");
+  }
+  // eslint-disable-next-line unicorn/prefer-modern-dom-apis
+  parentNode.insertBefore(elem, nextSibling);
 }
 
 // Display the PDF Viewer in an <embed>.
