@@ -228,6 +228,10 @@
   white-space: nowrap;
 }
 
+.pdfViewer.rightToLeft .spread {
+  direction: rtl;
+}
+
 .pdfViewer:is(.scrollHorizontal, .scrollWrapped) .spread {
   margin-inline: 0;
 }

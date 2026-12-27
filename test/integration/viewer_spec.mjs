@@ -2759,6 +2759,45 @@ describe("PDF viewer", () => {
     });
   });
 
+  describe("Spreads of a right-to-left document (issue 10736)", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait("vertical.pdf", ".textLayer .endOfContent");
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("puts the first page of a spread on the right", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await page.waitForSelector(".pdfViewer.rightToLeft");
+          const getLefts = scrollMode =>
+            page.evaluate(mode => {
+              const { pdfViewer } = window.PDFViewerApplication;
+              pdfViewer.scrollMode = mode;
+              pdfViewer.spreadMode = 1; // = SpreadMode.ODD
+              return Array.from(
+                document.querySelectorAll(".spread:first-child .page"),
+                el => el.getBoundingClientRect().left
+              );
+            }, scrollMode);
+
+          for (const scrollMode of [0, 3] /* = VERTICAL, PAGE */) {
+            const [first, second] = await getLefts(scrollMode);
+            expect(first)
+              .withContext(`In ${browserName}, mode ${scrollMode}`)
+              .toBeGreaterThan(second);
+          }
+          await page.evaluate(() => window.PDFViewerApplication.close());
+          await page.waitForSelector(".pdfViewer:not(.rightToLeft)");
+        })
+      );
+    });
+  });
+
   describe("Preferences", () => {
     describe('handles "updatedPreference" event correctly', () => {
       let pages;

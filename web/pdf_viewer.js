@@ -1240,6 +1240,14 @@ class PDFViewer {
             viewer.lang = info.Language;
           }
         });
+        pdfDocument.getViewerPreferences().then(preferences => {
+          if (
+            pdfDocument === this.pdfDocument &&
+            preferences?.get("Direction") === "R2L"
+          ) {
+            viewer.classList.add("rightToLeft");
+          }
+        });
 
         if (
           (typeof PDFJSDev === "undefined" || PDFJSDev.test("GENERIC")) &&
@@ -1418,6 +1426,7 @@ class PDFViewer {
     this._updateScrollMode();
 
     this.viewer.removeAttribute("lang");
+    this.viewer.classList.remove("rightToLeft");
 
     this.#hiddenCopyElement?.remove();
     this.#hiddenCopyElement = null;
