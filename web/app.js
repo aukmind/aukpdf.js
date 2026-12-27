@@ -1662,6 +1662,7 @@ const PDFViewerApplication = {
           flatten,
           intent,
         });
+        this.pdfDocument?.annotationStorage.resetModified();
       } else {
         const { pdfDocument } = this;
         // Flattening requires a save even without edits.
@@ -2285,7 +2286,6 @@ const PDFViewerApplication = {
 
   _hasChanges() {
     return (
-      this.pdfDocument?.annotationStorage.size > 0 ||
       this._annotationStorageModified === true ||
       this.pdfThumbnailViewer?.hasStructuralChanges() ||
       this._mergedDocumentNeedsSaving === true
@@ -2302,14 +2302,12 @@ const PDFViewerApplication = {
     const { annotationStorage } = pdfDocument;
 
     annotationStorage.onSetModified = () => {
-      if (typeof PDFJSDev === "undefined" || PDFJSDev.test("GENERIC")) {
-        this._annotationStorageModified = true;
-      }
+      this._annotationStorageModified = true;
+      this.setTitle();
     };
     annotationStorage.onResetModified = () => {
-      if (typeof PDFJSDev === "undefined" || PDFJSDev.test("GENERIC")) {
-        delete this._annotationStorageModified;
-      }
+      delete this._annotationStorageModified;
+      this.setTitle();
     };
     annotationStorage.onAnnotationEditor = typeStr => {
       this._hasAnnotationEditors = !!typeStr;
@@ -2453,8 +2451,6 @@ const PDFViewerApplication = {
     if (this.printService) {
       this.printService.destroy();
       this.printService = null;
-
-      this.pdfDocument?.annotationStorage.resetModified();
     }
     this.forceRendering();
     // Re-enable the editor-indicator after printing (fixes bug 1790552).

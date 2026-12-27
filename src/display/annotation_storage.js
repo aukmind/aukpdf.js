@@ -153,7 +153,11 @@ class AnnotationStorage {
         }
       }
     } else {
-      modified = true;
+      // The editors of the existing annotations are added before any change.
+      modified =
+        !(value instanceof AnnotationEditor) ||
+        !value.annotationElementId ||
+        value.deleted;
       this.#storage.set(key, value);
     }
     if (modified) {

@@ -42,6 +42,7 @@ import {
   kbModifierDown,
   kbModifierUp,
   kbRedo,
+  kbSave,
   kbSelectAll,
   kbUndo,
   loadAndWait,
@@ -53,6 +54,7 @@ import {
   selectEditors,
   switchToEditor,
   unselectEditor,
+  waitAndClick,
   waitForAnnotationEditorLayer,
   waitForAnnotationModeChanged,
   waitForPointerUp,
@@ -4396,5 +4398,75 @@ describe("FreeText Editor", () => {
         }
       );
     });
+  });
+});
+
+describe("Unsaved changes in the title", () => {
+  const waitForTitle = (page, title) =>
+    page.waitForFunction(t => document.title === t, {}, title);
+
+  it("must only show the indicator until the document is saved (issue 22637)", async () => {
+    await withPages(
+      "empty.pdf",
+      ".annotationEditorLayer",
+      async (browserName, page) => {
+        await switchToFreeText(page);
+        const rect = await getRect(page, ".annotationEditorLayer");
+        const editorSelector = getEditorSelector(0);
+        await createFreeTextEditor({
+          page,
+          x: rect.x + 100,
+          y: rect.y + 100,
+          data: "Hello",
+        });
+        await waitForStorageEntries(page, 1);
+        await waitForTitle(page, "* empty.pdf");
+
+        await kbSave(page);
+        await waitForTitle(page, "empty.pdf");
+
+        await selectEditor(page, editorSelector);
+        await page.keyboard.press("ArrowRight");
+        await waitForTitle(page, "* empty.pdf");
+      }
+    );
+  });
+
+  it("must keep the indicator when saving fails", async () => {
+    await withPages(
+      "empty.pdf",
+      ".annotationEditorLayer",
+      async (browserName, page) => {
+        const title = await page.evaluate(async () => {
+          const app = window.PDFViewerApplication;
+          app.pdfDocument.annotationStorage.setValue("x", { value: "y" });
+          const { messageHandler } = app.pdfDocument._transport;
+          const { sendWithPromise } = messageHandler;
+          messageHandler.sendWithPromise = function (action, ...args) {
+            return action === "SaveDocument"
+              ? Promise.reject(new Error("Failed"))
+              : sendWithPromise.call(this, action, ...args);
+          };
+          await app.downloadOrSave();
+          return document.title;
+        });
+        expect(title).withContext(`In ${browserName}`).toEqual("* empty.pdf");
+      }
+    );
+  });
+
+  it("must not show the indicator when only looking at the comments (issue 20647)", async () => {
+    await withPages(
+      "annotation-highlight.pdf",
+      ".annotationEditorLayer",
+      async (browserName, page) => {
+        await waitAndClick(page, "#editorCommentButton");
+        await waitForStorageEntries(page, 1);
+        expect(await page.title())
+          .withContext(`In ${browserName}`)
+          .toEqual("annotation-highlight.pdf");
+      },
+      { options: { enableComment: true } }
+    );
   });
 });
