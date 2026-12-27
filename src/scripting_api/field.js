@@ -36,9 +36,10 @@ const VIEW_PROPERTIES = [
   "userName",
 ];
 
-class Field {
-  #actions;
+// Events of the field itself, whichever widget holds their actions.
+const FIELD_EVENTS = new Set(["Calculate", "Format", "Keystroke", "Validate"]);
 
+class Field {
   #appObjects;
 
   #browseForFileToSubmit;
@@ -89,11 +90,7 @@ class Field {
 
   #page;
 
-  #radioActions = null;
-
   #radioIds = null;
-
-  #radioPages = null;
 
   #rotation;
 
@@ -110,6 +107,12 @@ class Field {
   #value = null;
 
   #viewProps;
+
+  #widgetActions;
+
+  #widgetIndex = 0;
+
+  #widgetPages;
 
   constructor(data, otherWidgets = []) {
     this.alignment = data.alignment || "left";
@@ -146,14 +149,18 @@ class Field {
     this.textSize = data.textSize;
     this.type = data.type;
 
-    this.#actions = createMap(data.actions);
+    // Each widget has its own actions and page.
+    this.#widgetActions = [data, ...otherWidgets].map(w =>
+      createMap(w.actions)
+    );
+    this.#widgetPages = [data, ...otherWidgets].map(w => w.page || 0);
     this.#appObjects = data.appObjects;
     this.#browseForFileToSubmit = data.browseForFileToSubmit || null;
     this.#charLimit = data.charLimit;
     this.#currentValueIndices = data.currentValueIndices || 0;
     this.#datetimeFormat = data.datetimeFormat || null;
     this.#fieldPath = data.fieldPath;
-    this.#fieldType = getFieldType(this.#actions);
+    this.#fieldType = getFieldType(this.#widgetActions[0]);
     this.#fillColor = data.fillColor || ["T"];
     this.#getTerminalChildren = data.getTerminalChildren;
     this.#globalEval = data.globalEval;
@@ -179,17 +186,13 @@ class Field {
     this.#viewProps.multipleSelection = !!data.multipleSelection;
 
     if (data.type === "radiobutton" || data.type === "checkbox") {
-      // Track each button widget's export value, actions and page.
+      // Track each button widget's export value.
       this.#isCheckbox = data.type === "checkbox";
       this.exportValues = [this.exportValues];
       this.#radioIds = [this.#id];
-      this.#radioActions = [this.#actions];
-      this.#radioPages = [this.#page];
       for (const widget of otherWidgets) {
         this.exportValues.push(widget.exportValues);
         this.#radioIds.push(widget.id);
-        this.#radioActions.push(createMap(widget.actions));
-        this.#radioPages.push(widget.page || 0);
         if (data.value === widget.exportValues) {
           this.#id = widget.id;
         }
@@ -263,6 +266,9 @@ class Field {
       setIndices: (f, indices) => f.#setChoiceIndices(indices),
       // Select the button widget targeted by the event.
       prepareEvent(f, id, event) {
+        f.#widgetIndex = f.#radioIds
+          ? 0
+          : 1 + (f.#otherWidgetIds?.indexOf(id) ?? -1);
         if (f.#radioIds) {
           f.#id = id;
           event.value =
@@ -313,8 +319,8 @@ class Field {
    */
   #getPageActions() {
     // Collect each widget's chain, including inherited actions.
-    const actions = this.#radioActions ?? [this.#actions];
-    const pages = this.#radioPages ?? [this.#page];
+    const actions = this.#widgetActions;
+    const pages = this.#widgetPages;
     const pageActions = [];
     for (let i = 0, ii = actions.length; i < ii; i++) {
       for (const eventName of ["PageOpen", "PageClose"]) {
@@ -821,7 +827,9 @@ class Field {
     if (typeof cTrigger !== "string" || typeof cScript !== "string") {
       return;
     }
-    this.#actions.getOrInsertComputed(cTrigger, makeArr).push(cScript);
+    for (const actions of this.#widgetActions) {
+      actions.getOrInsertComputed(cTrigger, makeArr).push(cScript);
+    }
   }
 
   setFocus() {
@@ -862,13 +870,21 @@ class Field {
 
   signatureValidate() {}
 
-  #runActions(event) {
-    if (this.#radioIds) {
-      // Use the current widget's actions, even if it is unchecked.
-      this.#actions = this.#radioActions[this.#checkedIndex];
+  #getActions(eventName) {
+    // Use the current widget's actions, even if it is an unchecked button.
+    const index = this.#radioIds ? this.#checkedIndex : this.#widgetIndex;
+    const actions = this.#widgetActions[index].get(eventName);
+    if (actions || this.#radioIds || !FIELD_EVENTS.has(eventName)) {
+      return actions;
     }
+    return this.#widgetActions
+      .find(widgetActions => widgetActions.has(eventName))
+      ?.get(eventName);
+  }
+
+  #runActions(event) {
     const eventName = event.name;
-    const actions = this.#actions.get(eventName);
+    const actions = this.#getActions(eventName);
     if (!actions) {
       return false;
     }

@@ -2030,6 +2030,50 @@ describe("Scripting", function () {
       });
     });
 
+    it("should run the actions of the widget which got the event", async () => {
+      const widget = (type, actions) => ({
+        id: getId(),
+        value: "",
+        actions,
+        type,
+      });
+      const run = value => [`this.getField("text").value = "${value}";`];
+      const buttons = [
+        widget("button", { Action: run("A") }),
+        widget("button", { Action: run("B"), "Mouse Up": run("up") }),
+        widget("button", null),
+      ];
+      const texts = [
+        widget("text", null),
+        widget("text", { Format: [`event.value = "[" + event.value + "]";`] }),
+      ];
+      sandbox.createSandbox({
+        appInfo: { language: "en-US", platform: "Linux x86_64" },
+        objects: { button: buttons, text: texts },
+        calculationOrder: [],
+      });
+
+      for (const [index, name, expected] of [
+        [1, "Action", "B"],
+        [0, "Action", "A"],
+        [1, "Mouse Up", "up"],
+        [2, "Action", "up"],
+        [0, "Mouse Up", "up"],
+      ]) {
+        await sandbox.dispatchEventInSandbox({ id: buttons[index].id, name });
+        expect(await myeval(`getField("text").value`)).toEqual(expected);
+      }
+
+      // The format is the one of the field, whichever widget holds it.
+      await sandbox.dispatchEventInSandbox({
+        id: texts[0].id,
+        name: "Keystroke",
+        value: "abc",
+        willCommit: true,
+      });
+      expect(send_queue.get(texts[0].id).formattedValue).toEqual("[abc]");
+    });
+
     it("should trigger an event appended with setAction", async () => {
       const refId = getId();
       const data = {
