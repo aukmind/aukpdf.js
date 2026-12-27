@@ -259,6 +259,8 @@ function createDefaultAppearance({ fontSize, fontName, fontColor }) {
 class FakeUnicodeFont {
   static #fontNameId = 1;
 
+  #fontDescriptorRef = null;
+
   constructor(xref, fontFamily) {
     this.xref = xref;
     this.widths = null;
@@ -275,20 +277,20 @@ class FakeUnicodeFont {
   }
 
   get fontDescriptorRef() {
-    const fontDescriptor = new Dict(this.xref);
-    fontDescriptor.setIfName("Type", "FontDescriptor");
-    fontDescriptor.set("FontName", this.fontName);
-    fontDescriptor.set("FontFamily", "MyriadPro Regular");
-    fontDescriptor.set("FontBBox", [0, 0, 0, 0]);
-    fontDescriptor.setIfName("FontStretch", "Normal");
-    fontDescriptor.set("FontWeight", 400);
-    fontDescriptor.set("ItalicAngle", 0);
+    if (!this.#fontDescriptorRef) {
+      const fontDescriptor = new Dict(this.xref);
+      fontDescriptor.setIfName("Type", "FontDescriptor");
+      fontDescriptor.set("FontName", this.fontName);
+      fontDescriptor.set("FontFamily", "MyriadPro Regular");
+      fontDescriptor.set("FontBBox", [0, 0, 0, 0]);
+      fontDescriptor.setIfName("FontStretch", "Normal");
+      fontDescriptor.set("FontWeight", 400);
+      fontDescriptor.set("ItalicAngle", 0);
 
-    return shadow(
-      this,
-      "fontDescriptorRef",
-      this.xref.getNewPersistentRef(fontDescriptor)
-    );
+      this.#fontDescriptorRef = this.xref.getNewPersistentRef(fontDescriptor);
+    }
+
+    return this.#fontDescriptorRef;
   }
 
   get descendantFontRef() {
