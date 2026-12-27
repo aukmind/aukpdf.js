@@ -141,6 +141,41 @@ class Hellbox {
     return null;
   }
 
+  /**
+   * The outlines of a system font aren't available, hence get the ones of a
+   * similar font when the text is used for clipping.
+   * @param {object} context - Document handler and evaluator options.
+   * @param {Font} font
+   */
+  static async prepareTextClip(context, font) {
+    if (
+      !font.missingFile ||
+      !font.systemFontInfo ||
+      font.data ||
+      !this.#hasRequiredUrls(context.options)
+    ) {
+      return;
+    }
+    if (!font.standardFontName) {
+      const { bold, italic } = font;
+      let family = "Helvetica",
+        style = (bold ? "Bold" : "") + (italic ? "Oblique" : "");
+      if (font.isMonospace) {
+        family = "Courier";
+      } else if (font.isSerifFont) {
+        family = "Times";
+        style = style.replace("Oblique", "Italic") || "Roman";
+      }
+      font.standardFontName = style ? `${family}-${style}` : family;
+    }
+    // The renderer fits the glyphs to the widths of the PDF.
+    const glyphs = font.getMissingFileGlyphs(false);
+    for (const glyph of glyphs) {
+      glyph.width = NaN;
+    }
+    await this.#generate(context, font, false, glyphs);
+  }
+
   static async #prepareFallback(context, font) {
     const glyphs = font.getMissingFileGlyphs(false);
     const codePoints = getCodePoints(glyphs);

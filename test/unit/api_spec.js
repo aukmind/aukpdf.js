@@ -10621,6 +10621,45 @@ have written that much by now. So, here’s to squashing bugs.`);
       }
     });
 
+    it("clips with the text of fonts that aren't embedded (issue 16302)", async function () {
+      const loadingTask = getDocument({
+        data: buildPdfWithFont(
+          "q BT /F1 100 Tf 7 Tr 20 110 Td (I) Tj ET 1 0 0 rg 0 0 200 200 re f " +
+            "Q 7 Tr BT /F2 100 Tf 20 20 Td (I) Tj ET 0 0 1 rg 0 0 200 200 re f",
+          [
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold " +
+              "/Encoding /WinAnsiEncoding >>",
+            "<< /Type /Font /Subtype /TrueType /BaseFont /UnknownSans-Bold " +
+              "/FirstChar 73 /LastChar 73 /Widths [278] /FontDescriptor 7 0 R " +
+              "/Encoding /WinAnsiEncoding >>",
+            "<< /Type /FontDescriptor /FontName /UnknownSans-Bold /Flags 32 " +
+              "/FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 900 " +
+              "/Descent -200 /CapHeight 700 /StemV 140 >>",
+          ],
+          { fonts: "/F2 6 0 R" }
+        ),
+        useSystemFonts: true,
+        standardFontDataUrl: STANDARD_FONT_DATA_URL,
+        wasmUrl: WASM_URL,
+        disableWorkerRendering: true,
+      });
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+      const viewport = pdfPage.getViewport({ scale: 1 });
+      const canvasAndCtx = pdfDoc.canvasFactory.create(200, 200);
+      await pdfPage.render({ canvas: canvasAndCtx.canvas, viewport }).promise;
+
+      const getPixel = (x, y) =>
+        Array.from(canvasAndCtx.context.getImageData(x, y, 1, 1).data);
+      expect(getPixel(34, 60)).toEqual([255, 0, 0, 255]);
+      expect(getPixel(34, 150)).toEqual([0, 0, 255, 255]);
+      expect(getPixel(100, 60)).toEqual([255, 255, 255, 255]);
+      expect(getPixel(100, 150)).toEqual([255, 255, 255, 255]);
+
+      pdfDoc.canvasFactory.destroy(canvasAndCtx);
+      await loadingTask.destroy();
+    });
+
     describe("paths under a soft mask", function () {
       const CLIP = "50 50 100 100 re W n ";
       const BLUE_SQUARE = " 0 0 1 rg 90 90 20 20 re f";

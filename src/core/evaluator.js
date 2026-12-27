@@ -1112,6 +1112,7 @@ class PartialEvaluator {
     }
 
     state.font = translated.font;
+    await this._prepareTextClip(state);
     operatorList.addFont(translated.loadedName, translated.font);
     const sent = translated.send(this.handler);
     if (!operatorList.isStreamingToRenderer) {
@@ -1123,12 +1124,23 @@ class PartialEvaluator {
     return translated.loadedName;
   }
 
+  async _prepareTextClip({ font, textRenderingMode }) {
+    if (textRenderingMode & TextRenderingMode.ADD_TO_PATH_FLAG) {
+      const { handler, options } = this;
+      await Hellbox.prepareTextClip({ handler, options }, font);
+    }
+  }
+
   handleText(chars, state) {
     const font = state.font;
     const glyphs = font.charsToGlyphs(chars);
+    const { textRenderingMode } = state;
 
-    if (font.data && !font.missingFile) {
-      const { textRenderingMode } = state;
+    if (
+      font.data &&
+      (!font.missingFile ||
+        textRenderingMode & TextRenderingMode.ADD_TO_PATH_FLAG)
+    ) {
       const fillStrokeMode =
         textRenderingMode & TextRenderingMode.FILL_STROKE_MASK;
       if (
@@ -2040,6 +2052,19 @@ class PartialEvaluator {
             break;
           case OPS.setTextRenderingMode:
             stateManager.state.textRenderingMode = args[0];
+            if (
+              args[0] & TextRenderingMode.ADD_TO_PATH_FLAG &&
+              stateManager.state.font?.missingFile
+            ) {
+              next(
+                self
+                  ._prepareTextClip(stateManager.state)
+                  .then(() =>
+                    operatorList.addOp(OPS.setTextRenderingMode, args)
+                  )
+              );
+              return;
+            }
             break;
 
           case OPS.setFillColorSpace: {

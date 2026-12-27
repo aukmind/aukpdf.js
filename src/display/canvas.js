@@ -2660,18 +2660,19 @@ class CanvasGraphics {
 
     let path;
     if (
-      (font.disableFontFace ||
-        isAddToPathSet ||
+      isAddToPathSet ||
+      ((font.disableFontFace ||
         patternFill ||
         patternStroke ||
         strokeTransform) &&
-      !font.missingFile
+        !font.missingFile)
     ) {
       path = font.getPathGenerator(this.commonObjs, character);
     }
 
     if (
       path &&
+      !font.missingFile &&
       (font.disableFontFace || patternFill || patternStroke || strokeTransform)
     ) {
       ctx.save();
