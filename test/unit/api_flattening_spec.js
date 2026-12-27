@@ -1332,11 +1332,14 @@ describe("api flattening", function () {
           "7 0 obj\n4\nendobj\n",
         ])
       );
-      // Point the flags object's xref entry into the PDF header.
+      // Point the flags object's xref entry into the PDF header, and rename the
+      // object to not find it when recovering.
       const offset = pdf.indexOf("7 0 obj").toString().padStart(10, "0");
       let loadingTask = getDocument({
         data: stringToBytes(
-          pdf.replace(`${offset} 00000 n \n`, "0000000002 00000 n \n")
+          pdf
+            .replace(`${offset} 00000 n \n`, "0000000002 00000 n \n")
+            .replace("7 0 obj", "8 0 obj")
         ),
       });
       let pdfDoc = await loadingTask.promise;
