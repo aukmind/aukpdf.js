@@ -208,6 +208,15 @@ describe("image_resizer", function () {
       expect(small.getReducePower(width, height)).toEqual(2);
     });
 
+    it("applies the configured area limit to small images", function () {
+      const limited = new ImageResizer({
+        canvasMaxAreaInBytes: 4 * 1536 * 1536,
+      });
+      expect(limited.needsToBeResized(1536, 1536)).toEqual(false);
+      expect(limited.needsToBeResized(2000, 2000)).toEqual(true);
+      expect(limited.getReducePower(2000, 2000)).toEqual(1);
+    });
+
     it("should reduce representative dimensions to fit the limits", function () {
       const { MAX_DIM, MAX_AREA } = resizer;
 

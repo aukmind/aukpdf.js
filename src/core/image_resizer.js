@@ -49,7 +49,7 @@ class ImageResizer {
   } = {}) {
     // Convert the byte limit to RGBA pixels.
     this.#maxArea =
-      canvasMaxAreaInBytes < 0 ? null : Math.floor(canvasMaxAreaInBytes / 4);
+      canvasMaxAreaInBytes > 0 ? Math.floor(canvasMaxAreaInBytes / 4) : null;
     this.#isImageDecoderSupported = isImageDecoderSupported;
   }
 
@@ -65,13 +65,14 @@ class ImageResizer {
     if (this.#maxArea === null) {
       return ImageResizer.#needsToBeResized(width, height);
     }
+    if (width * height > this.#maxArea) {
+      return true;
+    }
     if (width <= MIN_IMAGE_DIM && height <= MIN_IMAGE_DIM) {
       return false;
     }
     const { MAX_DIM } = this;
-    return (
-      width > MAX_DIM || height > MAX_DIM || width * height > this.#maxArea
-    );
+    return width > MAX_DIM || height > MAX_DIM;
   }
 
   static #needsToBeResized(width, height) {
