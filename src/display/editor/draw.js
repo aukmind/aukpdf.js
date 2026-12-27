@@ -97,6 +97,11 @@ class DrawingEditor extends AnnotationEditor {
 
   static #currentClipPathId = null;
 
+  static #lineStart = null;
+
+  // The index of the coordinate which can't change, or -1.
+  static #lockedAxis = -1;
+
   static _INNER_MARGIN = 3;
 
   constructor(params) {
@@ -1041,7 +1046,8 @@ class DrawingEditor extends AnnotationEditor {
     }
 
     const target = this._getDrawingTarget(parent, event);
-    const [x, y] = this._getPointerCoords(event);
+    const [x, y] = (DrawingEditor.#lineStart = this._getPointerCoords(event));
+    DrawingEditor.#lockedAxis = -1;
     const {
       viewport: { rotation },
     } = parent;
@@ -1172,6 +1178,32 @@ class DrawingEditor extends AnnotationEditor {
     );
   }
 
+  /**
+   * Keep the line horizontal or vertical while the shift key is pressed.
+   * @param {PointerEvent} event
+   * @param {Array<number>} point
+   * @returns {Array<number>}
+   */
+  static #straighten({ shiftKey }, point) {
+    if (!shiftKey) {
+      DrawingEditor.#lineStart = point;
+      DrawingEditor.#lockedAxis = -1;
+      return point;
+    }
+    const start = DrawingEditor.#lineStart;
+    if (DrawingEditor.#lockedAxis === -1) {
+      const dx = Math.abs(point[0] - start[0]);
+      const dy = Math.abs(point[1] - start[1]);
+      if (Math.max(dx, dy) < 5) {
+        // The direction isn't known yet.
+        return start;
+      }
+      DrawingEditor.#lockedAxis = dx >= dy ? 1 : 0;
+    }
+    point[DrawingEditor.#lockedAxis] = start[DrawingEditor.#lockedAxis];
+    return point;
+  }
+
   static _drawMove(event) {
     CurrentPointers.isSameTimeStamp(event.timeStamp);
     if (
@@ -1195,13 +1227,18 @@ class DrawingEditor extends AnnotationEditor {
       const points = [];
       const timeStamps = [];
       for (const sample of coalesced) {
-        points.push(...this._getPointerCoords(sample, event));
+        points.push(
+          ...DrawingEditor.#straighten(
+            event,
+            this._getPointerCoords(sample, event)
+          )
+        );
         timeStamps.push(sample.timeStamp);
       }
       properties = DrawingEditor.#currentDraw.addPoints(points, timeStamps);
     } else {
       properties = DrawingEditor.#currentDraw.add(
-        ...this._getPointerCoords(event),
+        ...DrawingEditor.#straighten(event, this._getPointerCoords(event)),
         event.timeStamp
       );
     }
@@ -1246,7 +1283,7 @@ class DrawingEditor extends AnnotationEditor {
       this._currentDrawId,
       event?.target === parent.div
         ? DrawingEditor.#currentDraw.end(
-            ...this._getPointerCoords(event),
+            ...DrawingEditor.#straighten(event, this._getPointerCoords(event)),
             event.timeStamp
           )
         : DrawingEditor.#currentDraw.end()

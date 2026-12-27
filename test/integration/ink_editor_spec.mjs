@@ -2810,3 +2810,78 @@ describe("Ink must tell that the document has been modified (issue 19966)", () =
     );
   });
 });
+
+describe("Straight lines with the shift key (issue 19931)", () => {
+  // A shaky line.
+  const drawWithShift = async (page, x, y, dx, dy) => {
+    const clickHandle = await waitForPointerUp(page);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.keyboard.down("Shift");
+    for (let i = 1; i <= 10; i++) {
+      const shake = i % 2 ? 8 : -8;
+      await page.mouse.move(
+        x + dx * i + (dx ? 0 : shake),
+        y + dy * i + (dy ? 0 : shake)
+      );
+    }
+    await page.mouse.up();
+    await page.keyboard.up("Shift");
+    await awaitPromise(clickHandle);
+  };
+  const getPoints = page =>
+    page.evaluate(() => {
+      const [{ paths, outlines }] =
+        window.PDFViewerApplication.pdfDocument.annotationStorage.serializable.map.values();
+      return (paths || outlines).points.map(points => Array.from(points));
+    });
+  const getSpread = (points, start) => {
+    const values = points.filter((_, i) => i % 2 === start);
+    return Math.max(...values) - Math.min(...values);
+  };
+
+  it("must check that the drawings are horizontal or vertical", async () => {
+    await withPages(
+      "empty.pdf",
+      ".annotationEditorLayer",
+      async (browserName, page) => {
+        await switchToInk(page);
+        const { x, y } = await getRect(page, ".annotationEditorLayer");
+        await drawWithShift(page, x + 100, y + 100, 20, 0);
+        await drawWithShift(page, x + 100, y + 150, 0, 20);
+        await commit(page);
+
+        const [horizontal, vertical] = await getPoints(page);
+        for (const [points, long] of [
+          [horizontal, 0],
+          [vertical, 1],
+        ]) {
+          expect(getSpread(points, long))
+            .withContext(`In ${browserName}`)
+            .toBeGreaterThan(100);
+          expect(getSpread(points, 1 - long))
+            .withContext(`In ${browserName}`)
+            .toBeLessThan(0.1);
+        }
+      }
+    );
+  });
+
+  it("must check that a free highlight is horizontal", async () => {
+    await withPages(
+      "empty.pdf",
+      ".annotationEditorLayer",
+      async (browserName, page) => {
+        await switchToEditor("Highlight", page);
+        const { x, y } = await getRect(page, ".annotationEditorLayer");
+        await drawWithShift(page, x + 100, y + 100, 20, 0);
+        await page.waitForSelector(getEditorSelector(0));
+
+        const [points] = await getPoints(page);
+        expect(getSpread(points, 1))
+          .withContext(`In ${browserName}`)
+          .toBeLessThan(0.1);
+      }
+    );
+  });
+});
