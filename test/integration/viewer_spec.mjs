@@ -29,6 +29,7 @@ import {
   waitForPageChanging,
   waitForPageRendered,
   waitForTextToBe,
+  withPages,
 } from "./test_utils.mjs";
 import path from "path";
 
@@ -2805,6 +2806,43 @@ describe("PDF viewer", () => {
           })
         );
       });
+    });
+  });
+
+  describe("Pages which fit in the viewer", () => {
+    it("must not have a scrollbar when a single page fits (issue 7541)", async () => {
+      await withPages(
+        "empty.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const [scrollHeight, clientHeight] = await page.$eval(
+            "#viewerContainer",
+            el => [el.scrollHeight, el.clientHeight]
+          );
+          expect(scrollHeight)
+            .withContext(`In ${browserName}`)
+            .toEqual(clientHeight);
+        },
+        { zoom: "page-fit" }
+      );
+    });
+
+    it("must go to the next page with the keyboard in page scrolling mode (issue 21974)", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          await page.evaluate(() => {
+            const { pdfViewer } = window.PDFViewerApplication;
+            pdfViewer.scrollMode = 3; /* = ScrollMode.PAGE = */
+          });
+          await page.keyboard.press("PageDown");
+          await page.waitForFunction(
+            () => window.PDFViewerApplication.page === 2
+          );
+        },
+        { zoom: "page-height" }
+      );
     });
   });
 });

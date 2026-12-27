@@ -1714,6 +1714,13 @@ class PDFViewer {
         }
       } else if (this._scrollMode === ScrollMode.HORIZONTAL) {
         [hPadding, vPadding] = [vPadding, hPadding]; // Swap the padding values.
+      } else if (
+        this._scrollMode === ScrollMode.PAGE ||
+        this.pagesCount === 1
+      ) {
+        // Include the margins and borders of the only page which is shown, to
+        // avoid a useless scrollbar.
+        vPadding = 19;
       }
       const pageWidthScale =
         (((this.container.clientWidth - hPadding) / currentPage.width) *
