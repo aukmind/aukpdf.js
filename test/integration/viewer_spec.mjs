@@ -3023,4 +3023,27 @@ describe("PDF viewer", () => {
       );
     });
   });
+
+  describe("Page parameter with a rotated page", () => {
+    it("must show the requested page (issue 10163)", async () => {
+      await withPages(
+        "issue10163.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const offset = await page.evaluate(async () => {
+            const { pdfViewer } = window.PDFViewerApplication;
+            await pdfViewer.pagesPromise;
+            const { div } = pdfViewer.getPageView(1);
+            return (
+              div.offsetTop + div.clientTop - pdfViewer.container.scrollTop
+            );
+          });
+          expect(Math.abs(offset))
+            .withContext(`In ${browserName}`)
+            .toBeLessThanOrEqual(1);
+        },
+        { zoom: "page-fit&page=2" }
+      );
+    });
+  });
 });

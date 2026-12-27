@@ -1878,6 +1878,8 @@ class PDFViewer {
       (changeOrientation ? pageView.width : pageView.height) /
       pageView.scale /
       PixelsPerInch.PDF_TO_CSS_UNITS;
+    // The top left corner as displayed, i.e. with the rotation of the page.
+    const [pageLeft, pageTop] = pageView.getPagePoint(0, 0);
     let scale = 0;
     switch (destArray[1].name) {
       case "XYZ":
@@ -1888,8 +1890,8 @@ class PDFViewer {
         // _top_ left of the page (not the obvious bottom left,
         // since aligning the bottom of the intended page with the
         // top of the window is rarely helpful).
-        x = x !== null ? x : 0;
-        y = y !== null ? y : pageHeight;
+        x ??= pageLeft;
+        y ??= pageTop;
         break;
       case "Fit":
       case "FitB":
@@ -1907,7 +1909,8 @@ class PDFViewer {
         } else if (typeof y !== "number" || y < 0) {
           // The "top" value isn't optional, according to the spec, however some
           // bad PDF generators will pretend that it is (fixes bug 1663390).
-          y = pageHeight;
+          x = pageLeft;
+          y = pageTop;
         }
         break;
       case "FitV":
