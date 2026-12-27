@@ -294,6 +294,13 @@ function babelPluginPDFJSPreprocessor(babel, ctx) {
           }
         },
       },
+      VariableDeclarator({ node }) {
+        // Emscripten only needs its own URL to locate files, which WasmImage
+        // does. Bundlers would replace it with a path of the build machine.
+        if (t.isIdentifier(node.id, { name: "_scriptName" })) {
+          node.init = null;
+        }
+      },
       MemberExpression(path) {
         // WasmImage provides Module.instantiateWasm, so remove Emscripten's
         // fallback when guarded by this property.
