@@ -65,6 +65,43 @@ describe("accessibility", () => {
       );
     });
 
+    it("exposes the text to the browser's accessibility tree", async () => {
+      await withPages(
+        "structure_simple.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          if (browserName === "firefox") {
+            // Puppeteer can only read the accessibility tree through CDP.
+            return;
+          }
+          const snapshot = await page.accessibility.snapshot({
+            interestingOnly: false,
+          });
+          const textOf = node =>
+            node.role === "StaticText"
+              ? node.name
+              : (node.children ?? []).map(textOf).join("");
+          const texts = [];
+          const walk = node => {
+            if (node.role === "heading" || node.role === "paragraph") {
+              texts.push(textOf(node).trim());
+              return;
+            }
+            node.children?.forEach(walk);
+          };
+          walk(snapshot);
+          expect(texts)
+            .withContext(`In ${browserName}`)
+            .toEqual([
+              "Heading 1",
+              "This paragraph 1.",
+              "Heading 2",
+              "This paragraph 2.",
+            ]);
+        }
+      );
+    });
+
     it("keeps the structure tree visible after zooming", async () => {
       await withPages(
         "structure_simple.pdf",
