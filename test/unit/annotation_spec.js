@@ -4854,6 +4854,83 @@ describe("annotation", function () {
       );
     });
 
+    describe("without an appearance stream", function () {
+      async function getAppearance(intent = RenderingIntentFlag.PRINT) {
+        const choiceWidgetRef = Ref.get(271, 0);
+        const xref = new XRefMock([
+          { ref: choiceWidgetRef, data: choiceWidgetDict },
+          fontRefObj,
+        ]);
+        partialEvaluator.xref = xref;
+
+        const annotation = await AnnotationFactory.create(
+          xref,
+          choiceWidgetRef,
+          annotationGlobalsMock,
+          idFactoryMock
+        );
+        const appearance = await annotation._getAppearance(
+          partialEvaluator,
+          new WorkerTask("test print"),
+          intent,
+          new Map()
+        );
+        return { annotation, appearance };
+      }
+
+      it("should render the display value of a combo box", async function () {
+        choiceWidgetDict.set("Ff", AnnotationFieldFlag.COMBO);
+        choiceWidgetDict.set("Opt", [
+          ["A", "first"],
+          ["B", "second"],
+        ]);
+        choiceWidgetDict.set("V", "B");
+
+        const { annotation, appearance } = await getAppearance();
+        expect(annotation.data.hasAppearance).toEqual(true);
+        expect(appearance).toContain("(second) Tj");
+      });
+
+      it("should ignore a combo box without a value", async function () {
+        choiceWidgetDict.set("Ff", AnnotationFieldFlag.COMBO);
+        choiceWidgetDict.set("Opt", ["A", "B"]);
+
+        const { annotation, appearance } = await getAppearance();
+        expect(annotation.data.hasAppearance).toEqual(false);
+        expect(appearance).toBeNull();
+      });
+
+      it("should render the options of a list box", async function () {
+        choiceWidgetDict.set("Rect", [0, 0, 32, 20]);
+        choiceWidgetDict.set("Opt", ["one", "two"]);
+        choiceWidgetDict.set("V", "two");
+
+        const { appearance } = await getAppearance();
+        expect(appearance).toContain("(one) Tj");
+        expect(appearance).toContain("(two) Tj");
+        expect(appearance).toContain("0.600006 0.756866 0.854904 rg");
+      });
+
+      it("should use the field rotation for a list box", async function () {
+        const mk = new Dict();
+        mk.set("R", 90);
+        mk.set("BG", [1, 0, 0]);
+        choiceWidgetDict.set("MK", mk);
+        choiceWidgetDict.set("Opt", ["one"]);
+
+        const { appearance } = await getAppearance();
+        expect(appearance).toContain("1 0 0 rg 0 0 10 32 re f");
+        expect(appearance).toContain("1 1 10 32 re W n");
+      });
+
+      it("should not save list box options the font can't encode", async function () {
+        choiceWidgetDict.set("Opt", ["\xfe\xff\x65\xe5"]);
+
+        const { appearance } = await getAppearance(RenderingIntentFlag.SAVE);
+        expect(appearance).toEqual({ needAppearances: true });
+      });
+    });
+
     it("should render choice with multiple selections but one is visible for printing", async function () {
       choiceWidgetDict.set("Ff", AnnotationFieldFlag.MULTISELECT);
       choiceWidgetDict.set("Opt", [

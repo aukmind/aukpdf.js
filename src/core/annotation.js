@@ -2656,27 +2656,13 @@ class WidgetAnnotation extends Annotation {
       // possible chars but a user can add a smiley or whatever.
       // We could try to embed a font but it means that we must have access
       // to the raw font file.
-      const fontFamily = this.data.comb ? "monospace" : "sans-serif";
-      const fakeUnicodeFont = new FakeUnicodeFont(evaluator.xref, fontFamily);
-      const resources = fakeUnicodeFont.createFontResources(lines.join(""));
-      const newFont = resources.getRaw("Font");
-
-      if (this._fieldResources.mergedResources.has("Font")) {
-        const oldFont = this._fieldResources.mergedResources.get("Font");
-        for (const [key, rawVal] of newFont.getRawEntries()) {
-          oldFont.set(key, rawVal);
-        }
-      } else {
-        this._fieldResources.mergedResources.set("Font", newFont);
-      }
-
-      const fontName = fakeUnicodeFont.fontName.name;
-      font = await WidgetAnnotation._getFontData(
+      let fontName;
+      ({ font, fontName } = await this._getFakeUnicodeFontData(
         evaluator,
         task,
-        { fontName, fontSize: 0 },
-        resources
-      );
+        lines.join(""),
+        this.data.comb ? "monospace" : "sans-serif"
+      ));
 
       for (let i = 0, ii = encodedLines.length; i < ii; i++) {
         encodedLines[i] = stringToUTF16String(lines[i]);
@@ -2810,6 +2796,30 @@ class WidgetAnnotation extends Annotation {
       ` 1 0 0 1 0 0 Tm ${renderedText}` +
       " ET Q EMC"
     );
+  }
+
+  async _getFakeUnicodeFontData(evaluator, task, text, fontFamily) {
+    const fakeUnicodeFont = new FakeUnicodeFont(evaluator.xref, fontFamily);
+    const resources = fakeUnicodeFont.createFontResources(text);
+    const newFont = resources.getRaw("Font");
+
+    if (this._fieldResources.mergedResources.has("Font")) {
+      const oldFont = this._fieldResources.mergedResources.get("Font");
+      for (const [key, rawVal] of newFont.getRawEntries()) {
+        oldFont.set(key, rawVal);
+      }
+    } else {
+      this._fieldResources.mergedResources.set("Font", newFont);
+    }
+
+    const fontName = fakeUnicodeFont.fontName.name;
+    const font = await WidgetAnnotation._getFontData(
+      evaluator,
+      task,
+      { fontName, fontSize: 0 },
+      resources
+    );
+    return { font, fontName };
   }
 
   static async _getFontData(evaluator, task, appearanceData, resources) {
@@ -4162,6 +4172,18 @@ class ChoiceWidgetAnnotation extends WidgetAnnotation {
     this.data.combo = this.hasFieldFlag(AnnotationFieldFlag.COMBO);
     this.data.multiSelect = this.hasFieldFlag(AnnotationFieldFlag.MULTISELECT);
     this._hasText = true;
+
+    const { combo, fieldValue } = this.data;
+    if (
+      !this.appearance &&
+      (combo
+        ? fieldValue.length === 1 && fieldValue[0]
+        : this.data.options.length > 0)
+    ) {
+      // Generate an appearance for the value, as for /NeedAppearances.
+      this._hasValueWithoutAppearance = true;
+      this.data.hasAppearance = true;
+    }
   }
 
   #getIndices(values, preferred = []) {
@@ -4242,11 +4264,13 @@ class ChoiceWidgetAnnotation extends WidgetAnnotation {
     if (
       rotation === undefined &&
       exportedValue === undefined &&
-      !this._needAppearances
+      !this._needAppearances &&
+      !this._hasValueWithoutAppearance
     ) {
       // The annotation hasn't been rendered so use the appearance
       return null;
     }
+    rotation ??= this.rotation;
 
     const defaultPadding = 1;
     const defaultHPadding = 2;
@@ -4261,24 +4285,51 @@ class ChoiceWidgetAnnotation extends WidgetAnnotation {
 
     this._ensureDefaultAppearance();
 
-    const font = await WidgetAnnotation._getFontData(
+    const { defaultAppearanceData } = this.data;
+    let font = await WidgetAnnotation._getFontData(
       evaluator,
       task,
-      this.data.defaultAppearanceData,
+      defaultAppearanceData,
       this._fieldResources.mergedResources
     );
 
-    let defaultAppearance;
-    let { fontSize } = this.data.defaultAppearanceData;
+    let defaultAppearance = this._defaultAppearance;
+    let { fontSize } = defaultAppearanceData;
+
+    const values = this.data.options.map(
+      ({ displayValue }) => displayValue ?? ""
+    );
+    let encodedValues = values.map(value => font.encodeString(value));
+    if (encodedValues.every(encoded => encoded.length <= 1)) {
+      encodedValues = encodedValues.map(encoded => encoded.join(""));
+    } else if (intent & RenderingIntentFlag.SAVE) {
+      return { needAppearances: true };
+    } else if (this._isOffscreenCanvasSupported) {
+      let fontName;
+      ({ font, fontName } = await this._getFakeUnicodeFontData(
+        evaluator,
+        task,
+        values.join(""),
+        "sans-serif"
+      ));
+      encodedValues = values.map(value => stringToUTF16String(value));
+      this.data.defaultAppearanceData = { ...defaultAppearanceData, fontName };
+      defaultAppearance = createDefaultAppearance(
+        this.data.defaultAppearanceData
+      );
+    } else {
+      encodedValues = values;
+    }
+
     if (!fontSize) {
       const lineHeight = (totalHeight - defaultPadding) / lineCount;
       let lineWidth = -1;
       let value;
-      for (const { displayValue } of this.data.options) {
-        const width = this._getTextWidth(displayValue, font);
+      for (const encodedValue of encodedValues) {
+        const width = this._getTextWidth(encodedValue, font);
         if (width > lineWidth) {
           lineWidth = width;
-          value = displayValue;
+          value = encodedValue;
         }
       }
 
@@ -4289,9 +4340,8 @@ class ChoiceWidgetAnnotation extends WidgetAnnotation {
         font,
         -1
       );
-    } else {
-      defaultAppearance = this._defaultAppearance;
     }
+    this.data.defaultAppearanceData = defaultAppearanceData;
 
     const lineHeight = fontSize * LINE_FACTOR;
     const vPadding = (lineHeight - fontSize) / 2;
@@ -4306,7 +4356,11 @@ class ChoiceWidgetAnnotation extends WidgetAnnotation {
     }
     const end = Math.min(firstIndex + numberOfVisibleLines + 1, lineCount);
 
-    const buf = ["/Tx BMC q", `1 1 ${totalWidth} ${totalHeight} re W n`];
+    const colors = this.getBorderAndBackgroundAppearances(annotationStorage);
+    const buf = [
+      `/Tx BMC q ${colors}`.trimEnd(),
+      `1 1 ${totalWidth} ${totalHeight} re W n`,
+    ];
 
     if (valueIndices.length) {
       // This value has been copied/pasted from annotation-choice-widget.pdf.
@@ -4329,11 +4383,10 @@ class ChoiceWidgetAnnotation extends WidgetAnnotation {
 
     const prevInfo = { shift: 0 };
     for (let i = firstIndex; i < end; i++) {
-      const { displayValue } = this.data.options[i];
       const vpadding = i === firstIndex ? vPadding : 0;
       buf.push(
         this._renderText(
-          displayValue,
+          encodedValues[i],
           font,
           fontSize,
           totalWidth,
