@@ -1264,4 +1264,16 @@ describe("XFAFactory", function () {
       "a",
     ]);
   });
+
+  it("should support the overflow attributes of a break element", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}${createPageArea("b")}</pageSet>
+      <subform layout="tb">
+        <break overflowTarget="b"/>
+        <draw w="1pt" h="80pt"><value><text>foo</text></value></draw>
+        <draw w="1pt" h="80pt"><value><text>bar</text></value></draw>
+      </subform>`);
+
+    expect(await factory.getNumPages()).toEqual(2);
+  });
 });

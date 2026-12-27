@@ -5027,7 +5027,7 @@ class Subform extends XFAObject {
         });
         node[$globalData] = this[$globalData];
         this[$appendChild](node);
-        this.overflow.push(node);
+        this.overflow = node;
       }
 
       this[$removeChild](this.break);
