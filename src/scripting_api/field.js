@@ -657,7 +657,10 @@ class Field {
   }
 
   buttonGetIcon(nFace = 0) {
-    return this.#buttonIcon ? this.#buttonIcon[nFace] : null;
+    const icon = this.#buttonIcon?.[nFace] ?? null;
+    return icon === null && nFace === 0 && this.type === "button"
+      ? { type: "Icon", name: this.#fieldPath, id: this.#id }
+      : icon;
   }
 
   buttonImportIcon(cPath = null, nPave = 0) {
@@ -673,6 +676,9 @@ class Field {
   buttonSetIcon(oIcon, nFace = 0) {
     this.#buttonIcon ??= [null, null, null];
     this.#buttonIcon[nFace] = oIcon;
+    if (nFace === 0 && oIcon?.id) {
+      this.#sendToView({ icon: oIcon.id });
+    }
   }
 
   checkThisBox(nWidget, bCheckIt = true) {

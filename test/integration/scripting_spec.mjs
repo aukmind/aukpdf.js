@@ -3108,6 +3108,57 @@ describe("Interaction", () => {
     });
   });
 
+  describe("in issue18230_reduced.pdf", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait("issue18230_reduced.pdf", getSelector("5R"));
+      await Promise.all(pages.map(([, page]) => waitForScripting(page)));
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must give the icon of a button to an other one", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await page.click(getSelector("5R"));
+
+          // The icon is twice as wide as high: it's centered.
+          await page.waitForFunction(
+            selector => {
+              const canvas = document.querySelector(`${selector} canvas`);
+              if (!canvas) {
+                return false;
+              }
+              const { width, height } = canvas;
+              const ctx = canvas.getContext("2d");
+              return [0.1, 0.5, 0.9]
+                .map(y =>
+                  ctx.getImageData(width / 2, y * height, 1, 1).data.join()
+                )
+                .every(
+                  (color, i) => color === (i === 1 ? "255,0,0,255" : "0,0,0,0")
+                );
+            },
+            {},
+            getAnnotationSelector("5R")
+          );
+
+          const saved = await page.evaluate(async () => {
+            const { pdfDocument } = window.PDFViewerApplication;
+            const data = await pdfDocument.saveDocument();
+            return new TextDecoder("latin1").decode(data);
+          });
+          expect(saved)
+            .withContext(`In ${browserName}`)
+            .toContain("q 0.2 0 0 0.2 0 20 cm /Img0 Do Q");
+        })
+      );
+    });
+  });
+
   describe("in scripted_fields.pdf", () => {
     let pages;
 

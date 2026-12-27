@@ -2685,6 +2685,8 @@ class WorkerTransport {
         break;
       case AnnotationMode.ENABLE_FORMS:
         renderingIntent += RenderingIntentFlag.ANNOTATIONS_FORMS;
+
+        annotationStorageSerializable = annotationStorage.serializableIcons;
         break;
       case AnnotationMode.ENABLE_STORAGE:
         renderingIntent += RenderingIntentFlag.ANNOTATIONS_STORAGE;

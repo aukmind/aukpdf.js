@@ -647,6 +647,16 @@ class PDFScriptingManager {
     delete detail.siblings;
 
     const ids = siblings ? [id, ...siblings] : [id];
+    const { icon } = detail;
+    if (icon) {
+      if (this.#objectIds?.has(icon)) {
+        for (const elementId of ids) {
+          this.#pdfDocument?.annotationStorage.setValue(elementId, { icon });
+        }
+        pdfViewer.refresh();
+      }
+      return;
+    }
     for (const elementId of ids) {
       if (!this.#objectIds?.has(elementId)) {
         continue;

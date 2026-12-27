@@ -3494,14 +3494,20 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
 
   // Create an appearance with the picked icon scaled and centered in the
   // widget, preserving its aspect ratio.
-  #createIconAppearance(xref, image, { width, height }, annotationStorage) {
+  #createIconAppearance(
+    xref,
+    image,
+    { width, height, transform = IDENTITY_MATRIX },
+    annotationStorage
+  ) {
     const { width: rectWidth, height: rectHeight } = this;
     const scale = Math.min(rectWidth / width, rectHeight / height);
     const w = width * scale,
       h = height * scale;
-    const matrix = [w, 0, 0, h, (rectWidth - w) / 2, (rectHeight - h) / 2].map(
-      numberToString
-    );
+    const matrix = Util.transform(
+      [w, 0, 0, h, (rectWidth - w) / 2, (rectHeight - h) / 2],
+      transform
+    ).map(x => +x.toFixed(6));
 
     const resources = new Dict(xref);
     const xobject = new Dict(xref);
@@ -3520,6 +3526,44 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
       `${colors && `q ${colors}Q `}q ${matrix.join(" ")} cm /Img0 Do Q`,
       appearanceDict
     );
+  }
+
+  /**
+   * Get the icon of an other button, when a script used it for this one.
+   */
+  #getFieldIcon(xref, annotationStorage) {
+    const id = annotationStorage?.get(this.data.id)?.icon;
+    const dict = id && xref.fetchIfRef(Ref.fromString(id));
+    if (!(dict instanceof Dict)) {
+      return null;
+    }
+    for (const [name, key] of [
+      ["MK", "I"],
+      ["AP", "N"],
+    ]) {
+      const parent = dict.get(name);
+      const ref = parent instanceof Dict ? parent.getRaw(key) : null;
+      const icon = xref.fetchIfRef(ref);
+      if (!(icon instanceof BaseStream)) {
+        continue;
+      }
+      const bbox = lookupNormalRect(icon.dict.getArray("BBox"), null);
+      const matrix = lookupMatrix(
+        icon.dict.getArray("Matrix"),
+        IDENTITY_MATRIX
+      );
+      if (bbox) {
+        // Map the icon to the unit square, as for an image.
+        const transform = getTransformMatrix([0, 0, 1, 1], bbox, matrix);
+        return {
+          ref,
+          width: 1 / transform[0],
+          height: 1 / transform[3],
+          transform,
+        };
+      }
+    }
+    return null;
   }
 
   async #createIconImage({ xref, options }, annotationStorage) {
@@ -3543,7 +3587,9 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     if (!(originalDict instanceof Dict)) {
       return;
     }
-    const image = await this.#createIconImage(evaluator, annotationStorage);
+    const image =
+      (await this.#createIconImage(evaluator, annotationStorage)) ||
+      this.#getFieldIcon(xref, annotationStorage);
     if (!image) {
       return;
     }
@@ -3554,8 +3600,11 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
       changes.put(smaskRef, { data: smaskStream });
       imageStream.dict.set("SMask", smaskRef);
     }
-    const imageRef = xref.getNewTemporaryRef();
-    changes.put(imageRef, { data: imageStream });
+    let imageRef = image.ref;
+    if (!imageRef) {
+      imageRef = xref.getNewTemporaryRef();
+      changes.put(imageRef, { data: imageStream });
+    }
 
     const apRef = xref.getNewTemporaryRef();
     changes.put(apRef, {
@@ -3601,17 +3650,18 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     if (await this.#mustBlendWithPage(evaluator)) {
       this.data.hasOwnCanvas = false;
     }
-    // The annotation layer shows the icon in interactive forms.
+    // The annotation layer shows the picked icon in interactive forms.
     const image =
-      intent & RenderingIntentFlag.ANNOTATIONS_FORMS
+      (intent & RenderingIntentFlag.ANNOTATIONS_FORMS
         ? null
-        : await this.#createIconImage(evaluator, annotationStorage);
+        : await this.#createIconImage(evaluator, annotationStorage)) ||
+      this.#getFieldIcon(evaluator.xref, annotationStorage);
     if (!image) {
       return super.getOperatorList(evaluator, task, intent, annotationStorage);
     }
     const { imageStream, imageRenderStream, smaskStream, smaskRenderStream } =
       image;
-    const stream = imageRenderStream || imageStream;
+    const stream = image.ref || imageRenderStream || imageStream;
     if (smaskStream) {
       stream.dict.set("SMask", smaskRenderStream || smaskStream);
     }

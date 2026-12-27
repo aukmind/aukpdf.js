@@ -283,6 +283,24 @@ class AnnotationStorage {
       : SerializableEmpty;
   }
 
+  /**
+   * The icons given to buttons by scripts: unlike the other properties, the
+   * worker has to draw them when the forms are interactive.
+   * PLEASE NOTE: Only intended for usage within the API itself.
+   * @ignore
+   */
+  get serializableIcons() {
+    const map = new Map();
+    for (const [key, { icon }] of this.#storage) {
+      if (icon) {
+        map.set(key, { icon });
+      }
+    }
+    return map.size > 0
+      ? { map, hash: JSON.stringify([...map]), transfer: undefined }
+      : SerializableEmpty;
+  }
+
   get editorStats() {
     let stats = null;
     const typeToEditor = new Map();
