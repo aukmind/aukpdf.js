@@ -279,7 +279,7 @@ describe("accessibility", () => {
               .toBeCloseTo(bbox[i], 1);
           }
         },
-        150
+        { zoom: 150 }
       );
     });
 
