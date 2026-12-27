@@ -313,7 +313,14 @@ class TextLayerBuilder {
         }
 
         for (const [textLayerDiv, endDiv] of this.#textLayers) {
-          if (activeTextLayers.has(textLayerDiv)) {
+          // Over the empty space of a page before the one where the drag began,
+          // Firefox and Safari would select the page from its start.
+          const isBefore =
+            isPointerDown &&
+            textLayerDiv.compareDocumentPosition(selection.anchorNode) ===
+              Node.DOCUMENT_POSITION_FOLLOWING;
+          if (isBefore || activeTextLayers.has(textLayerDiv)) {
+            endDiv.style.userSelect = isBefore ? "text" : "";
             textLayerDiv.classList.add("selecting");
           } else {
             reset(endDiv, textLayerDiv);

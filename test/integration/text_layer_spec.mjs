@@ -370,6 +370,53 @@ describe("Text layer", () => {
     });
 
     describe("using mouse", () => {
+      describe("when dragging into the previous page", () => {
+        let pages;
+
+        beforeEach(async () => {
+          pages = await loadAndWait("tracemonkey.pdf", ".endOfContent");
+        });
+
+        afterEach(async () => {
+          await closePages(pages);
+        });
+
+        it("doesn't select the previous page from its empty space (issue 22259)", async () => {
+          await Promise.all(
+            pages.map(async ([browserName, page]) => {
+              const secondPage = '.page[data-page-number = "2"]';
+              await page.waitForSelector(`${secondPage} .endOfContent`);
+              await scrollIntoView(page, secondPage);
+              await page.evaluate(() => {
+                document.getElementById("viewerContainer").scrollTop -= 100;
+              });
+
+              const start = await getSpanRectFromText(
+                page,
+                2,
+                "Hence, recording and compiling a trace"
+              ).then(middlePosition);
+              // The bottom margin of the first page.
+              const { x, y } = await getRect(page, secondPage);
+              const end = { x: x + 200, y: y - 30 };
+
+              await page.mouse.move(start.x, start.y);
+              await page.mouse.down();
+              await moveInSteps(page, start, end, 20);
+              await page.mouse.up();
+
+              const text = await page.evaluate(() =>
+                document.getSelection().toString()
+              );
+              expect(text).withContext(`In ${browserName}`).not.toEqual("");
+              expect(text)
+                .withContext(`In ${browserName}`)
+                .not.toContain("Trace-based");
+            })
+          );
+        });
+      });
+
       describe("selection is preserved when dragging outside page bounds", () => {
         /** @type {Array<[string, Page]>} */
         let pages;
