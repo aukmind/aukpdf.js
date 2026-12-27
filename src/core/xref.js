@@ -475,13 +475,10 @@ class XRef {
       return skipped;
     }
     const gEndobjRegExp = /\b(endobj|\d+\s+\d+\s+obj|xref|trailer\s*<<)\b/g;
+    const gTrailerRegExp = /trailer|\b\d+\s+\d+\s+obj\b/g;
     const gStartxrefRegExp = /\b(startxref|\d+\s+\d+\s+obj)\b/g;
     const objRegExp = /^(\d+)\s+(\d+)\s+obj\b/;
 
-    const trailerBytes = new Uint8Array([116, 114, 97, 105, 108, 101, 114]);
-    const startxrefBytes = new Uint8Array([
-      115, 116, 97, 114, 116, 120, 114, 101, 102,
-    ]);
     const xrefBytes = new Uint8Array([47, 88, 82, 101, 102]);
 
     // Clear out any existing entries, since they may be bogus.
@@ -519,9 +516,16 @@ class XRef {
         token.startsWith("xref") &&
         (token.length === 4 || /\s/.test(token[4]))
       ) {
-        position += skipUntil(buffer, position, trailerBytes);
-        trailers.push(position);
-        position += skipUntil(buffer, position, startxrefBytes);
+        // The trailer may be missing, don't skip the objects that come next.
+        gTrailerRegExp.lastIndex = position;
+        m = gTrailerRegExp.exec(bufferStr);
+        if (m?.[0] !== "trailer") {
+          position = m?.index ?? length;
+          continue;
+        }
+        trailers.push(m.index);
+        gStartxrefRegExp.lastIndex = m.index;
+        position = gStartxrefRegExp.exec(bufferStr)?.index ?? length;
       } else if ((m = objRegExp.exec(token))) {
         const num = m[1] | 0,
           gen = m[2] | 0;

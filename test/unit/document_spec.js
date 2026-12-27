@@ -115,6 +115,24 @@ describe("document", function () {
       expect(xref.getEntry(1).offset).toEqual(2 ** 31);
       expect(xref.getEntry(2).offset).toEqual(2 ** 32 + 10);
     });
+
+    it("indexes the objects after an xref table without a trailer", function () {
+      const original =
+        "%PDF-1.4\n" +
+        "1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n" +
+        "2 0 obj\n<</Type/Pages/Count 1/Kids[]>>\nendobj\n" +
+        "xref\n0 1\n0000000000 65535 f \n";
+      const stream = new StringStream(
+        original +
+          "2 0 obj\n<</Type/Pages/Count 2/Kids[]>>\nendobj\n" +
+          "trailer\n<</Root 1 0 R/ID[<00><00>]>>\n" +
+          "startxref\n0\n%%EOF\n"
+      );
+      const xref = new XRef(stream, {});
+
+      expect(xref.indexObjects()).toBeInstanceOf(Dict);
+      expect(xref.getEntry(2).offset).toEqual(original.length);
+    });
   });
 
   describe("PDFDocument", function () {
