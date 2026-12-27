@@ -33,6 +33,25 @@ function getViewerURL(pdf_url) {
   return VIEWER_URL + "?file=" + encodeURIComponent(pdf_url);
 }
 
+// What the Content Security Policy of the page doesn't allow in <object> and
+// <embed>: a URL, or only its origin or scheme.
+const blockedURIs = new Set();
+document.addEventListener("securitypolicyviolation", event => {
+  if (
+    event.effectiveDirective === "object-src" &&
+    event.disposition === "enforce"
+  ) {
+    blockedURIs.add(event.blockedURI);
+  }
+});
+
+function isBlocked(url) {
+  const { href, origin, protocol } = new URL(url, document.baseURI);
+  return [href.split("#", 1)[0], origin, protocol.slice(0, -1)].some(uri =>
+    blockedURIs.has(uri)
+  );
+}
+
 document.addEventListener("animationstart", onAnimationStart, true);
 if (document.contentType === "application/pdf") {
   isAutomaticPdfOpeningEnabled().then(enabled => {
@@ -90,6 +109,12 @@ function watchObjectOrEmbed(elem) {
     return;
   }
 
+  if (!elem.offsetWidth && !elem.offsetHeight) {
+    // Some sites use a hidden PDF to check that they aren't in a sandbox, and
+    // take the replaced content for an error.
+    return;
+  }
+
   if (elem.__I_saw_this_element) {
     return;
   }
@@ -114,7 +139,15 @@ function watchObjectOrEmbed(elem) {
       return;
     }
     const enabled = await isAutomaticPdfOpeningEnabled();
-    if (!elem.isConnected || lastSrc === elem[srcAttribute]) {
+    // The "securitypolicyviolation" event is dispatched asynchronously.
+    await new Promise(resolve => {
+      setTimeout(resolve);
+    });
+    if (
+      !elem.isConnected ||
+      lastSrc === elem[srcAttribute] ||
+      isBlocked(elem[srcAttribute])
+    ) {
       return;
     }
     // Chrome never leaves the fallback content of an <object>, so once the
