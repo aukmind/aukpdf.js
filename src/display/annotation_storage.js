@@ -43,6 +43,8 @@ class AnnotationStorage {
 
   #modifiedIds = null;
 
+  #hasSavedValues = false;
+
   #editorsMap = null;
 
   #hiddenIds = null;
@@ -111,7 +113,12 @@ class AnnotationStorage {
     this.#storage.delete(key);
 
     if (this.#storage.size === 0) {
-      this.resetModified();
+      if (this.#hasSavedValues) {
+        // The value is still in the file which has been saved.
+        this.setModified();
+      } else {
+        this.resetModified();
+      }
     }
 
     if (this.#storage.values().some(v => v instanceof AnnotationEditor)) {
@@ -140,7 +147,7 @@ class AnnotationStorage {
       this.#storage.set(key, value);
     }
     if (modified) {
-      this.#setModified();
+      this.setModified();
     }
 
     if (value instanceof AnnotationEditor) {
@@ -158,11 +165,19 @@ class AnnotationStorage {
     return this.#storage.has(key);
   }
 
+  get hasSavedValues() {
+    return this.#hasSavedValues;
+  }
+
   get size() {
     return this.#storage.size;
   }
 
-  #setModified() {
+  /**
+   * Must be called when a stored editor changes, since the storage only has a
+   * reference to it.
+   */
+  setModified() {
     if (!this.#modified) {
       this.#modified = true;
       this.onSetModified?.();
@@ -170,6 +185,7 @@ class AnnotationStorage {
   }
 
   resetModified() {
+    this.#hasSavedValues = this.#storage.size > 0;
     if (this.#modified) {
       this.#modified = false;
       this.onResetModified?.();

@@ -2286,6 +2286,7 @@ const PDFViewerApplication = {
   _hasChanges() {
     return (
       this.pdfDocument?.annotationStorage.size > 0 ||
+      this._annotationStorageModified === true ||
       this.pdfThumbnailViewer?.hasStructuralChanges() ||
       this._mergedDocumentNeedsSaving === true
     );

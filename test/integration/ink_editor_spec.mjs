@@ -51,6 +51,7 @@ import {
   waitForStorageEntries,
   waitForTextToBe,
   waitForTimeout,
+  withPages,
 } from "./test_utils.mjs";
 import { AnnotationEditorType } from "../../src/shared/util.js";
 import fs from "fs";
@@ -2721,6 +2722,91 @@ describe("Ink stacking with a stamp", () => {
         await awaitPromise(clickHandle);
         await page.waitForSelector(".highlightEditor.free");
       })
+    );
+  });
+});
+
+describe("Ink must tell that the document has been modified (issue 19966)", () => {
+  // Like the viewer does it once the document has been saved.
+  const resetModified = page =>
+    page.evaluate(() => {
+      window.PDFViewerApplication.pdfDocument.annotationStorage.resetModified();
+    });
+  const isModified = page =>
+    page.evaluate(
+      () => window.PDFViewerApplication._annotationStorageModified === true
+    );
+  const waitForModified = page =>
+    page.waitForFunction(
+      () => window.PDFViewerApplication._annotationStorageModified === true
+    );
+  const hasChanges = page =>
+    page.evaluate(() => window.PDFViewerApplication._hasChanges());
+
+  it("must check that each change after a save is seen", async () => {
+    await withPages(
+      "empty.pdf",
+      ".annotationEditorLayer",
+      async (browserName, page) => {
+        await switchToInk(page);
+        const { x, y } = await getRect(page, ".annotationEditorLayer");
+        await drawLine(page, x + 100, y + 100, x + 200, y + 200);
+        expect(await isModified(page))
+          .withContext(`Drawing in ${browserName}`)
+          .toBeTrue();
+        await commit(page);
+        await waitForStorageEntries(page, 1);
+
+        const editorSelector = getEditorSelector(0);
+        await resetModified(page);
+        await dragAndDrop(page, editorSelector, [[50, 50]]);
+        await waitForModified(page);
+
+        await resetModified(page);
+        await page.keyboard.press("ArrowRight");
+        await waitForModified(page);
+
+        await resetModified(page);
+        await page.evaluate(() => {
+          const input = document.getElementById("editorInkThickness");
+          input.value = "10";
+          input.dispatchEvent(new Event("input"));
+        });
+        await waitForModified(page);
+
+        await resetModified(page);
+        await kbUndo(page);
+        await waitForModified(page);
+
+        // The saved file contains the drawing, hence its deletion is a change.
+        await resetModified(page);
+        await selectEditor(page, editorSelector);
+        await page.keyboard.press("Delete");
+        await page.waitForSelector(editorSelector, { hidden: true });
+        await waitForModified(page);
+        expect(await hasChanges(page))
+          .withContext(`Deletion in ${browserName}`)
+          .toBeTrue();
+      }
+    );
+  });
+
+  it("must check that nothing is modified once everything is undone", async () => {
+    await withPages(
+      "empty.pdf",
+      ".annotationEditorLayer",
+      async (browserName, page) => {
+        await switchToInk(page);
+        const { x, y } = await getRect(page, ".annotationEditorLayer");
+        await drawLine(page, x + 100, y + 100, x + 200, y + 200);
+        await commit(page);
+        await kbUndo(page);
+        await page.waitForSelector(getEditorSelector(0), { hidden: true });
+        await waitForStorageEntries(page, 0);
+        expect(await hasChanges(page))
+          .withContext(`In ${browserName}`)
+          .toBeFalse();
+      }
     );
   });
 });

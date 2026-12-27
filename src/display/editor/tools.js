@@ -1556,6 +1556,25 @@ class AnnotationEditorUIManager {
     }
   }
 
+  /**
+   * Must be called each time an editor has been changed.
+   */
+  setModified() {
+    this.#annotationStorage?.setModified();
+  }
+
+  #updateModified() {
+    const storage = this.#annotationStorage;
+    const isDrawing =
+      this.#currentDrawingSession && this.#commandManager.hasSomethingToUndo();
+    if (storage?.size === 0 && !storage.hasSavedValues && !isDrawing) {
+      // Everything which has been added is gone.
+      storage.resetModified();
+    } else {
+      this.setModified();
+    }
+  }
+
   a11yAlert(messageId, args = null) {
     const viewerAlert = this.#viewerAlert;
     if (!viewerAlert) {
@@ -2736,6 +2755,7 @@ class AnnotationEditorUIManager {
    */
   undo() {
     this.#commandManager.undo();
+    this.#updateModified();
     this.#dispatchUpdateStates({
       hasSomethingToUndo: this.#commandManager.hasSomethingToUndo(),
       hasSomethingToRedo: this.#commandManager.hasSomethingToRedo(),
@@ -2749,6 +2769,7 @@ class AnnotationEditorUIManager {
    */
   redo() {
     this.#commandManager.redo();
+    this.#updateModified();
     this.#dispatchUpdateStates({
       hasSomethingToUndo: this.#commandManager.hasSomethingToUndo(),
       hasSomethingToRedo: this.#commandManager.hasSomethingToRedo(),
@@ -2762,6 +2783,7 @@ class AnnotationEditorUIManager {
    */
   addCommands(params) {
     this.#commandManager.add(params);
+    this.#updateModified();
     this.#dispatchUpdateStates({
       hasSomethingToUndo: true,
       hasSomethingToRedo: false,
@@ -2940,6 +2962,7 @@ class AnnotationEditorUIManager {
       editor.translateInPage(x, y);
       editor.translationDone();
     }
+    this.setModified();
   }
 
   /**
