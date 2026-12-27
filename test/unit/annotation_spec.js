@@ -4895,6 +4895,63 @@ describe("annotation", function () {
       expect(changes.size).toEqual(0);
     });
 
+    it("should draw on the page the push buttons which blend with it (issue 17936)", async function () {
+      const buttonWidgetRef = Ref.get(124, 0);
+      const xref = new XRefMock([
+        { ref: buttonWidgetRef, data: buttonWidgetDict },
+      ]);
+
+      const graphicState = new Dict();
+      graphicState.setIfName("BM", "Multiply");
+      const graphicStates = new Dict();
+      graphicStates.set("GS0", graphicState);
+      const resources = new Dict(xref);
+      resources.set("ExtGState", graphicStates);
+      const appearanceDict = new Dict();
+      appearanceDict.set("BBox", [0, 0, 20, 10]);
+      appearanceDict.set("Resources", resources);
+      const apDict = new Dict();
+      apDict.set(
+        "N",
+        new StringStream("/GS0 gs 0 0 20 10 re f", appearanceDict)
+      );
+
+      buttonWidgetDict.set("Ff", AnnotationFieldFlag.PUSHBUTTON);
+      buttonWidgetDict.set("Rect", [0, 0, 20, 10]);
+      buttonWidgetDict.set("A", new Dict());
+      buttonWidgetDict.set("AP", apDict);
+
+      const hasSeparateCanvas = async () => {
+        const annotation = await AnnotationFactory.create(
+          xref,
+          buttonWidgetRef,
+          annotationGlobalsMock,
+          idFactoryMock
+        );
+        const { separateCanvas } = await annotation.getOperatorList(
+          partialEvaluator,
+          new WorkerTask("test blend"),
+          RenderingIntentFlag.DISPLAY | RenderingIntentFlag.ANNOTATIONS_FORMS,
+          new Map()
+        );
+        return separateCanvas;
+      };
+      expect(await hasSeparateCanvas()).toBeFalse();
+
+      // It can be made visible later.
+      buttonWidgetDict.set("F", AnnotationFlag.HIDDEN);
+      expect(await hasSeparateCanvas()).toBeTrue();
+      buttonWidgetDict.set("F", AnnotationFlag.PRINT);
+
+      // A script can hide it.
+      pdfManagerMock.pdfDocument.hasJSActions = true;
+      expect(await hasSeparateCanvas()).toBeTrue();
+      delete pdfManagerMock.pdfDocument.hasJSActions;
+
+      graphicState.setIfName("BM", "Normal");
+      expect(await hasSeparateCanvas()).toBeTrue();
+    });
+
     it("should embed a new icon into the push button's appearance stream", async function () {
       if (typeof OffscreenCanvas === "undefined") {
         pending("OffscreenCanvas is not supported in Node.js.");

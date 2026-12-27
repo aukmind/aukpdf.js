@@ -3432,6 +3432,8 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
   // Appearances using the in-memory fallback font.
   #generatedAppearances = new Set();
 
+  #pdfManager = null;
+
   constructor(params) {
     super(params);
 
@@ -3580,7 +3582,25 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     changes.put(this.ref, { data: dict });
   }
 
+  /**
+   * The canvas of a button is above the page, hence its appearance has nothing
+   * to blend with. A button which is always visible can be drawn on the page.
+   */
+  async #mustBlendWithPage(evaluator) {
+    const { appearance, data } = this;
+    return (
+      data.hasOwnCanvas &&
+      !data.hidden &&
+      !!appearance &&
+      evaluator.hasBlendModes(appearance.dict.get("Resources"), new RefSet()) &&
+      !(await this.#pdfManager.ensureDoc("hasJSActions"))
+    );
+  }
+
   async #getIconOperatorList(evaluator, task, intent, annotationStorage) {
+    if (await this.#mustBlendWithPage(evaluator)) {
+      this.data.hasOwnCanvas = false;
+    }
     // The annotation layer shows the icon in interactive forms.
     const image =
       intent & RenderingIntentFlag.ANNOTATIONS_FORMS
@@ -4234,6 +4254,7 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
 
   _processPushButton(params) {
     const { dict, annotationGlobals } = params;
+    this.#pdfManager = annotationGlobals.pdfManager;
 
     if (!dict.has("A") && !dict.has("AA") && !this.data.alternativeText) {
       warn("Push buttons without action dictionaries are not supported");
