@@ -3108,6 +3108,86 @@ describe("Interaction", () => {
     });
   });
 
+  describe("in scripted_buttons.pdf", () => {
+    let pages;
+
+    const getChecked = (page, ids) =>
+      page.evaluate(
+        selectors =>
+          selectors
+            .map(s => document.querySelector(s))
+            .map(({ checked }) => checked),
+        ids.map(getSelector)
+      );
+    const clickOn = async (page, id) => {
+      await page.click(getSelector(id));
+      await waitForSandboxTrip(page);
+    };
+
+    beforeEach(async () => {
+      pages = await loadAndWait("scripted_buttons.pdf", getSelector("40R"));
+      await Promise.all(pages.map(([, page]) => waitForScripting(page)));
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must only check the boxes with the value set by a script", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await clickOn(page, "11R");
+          expect(await getChecked(page, ["31R", "32R", "33R"]))
+            .withContext(`In ${browserName}`)
+            .toEqual([false, true, true]);
+        })
+      );
+    });
+
+    it("must check the buttons set by a script before their page renders (issue 22393)", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await clickOn(page, "14R");
+
+          // Saving doesn't need the page to be rendered.
+          const saved = await page.evaluate(async () => {
+            const { pdfDocument } = window.PDFViewerApplication;
+            const { length } = await pdfDocument.getData();
+            const data = await pdfDocument.saveDocument();
+            // Only look at the incremental update.
+            return new TextDecoder("latin1")
+              .decode(data.subarray(length))
+              .matchAll(/^(5[1-3]|6[12]) 0 obj[\s\S]*?\/AS \/(\w+)/gm)
+              .map(([, id, state]) => `${id}=${state}`)
+              .toArray();
+          });
+          expect(saved.sort())
+            .withContext(`In ${browserName}`)
+            .toEqual(["52=B", "62=B"]);
+
+          await page.evaluate(() => {
+            window.PDFViewerApplication.page = 5;
+          });
+          await page.waitForSelector(getSelector("62R"));
+          expect(await getChecked(page, ["51R", "52R", "53R", "61R", "62R"]))
+            .withContext(`In ${browserName}`)
+            .toEqual([false, true, false, false, true]);
+
+          const values = await page.evaluate(() => {
+            const { annotationStorage } =
+              window.PDFViewerApplication.pdfDocument;
+            return ["51R", "52R", "53R", "61R", "62R"].map(
+              id => annotationStorage.getRawValue(id).value
+            );
+          });
+          expect(values)
+            .withContext(`In ${browserName}`)
+            .toEqual([false, true, false, false, true]);
+        })
+      );
+    });
+  });
+
   describe("in issue22713.pdf", () => {
     const WHITE = 0xffffffff;
     let pages;

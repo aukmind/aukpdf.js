@@ -3466,10 +3466,18 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     return this.data.checkBox || this.data.radioButton;
   }
 
+  #getStoredState(annotationStorage) {
+    const value = annotationStorage?.get(this.data.id)?.value;
+    // A script gives the field value to the buttons which aren't rendered yet.
+    return typeof value === "string"
+      ? value ===
+          (this.data.checkBox ? this.data.exportValue : this.data.buttonValue)
+      : value;
+  }
+
   // Return null to use this.appearance, otherwise the checked state.
   #getAppearanceValue(annotationStorage) {
-    const storageEntry = annotationStorage?.get(this.data.id);
-    const value = storageEntry ? storageEntry.value : null;
+    const value = this.#getStoredState(annotationStorage) ?? null;
     if (value === null && this.appearance) {
       return null;
     }
@@ -3761,7 +3769,7 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     const storageEntry = annotationStorage.get(this.data.id);
     const flags = this._buildFlags(storageEntry?.noView, storageEntry?.noPrint);
     let rotation = storageEntry?.rotation,
-      value = storageEntry?.value;
+      value = this.#getStoredState(annotationStorage);
 
     if (rotation === undefined && flags === undefined) {
       if (value === undefined) {
@@ -3826,7 +3834,7 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     const storageEntry = annotationStorage.get(this.data.id);
     const flags = this._buildFlags(storageEntry?.noView, storageEntry?.noPrint);
     let rotation = storageEntry?.rotation,
-      value = storageEntry?.value;
+      value = this.#getStoredState(annotationStorage);
 
     if (rotation === undefined && flags === undefined) {
       if (value === undefined) {

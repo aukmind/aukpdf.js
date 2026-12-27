@@ -2545,7 +2545,7 @@ class CheckboxWidgetAnnotationElement extends WidgetAnnotationElement {
     }).value;
     if (typeof value === "string") {
       // The value has been changed through js and set in annotationStorage.
-      value = value !== "Off";
+      value = value === data.exportValue;
       storage.setValue(id, { value });
     }
 
@@ -2586,7 +2586,7 @@ class CheckboxWidgetAnnotationElement extends WidgetAnnotationElement {
       element.addEventListener("updatefromsandbox", jsEvent => {
         const actions = {
           value(event) {
-            event.target.checked = event.detail.value !== "Off";
+            event.target.checked = event.detail.value === data.exportValue;
             storage.setValue(id, { value: event.target.checked });
           },
         };
@@ -2634,7 +2634,7 @@ class RadioButtonWidgetAnnotationElement extends WidgetAnnotationElement {
     }).value;
     if (typeof value === "string") {
       // The value has been changed through js and set in annotationStorage.
-      value = value !== data.buttonValue;
+      value = value === data.buttonValue;
       storage.setValue(id, { value });
     }
 
@@ -2687,9 +2687,14 @@ class RadioButtonWidgetAnnotationElement extends WidgetAnnotationElement {
       element.addEventListener("updatefromsandbox", jsEvent => {
         const actions = {
           value: event => {
-            const checked = pdfButtonValue === event.detail.value;
+            if (pdfButtonValue !== event.detail.value) {
+              // The checked sibling, if any, gets its own event.
+              event.target.checked = false;
+              storage.setValue(id, { value: false });
+              return;
+            }
             for (const radio of this._getElementsByName(event.target.name)) {
-              const curChecked = checked && radio.id === id;
+              const curChecked = radio.id === id;
               if (radio.domElement) {
                 radio.domElement.checked = curChecked;
               }

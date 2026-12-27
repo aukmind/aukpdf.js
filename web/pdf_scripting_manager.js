@@ -657,8 +657,9 @@ class PDFScriptingManager {
       if (element) {
         element.dispatchEvent(new CustomEvent("updatefromsandbox", { detail }));
       } else {
-        // The element hasn't been rendered yet, use the AnnotationStorage.
-        this.#pdfDocument?.annotationStorage.setValue(elementId, detail);
+        // The element hasn't been rendered yet, use the AnnotationStorage,
+        // which keeps and updates the object it gets.
+        this.#pdfDocument?.annotationStorage.setValue(elementId, { ...detail });
       }
     }
   }
