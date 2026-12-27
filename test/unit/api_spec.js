@@ -11326,6 +11326,269 @@ have written that much by now. So, here’s to squashing bugs.`);
       await checkPixels(again, 60, 10);
     });
 
+    describe("imageOutputScale", function () {
+      let loadingTask, pdfDoc;
+
+      beforeEach(async function () {
+        loadingTask = getDocument(
+          buildGetDocumentParams("jpx_image_scale.pdf", {
+            disableWorkerRendering: true,
+          })
+        );
+        pdfDoc = await loadingTask.promise;
+      });
+
+      afterEach(async function () {
+        await loadingTask.destroy();
+      });
+
+      async function renderPage(pageNumber, scale, params) {
+        const pdfPage = await pdfDoc.getPage(pageNumber);
+        const viewport = pdfPage.getViewport({ scale });
+        const { width, height } = viewport;
+        const { canvasFactory } = pdfDoc;
+        const canvasAndCtx = canvasFactory.create(width, height);
+        const renderTask = pdfPage.render({
+          canvas: canvasAndCtx.canvas,
+          viewport,
+          ...params,
+        });
+        await renderTask.promise;
+
+        const { data } = canvasAndCtx.context.getImageData(0, 0, width, height);
+        canvasFactory.destroy(canvasAndCtx);
+
+        const { commonObjs, objs } = pdfPage;
+        const { fnArray, argsArray } = renderTask.getOperatorList();
+        const images = argsArray
+          .filter((_, i) => fnArray[i] === OPS.paintImageXObject)
+          .map(([id]) => (id.startsWith("g_") ? commonObjs : objs).get(id));
+        return { data, widths: images.map(img => img.width) };
+      }
+
+      it("decodes JPX images at the resolution they're drawn at", async function () {
+        // The image is 64 pixels wide, and painted 8 points wide.
+        for (const [scale, params, width] of [
+          [1, {}, 64],
+          [1, { imageOutputScale: 0 }, 64],
+          [1, { imageOutputScale: 1 }, 8],
+          [1, { imageOutputScale: 2 }, 16],
+          [1.5, { imageOutputScale: 1 }, 16],
+          [8, { imageOutputScale: 1 }, 64],
+        ]) {
+          const { widths } = await renderPage(1, scale, params);
+          expect(widths)
+            .withContext(`scale: ${scale}, ${JSON.stringify(params)}`)
+            .toEqual([width]);
+
+          const pdfPage = await pdfDoc.getPage(1);
+          pdfPage.cleanup();
+        }
+      });
+
+      it("always prints images at full size", async function () {
+        const pdfPage = await pdfDoc.getPage(1);
+        const spy = spyOn(
+          pdfPage._transport.messageHandler,
+          "sendWithStream"
+        ).and.callThrough();
+
+        const viewport = pdfPage.getViewport({ scale: 1 });
+        for (const [intent, imageScale] of [
+          ["display", 1],
+          ["print", 0],
+        ]) {
+          const canvasAndCtx = pdfDoc.canvasFactory.create(
+            viewport.width,
+            viewport.height
+          );
+          await pdfPage.render({
+            canvas: canvasAndCtx.canvas,
+            viewport,
+            intent,
+            imageOutputScale: 1,
+          }).promise;
+          pdfDoc.canvasFactory.destroy(canvasAndCtx);
+          expect(spy.calls.mostRecent().args[1].imageScale)
+            .withContext(intent)
+            .toEqual(imageScale);
+        }
+      });
+
+      it("only decodes the reduced images again when zooming in", async function () {
+        const params = { imageOutputScale: 1 };
+        const pdfPage = await pdfDoc.getPage(1);
+        const { messageHandler } = pdfPage._transport;
+        const parseSpy = spyOn(
+          messageHandler,
+          "sendWithStream"
+        ).and.callThrough();
+        const decodeSpy = spyOn(
+          messageHandler,
+          "sendWithPromise"
+        ).and.callThrough();
+
+        for (const [scale, width, numDecodes] of [
+          [1, 8, 0],
+          [2, 64, 1],
+          [8, 64, 1],
+          [1, 64, 1],
+        ]) {
+          const { widths } = await renderPage(1, scale, params);
+          expect(widths).withContext(`scale: ${scale}`).toEqual([width]);
+          expect(
+            decodeSpy.calls
+              .allArgs()
+              .filter(([name]) => name === "GetFullImage").length
+          )
+            .withContext(`scale: ${scale}`)
+            .toEqual(numDecodes);
+        }
+        expect(parseSpy).toHaveBeenCalledTimes(1);
+
+        const zoomedIn = await renderPage(1, 8, params);
+        pdfPage.cleanup();
+        const full = await renderPage(1, 8);
+        expect(zoomedIn.data).toEqual(full.data);
+      });
+
+      it("zooms in while the first rendering is running, or after cancelling", async function () {
+        const pdfPage = await pdfDoc.getPage(1);
+        const full = await renderPage(1, 8);
+
+        for (const cancel of ["none", "first", "second"]) {
+          expect(pdfPage.cleanup()).withContext(cancel).toBeTrue();
+
+          const renderTasks = [1, 8].map(scale => {
+            const viewport = pdfPage.getViewport({ scale });
+            const { canvas } = pdfDoc.canvasFactory.create(
+              viewport.width,
+              viewport.height
+            );
+            return pdfPage.render({ canvas, viewport, imageOutputScale: 1 });
+          });
+          for (const [i, name] of ["first", "second"].entries()) {
+            if (cancel === name) {
+              renderTasks[i].cancel();
+            }
+          }
+          const results = await Promise.allSettled(
+            renderTasks.map(renderTask => renderTask.promise)
+          );
+          expect(results.map(({ status }) => status))
+            .withContext(cancel)
+            .toEqual([
+              cancel === "first" ? "rejected" : "fulfilled",
+              cancel === "second" ? "rejected" : "fulfilled",
+            ]);
+
+          const zoomedIn = await renderPage(1, 8, { imageOutputScale: 1 });
+          expect(zoomedIn.widths).withContext(cancel).toEqual([64]);
+          expect(zoomedIn.data).withContext(cancel).toEqual(full.data);
+        }
+      });
+
+      it("can clean-up the page while an image is decoded again", async function () {
+        const pdfPage = await pdfDoc.getPage(1);
+        await renderPage(1, 1, { imageOutputScale: 1 });
+
+        const viewport = pdfPage.getViewport({ scale: 8 });
+        const { canvas } = pdfDoc.canvasFactory.create(
+          viewport.width,
+          viewport.height
+        );
+        const renderTask = pdfPage.render({
+          canvas,
+          viewport,
+          imageOutputScale: 1,
+        });
+        renderTask.cancel();
+        await expectAsync(renderTask.promise).toBeRejectedWithError(
+          RenderingCancelledException
+        );
+        expect(pdfPage.cleanup()).toBeFalse();
+        await new Promise(resolve => {
+          setTimeout(resolve, 100);
+        });
+        expect(Array.from(pdfPage.objs)).toEqual([]);
+      });
+
+      it("handles images painted at several sizes, and shared by pages", async function () {
+        // The second page paints the image 8 and then 64 points wide.
+        const params = { imageOutputScale: 1 };
+        expect((await renderPage(2, 1, params)).widths).toEqual([8, 64]);
+        // The images shared by several pages are always decoded at full size.
+        expect((await renderPage(1, 1, params)).widths).toEqual([64]);
+
+        const zoomedIn = await renderPage(2, 8, params);
+        expect(zoomedIn.widths).toEqual([64, 64]);
+        const pdfPage = await pdfDoc.getPage(2);
+        pdfPage.cleanup();
+        const full = await renderPage(2, 8);
+        expect(zoomedIn.data).toEqual(full.data);
+      });
+
+      it("replaces the images in the renderer worker", async function () {
+        if (isNodeJS) {
+          pending("Worker rendering is not supported in Node.js.");
+        }
+        const workerLoadingTask = getDocument(
+          buildGetDocumentParams("jpx_image_scale.pdf")
+        );
+        const workerPdfDoc = await workerLoadingTask.promise;
+        const pdfPage = await workerPdfDoc.getPage(1);
+        const canvas = document.createElement("canvas");
+
+        for (const scale of [1, 8]) {
+          const viewport = pdfPage.getViewport({ scale });
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          const renderTask = pdfPage.render({
+            canvas,
+            viewport,
+            imageOutputScale: 1,
+          });
+          expect(renderTask.isWorkerRendering).toBeTrue();
+          await renderTask.promise;
+        }
+        const { data } = canvas
+          .getContext("2d")
+          .getImageData(0, 0, canvas.width, canvas.height);
+        const full = await renderPage(1, 8);
+        expect(data).toEqual(full.data);
+
+        await workerLoadingTask.destroy();
+      });
+
+      it("falls back to the full size when the reduced decoding fails", async function () {
+        // The main header claims three decomposition levels, the tile has none.
+        const reduced = await renderPage(3, 1, { imageOutputScale: 1 });
+        expect(reduced.widths).toEqual([64]);
+        expect(Array.from(reduced.data.subarray(60 * 72 * 4).slice(4, 8)))
+          .withContext("The image must be painted.")
+          .toEqual([255, 255, 255, 255]);
+
+        const full = await renderPage(3, 1);
+        expect(reduced.data).toEqual(full.data);
+      });
+
+      it("doesn't average palette indices or color keys", async function () {
+        for (const [pageNumber, type] of [
+          [4, "Indexed /ColorSpace"],
+          [5, "palette in the JPX image"],
+          [6, "color key /Mask"],
+        ]) {
+          const reduced = await renderPage(pageNumber, 1, {
+            imageOutputScale: 1,
+          });
+          expect(reduced.widths).withContext(type).toEqual([64]);
+
+          const full = await renderPage(pageNumber, 1);
+          expect(reduced.data).withContext(type).toEqual(full.data);
+        }
+      });
+    });
+
     it("caches image resources at the document/page level, with corrupt images (issue 18042)", async function () {
       const { NUM_PAGES_THRESHOLD } = GlobalImageCache;
 

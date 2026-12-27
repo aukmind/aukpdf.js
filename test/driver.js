@@ -1237,6 +1237,7 @@ class Driver {
               annotationCanvasMap,
               pageColors,
               transform,
+              imageOutputScale: outputScale,
             };
             if (renderForms) {
               renderContext.annotationMode = AnnotationMode.ENABLE_FORMS;
@@ -1355,6 +1356,7 @@ class Driver {
                     annotationCanvasMap,
                     pageColors,
                     transform,
+                    imageOutputScale: outputScale,
                     recordOperations: true,
                     operationsFilter: operatorBBoxes.getFilter(viewport, [
                       partialCrop.minX * viewport.width,

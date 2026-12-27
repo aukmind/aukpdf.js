@@ -97,6 +97,7 @@ import { compilePatternInfo } from "./obj_bin_transform_core.js";
 import { getFontSubstitution } from "./font_substitutions.js";
 import { getMetrics } from "./metrics.js";
 import { Hellbox } from "./hellbox.js";
+import { JpxStream } from "./jpx_stream.js";
 import { MurmurHash3_64 } from "../shared/murmurhash3.js";
 import { PDFImage } from "./image.js";
 import { Stream } from "./stream.js";
@@ -192,6 +193,11 @@ function normalizeBlendMode(value, parsingArray = false) {
   return parsingArray ? null : "source-over";
 }
 
+// Whether a cached image, if reduced, can also be painted at another size.
+function isLargeEnough({ drawnSize }, { width, height }) {
+  return !drawnSize || (width <= drawnSize.width && height <= drawnSize.height);
+}
+
 function addCachedImageOps(
   opList,
   { objId, fn, args, optionalContent, hasMask }
@@ -240,6 +246,8 @@ class PartialEvaluator {
     handler,
     pageIndex,
     pageProxyId = null,
+    imageScale = 0,
+    cacheKey = null,
     idFactory,
     fontCache,
     builtInCMapCache,
@@ -252,6 +260,8 @@ class PartialEvaluator {
     this.handler = handler;
     this.pageIndex = pageIndex;
     this.pageProxyId = pageProxyId;
+    this.imageScale = imageScale;
+    this.cacheKey = cacheKey;
     this.idFactory = idFactory;
     this.fontCache = fontCache;
     this.globalColorSpaceCache = globalColorSpaceCache;
@@ -569,6 +579,7 @@ class PartialEvaluator {
     cacheKey,
     localImageCache,
     localColorSpaceCache,
+    drawnSize = null,
   }) {
     const { ignoreErrors, isOffscreenCanvasSupported } = this.options;
 
@@ -731,6 +742,14 @@ class PartialEvaluator {
       keepDecodedImage = false,
       globalCacheData = null;
 
+    if (
+      !this.imageScale ||
+      !(image instanceof JpxStream) ||
+      hasMask ||
+      this.parsingType3Font
+    ) {
+      drawnSize = null;
+    }
     if (this.parsingType3Font) {
       objId = `${this.idFactory.getDocId()}_type3_${objId}`;
     } else if (cacheKey && imageRef) {
@@ -742,8 +761,9 @@ class PartialEvaluator {
       if (cacheGlobally) {
         assert(!isInline, "Cannot cache an inline image globally.");
 
+        drawnSize = null;
         objId = `${this.idFactory.getDocId()}_${objId}`;
-      } else if (this.pageProxyId !== null) {
+      } else if (this.pageProxyId !== null && !drawnSize) {
         this.globalImageCache.startDecodedImage(imageRef, this.pageProxyId);
         keepDecodedImage = true;
       }
@@ -805,24 +825,18 @@ class PartialEvaluator {
       }
     }
 
-    PDFImage.buildImage({
-      xref: this.xref,
-      res: resources,
-      image,
-      isInline,
-      pdfFunctionFactory: this._pdfFunctionFactory,
-      globalColorSpaceCache: this.globalColorSpaceCache,
-      localColorSpaceCache,
-    })
-      .then(async imageObj => {
-        imgData = await imageObj.createImageData(
-          /* forceRGBA = */ false,
-          isOffscreenCanvasSupported
-        );
-        imgData.dataLen = imgData.bitmap
-          ? imgData.width * imgData.height * 4
-          : imgData.data.length;
-        imgData.ref = imageRef;
+    const imageParams = { resources, image, isInline, localColorSpaceCache };
+    this.#decodeImage({ ...imageParams, drawnSize })
+      .catch(reason => {
+        if (!drawnSize) {
+          throw reason;
+        }
+        warn(`Unable to decode reduced image "${objId}": "${reason}".`);
+        image.stream.reset();
+        return this.#decodeImage(imageParams);
+      })
+      .then(decodedImage => {
+        imgData = decodedImage;
 
         if (cacheGlobally) {
           this.globalImageCache.addByteSize(imageRef, imgData.dataLen);
@@ -841,7 +855,14 @@ class PartialEvaluator {
       });
 
     if (cacheKey) {
-      const cacheData = { objId, fn, args, optionalContent, hasMask };
+      const cacheData = {
+        objId,
+        fn,
+        args,
+        optionalContent,
+        hasMask,
+        drawnSize,
+      };
       localImageCache.set(cacheKey, imageRef, cacheData);
 
       if (imageRef) {
@@ -853,6 +874,62 @@ class PartialEvaluator {
         }
       }
     }
+  }
+
+  async #decodeImage({
+    resources = null,
+    image,
+    isInline = false,
+    localColorSpaceCache = new LocalColorSpaceCache(),
+    drawnSize = null,
+  }) {
+    const { imageScale } = this;
+    const imageRef = image.dict.objId;
+    const imageObj = await PDFImage.buildImage({
+      xref: this.xref,
+      res: resources,
+      image,
+      isInline,
+      pdfFunctionFactory: this._pdfFunctionFactory,
+      globalColorSpaceCache: this.globalColorSpaceCache,
+      localColorSpaceCache,
+      targetSize: drawnSize && {
+        width: drawnSize.width * imageScale,
+        height: drawnSize.height * imageScale,
+      },
+    });
+    const imgData = await imageObj.createImageData(
+      /* forceRGBA = */ false,
+      this.options.isOffscreenCanvasSupported
+    );
+    imgData.dataLen = imgData.bitmap
+      ? imgData.width * imgData.height * 4
+      : imgData.data.length;
+    if (imageObj.reducedRatio) {
+      // Without `ref`, since other pages can't re-use it.
+      imgData.reduced = {
+        ref: imageRef,
+        cacheKey: this.cacheKey,
+        maxScale: imageScale * imageObj.reducedRatio,
+      };
+    } else {
+      imgData.ref = imageRef;
+    }
+    return imgData;
+  }
+
+  /**
+   * Replace an image that was decoded at a lower resolution.
+   */
+  async sendFullImage(objId, ref) {
+    let imgData = null;
+    try {
+      const image = await this.xref.fetchAsync(Ref.fromString(ref));
+      imgData = await this.#decodeImage({ image });
+    } catch (reason) {
+      warn(`Unable to decode image "${objId}": "${reason}".`);
+    }
+    this._sendImgData(objId, imgData);
   }
 
   async _createTransferMap(fn) {
@@ -1773,9 +1850,14 @@ class PartialEvaluator {
             isValidName = args[0] instanceof Name;
             name = args[0].name;
 
+            const { ctm } = stateManager.state;
+            const drawnSize = {
+              width: Math.hypot(ctm[0], ctm[1]),
+              height: Math.hypot(ctm[2], ctm[3]),
+            };
             if (isValidName) {
               const localImage = localImageCache.getByName(name);
-              if (localImage) {
+              if (localImage && isLargeEnough(localImage, drawnSize)) {
                 addCachedImageOps(operatorList, localImage);
                 args = null;
                 continue;
@@ -1789,12 +1871,13 @@ class PartialEvaluator {
                 }
 
                 let xobj = xobjs.getRaw(name);
+                let cachedImage = null;
                 if (xobj instanceof Ref) {
-                  const cachedImage =
+                  cachedImage =
                     localImageCache.getByRef(xobj) ||
                     self._regionalImageCache.getByRef(xobj) ||
                     self.globalImageCache.getData(xobj, self.pageIndex);
-                  if (cachedImage) {
+                  if (cachedImage && isLargeEnough(cachedImage, drawnSize)) {
                     addCachedImageOps(operatorList, cachedImage);
                     resolveXObject();
                     return;
@@ -1839,6 +1922,7 @@ class PartialEvaluator {
                       cacheKey: name,
                       localImageCache,
                       localColorSpaceCache,
+                      drawnSize: cachedImage ? null : drawnSize,
                     })
                     .then(resolveXObject, rejectXObject);
                   return;

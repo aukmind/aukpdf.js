@@ -145,7 +145,12 @@ class ObjectHandler {
 
     const objs = pageOrObjs.objs || pageOrObjs;
     if (objs.has(id)) {
-      return false;
+      const oldData = objs.get(id);
+      if (!oldData?.reduced || !exportedData) {
+        return false;
+      }
+      oldData.bitmap?.close();
+      objs.delete(id);
     }
     // Don't store data *after* cleanup has successfully run, see bug 1854145.
     if (pageOrObjs._intentStates?.size === 0) {

@@ -25,6 +25,7 @@ import {
   convertToRGBA,
   grayToRGBA,
 } from "../shared/image_utils.js";
+import { isName, Name } from "./primitives.js";
 import { BaseStream } from "./base_stream.js";
 import { ColorSpace } from "./colorspace.js";
 import { ColorSpaceUtils } from "./colorspace_utils.js";
@@ -32,7 +33,6 @@ import { DecodeStream } from "./decode_stream.js";
 import { JpegStream } from "./jpeg_stream.js";
 import { JpxImage } from "./jpx.js";
 import { MathClamp } from "../shared/proposals.js";
-import { Name } from "./primitives.js";
 
 /**
  * Configuration for {@linkcode PDFImage.fillGrayBuffer}.
@@ -139,8 +139,17 @@ function sumPreblendedRow(
   }
 }
 
+// The indices of a palette can't be averaged.
+function isIndexedColorSpace(dict) {
+  const cs = dict.get("CS", "ColorSpace");
+  return Array.isArray(cs) && (isName(cs[0], "Indexed") || isName(cs[0], "I"));
+}
+
 class PDFImage {
   #imageResizer;
+
+  // Size of a JPX image decoded at a lower resolution, relative to the target.
+  reducedRatio = 0;
 
   async #initialize({
     xref,
@@ -153,6 +162,7 @@ class PDFImage {
     pdfFunctionFactory,
     globalColorSpaceCache,
     localColorSpaceCache,
+    targetSize = null,
   }) {
     this.image = image;
     this.#imageResizer = xref.pdfManager.imageResizer;
@@ -170,18 +180,35 @@ class PDFImage {
     }
     switch (filterName) {
       case "JPXDecode":
+        let decompositionLevels, hasPalette;
         ({
           width: image.width,
           height: image.height,
           componentsCount: image.numComps,
           bitsPerComponent: image.bitsPerComponent,
+          decompositionLevels,
+          hasPalette,
         } = JpxImage.parseImageProperties(image.stream));
         image.stream.reset();
-        const reducePower = this.#imageResizer.getReducePowerForJPX(
+        let reducePower = this.#imageResizer.getReducePowerForJPX(
           image.width,
           image.height,
           image.numComps
         );
+        if (targetSize && !hasPalette && !isIndexedColorSpace(dict)) {
+          const ratio = Math.min(
+            image.width / targetSize.width,
+            image.height / targetSize.height
+          );
+          const power = Math.min(
+            Math.floor(Math.log2(ratio)),
+            decompositionLevels
+          );
+          if (power > reducePower) {
+            reducePower = power;
+            this.reducedRatio = ratio / 2 ** power;
+          }
+        }
         this.jpxDecoderOptions = {
           numComponents: 0,
           isIndexedColormap: false,

@@ -1007,6 +1007,7 @@ class PDFPageView extends BasePDFPageView {
       recordImages,
       recordOperations: this.enableOptimizedPartialRendering,
       partialFrames: true,
+      imageOutputScale: transform?.[0] ?? 1,
     };
   }
 

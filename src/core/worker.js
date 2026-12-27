@@ -1103,6 +1103,11 @@ class WorkerMessageHandler {
 
     handler.on("SaveDocument", data => saveDocument(pdfManager, data));
 
+    handler.on("GetFullImage", async function ({ pageId, ...params }) {
+      const page = await pdfManager.getPage(pageId);
+      return page.sendFullImage({ handler, ...params });
+    });
+
     handler.on(
       "GetOperatorList",
       function (
@@ -1116,6 +1121,7 @@ class WorkerMessageHandler {
           modifiedIds,
           recordOperations,
           recordDependencies,
+          imageScale,
         },
         sink
       ) {
@@ -1143,6 +1149,7 @@ class WorkerMessageHandler {
               pageProxyId,
               recordOperations,
               recordDependencies,
+              imageScale,
             })
             .then(
               () => {

@@ -62,9 +62,6 @@ class LocalImageCache extends BaseLocalCache {
       throw new Error('LocalImageCache.set - expected "name" argument.');
     }
     if (ref) {
-      if (this._imageCache.has(ref)) {
-        return;
-      }
       this._nameRefMap.set(name, ref);
       this._imageCache.put(ref, data);
       return;
@@ -164,9 +161,6 @@ class RegionalImageCache extends BaseLocalCache {
   set(name = null, ref, data) {
     if (!ref) {
       throw new Error('RegionalImageCache.set - expected "ref" argument.');
-    }
-    if (this._imageCache.has(ref)) {
-      return;
     }
     this._imageCache.put(ref, data);
   }

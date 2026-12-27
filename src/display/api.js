@@ -1334,6 +1334,13 @@ class PDFDocumentProxy {
  *   when the page is rendered in a renderer worker.
  * @property {OperationsFilter} [operationsFilter] - If provided, only
  *   run for which this function returns `true`.
+ * @property {number} [imageOutputScale] - Decode JPEG 2000 images at the size
+ *   they're drawn at, which is faster and uses less memory. The value is the
+ *   number of canvas pixels per `viewport` pixel, i.e. the scale of the
+ *   `transform`, or `1` without one. The images are decoded again, at full
+ *   size, once the page is rendered at a scale that needs it. Don't use it to
+ *   extract images from `PDFPageProxy.objs`. It's ignored when printing. The
+ *   default value is `0`, i.e. always decode at full size.
  */
 
 /**
@@ -1407,6 +1414,9 @@ class PDFDocumentProxy {
 class PDFPageProxy {
   // Operation bounds by rendering intent, kept after clean-up.
   #operatorBBoxes = new Map();
+
+  // Pending requests, by object id.
+  #fullImages = new Map();
 
   #pendingCleanup = false;
 
@@ -1600,6 +1610,7 @@ class PDFPageProxy {
     recordOperations = false,
     partialFrames = false,
     operationsFilter = null,
+    imageOutputScale = 0,
   }) {
     this._stats?.time("Overall");
 
@@ -1636,6 +1647,15 @@ class PDFPageProxy {
     }
 
     const intentPrint = !!(renderingIntent & RenderingIntentFlag.PRINT);
+    const imageScale =
+      (!intentPrint && viewport.scale * viewport.userUnit * imageOutputScale) ||
+      Infinity;
+    if (!(imageScale <= intentState.imageScale)) {
+      intentState.imageScale = imageScale;
+      for (const [objId, data] of this.objs) {
+        this._requestFullImage(objId, data);
+      }
+    }
 
     // If there's no displayReadyCapability yet, then the operatorList
     // was never requested before. Make the request and create the promise.
@@ -1741,6 +1761,7 @@ class PDFPageProxy {
     Promise.all([
       intentState.displayReadyCapability.promise,
       optionalContentConfigPromise,
+      ...this.#fullImages.values(),
     ])
       .then(async ([transparency, optionalContentConfig]) => {
         if (this.destroyed) {
@@ -1961,7 +1982,7 @@ class PDFPageProxy {
    * @returns {boolean} Indicates if clean-up was successfully run.
    */
   #tryCleanup() {
-    if (!this.#pendingCleanup || this.destroyed) {
+    if (!this.#pendingCleanup || this.destroyed || this.#fullImages.size > 0) {
       return false;
     }
     for (const { renderTasks, operatorList } of this._intentStates.values()) {
@@ -1973,6 +1994,35 @@ class PDFPageProxy {
     this.objs.clear();
     this._transport.cleanupPage(this._id);
     this.#pendingCleanup = false;
+    return true;
+  }
+
+  /**
+   * @returns {boolean} Whether the resolution of the image is too low.
+   * @private
+   */
+  _requestFullImage(objId, data) {
+    const reduced = data?.reduced;
+    const intentState = this._intentStates.get(reduced?.cacheKey);
+    if (!(reduced?.maxScale < intentState?.imageScale)) {
+      return false;
+    }
+    if (!this.#fullImages.has(objId)) {
+      const promise = this._transport.messageHandler
+        .sendWithPromise("GetFullImage", {
+          pageId: this.#pagesMapper.getPageId(this._pageIndex + 1) - 1,
+          pageIndex: this._pageIndex,
+          pageProxyId: this._id,
+          objId,
+          ref: reduced.ref,
+        })
+        .catch(noopFn)
+        .finally(() => {
+          this.#fullImages.delete(objId);
+          this.#tryCleanup();
+        });
+      this.#fullImages.set(objId, promise);
+    }
     return true;
   }
 
@@ -2037,6 +2087,7 @@ class PDFPageProxy {
       );
     }
     const { map, transfer } = annotationStorageSerializable;
+    const intentState = this._intentStates.get(cacheKey);
 
     const readableStream = this._transport.messageHandler.sendWithStream(
       "GetOperatorList",
@@ -2050,13 +2101,16 @@ class PDFPageProxy {
         modifiedIds,
         recordOperations,
         recordDependencies: this._pdfBug,
+        // Zero, i.e. full size, for everything but on-screen rendering.
+        imageScale: isFinite(intentState.imageScale)
+          ? intentState.imageScale
+          : 0,
       },
       /* queueingStrategy = */ undefined,
       transfer
     );
     const reader = readableStream.getReader();
 
-    const intentState = this._intentStates.get(cacheKey);
     intentState.streamReader = reader;
 
     const pump = () => {
@@ -2939,6 +2993,10 @@ class WorkerTransport {
     messageHandler.on("obj", ([id, pageProxyId, type, imageData]) => {
       if (this.destroyed) {
         // Ignore any pending requests if the worker was terminated.
+        return;
+      }
+      if (this.#pageCache.get(pageProxyId)?._requestFullImage(id, imageData)) {
+        imageData.bitmap?.close();
         return;
       }
       if (objectHandler.resolveObject(id, pageProxyId, type, imageData)) {
