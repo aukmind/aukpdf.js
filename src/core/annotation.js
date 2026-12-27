@@ -2155,6 +2155,25 @@ class WidgetAnnotation extends Annotation {
       : getRotationMatrix(rotation, this.width, this.height);
   }
 
+  /**
+   * Use the background and border colors set by a script.
+   * @returns {boolean} Whether there are any.
+   */
+  _updateColors(annotationStorage) {
+    const storageEntry = annotationStorage?.get(this.data.id);
+    let hasNewColors = false;
+    for (const name of ["backgroundColor", "borderColor"]) {
+      const color = storageEntry?.[name];
+      this[name] = this.data[name];
+      if (color) {
+        hasNewColors = true;
+        // A transparent color is `[null]`.
+        this[name] = color[0] === null ? null : color;
+      }
+    }
+    return hasNewColors;
+  }
+
   getBorderAndBackgroundAppearances(annotationStorage, isCircle = false) {
     let rotation = annotationStorage?.get(this.data.id)?.rotation;
     if (rotation === undefined) {
@@ -2295,6 +2314,8 @@ class WidgetAnnotation extends Annotation {
     } else {
       mk.delete("R");
     }
+    mk.delete("BC");
+    mk.delete("BG");
     mk.setIfArray("BC", getPdfColorArray(this.borderColor));
     mk.setIfArray("BG", getPdfColorArray(this.backgroundColor));
     if (mk.size > 0) {
@@ -2335,13 +2356,15 @@ class WidgetAnnotation extends Annotation {
   async save(evaluator, task, annotationStorage, changes) {
     const storageEntry = annotationStorage?.get(this.data.id);
     const flags = this._buildFlags(storageEntry?.noView, storageEntry?.noPrint);
+    const hasNewColors = this._updateColors(annotationStorage);
     let value = storageEntry?.value,
       rotation = storageEntry?.rotation;
     if (value === this.data.fieldValue || value === undefined) {
       if (
         !this._hasValueFromXFA &&
         rotation === undefined &&
-        flags === undefined
+        flags === undefined &&
+        !hasNewColors
       ) {
         return;
       }
@@ -2353,7 +2376,8 @@ class WidgetAnnotation extends Annotation {
       rotation === undefined &&
       !this._hasValueFromXFA &&
       this._isFieldValue(value, annotationStorage) &&
-      flags === undefined
+      flags === undefined &&
+      !hasNewColors
     ) {
       return;
     }
@@ -2513,9 +2537,11 @@ class WidgetAnnotation extends Annotation {
       rotation = storageEntry.rotation;
     }
 
+    const hasNewColors = this._updateColors(annotationStorage);
     if (
       rotation === undefined &&
       value === undefined &&
+      !hasNewColors &&
       !this._needAppearances &&
       !this._hasValueWithoutAppearance
     ) {
@@ -2531,6 +2557,10 @@ class WidgetAnnotation extends Annotation {
     if (value === undefined) {
       // The annotation has its value in XFA datasets but not in the V field.
       value = this.data.fieldValue;
+      if (hasNewColors && !this._needAppearances) {
+        // Keep the formatted value.
+        value = this.data.textContent?.join("\n") || value;
+      }
       if (!value) {
         return `/Tx BMC q ${colors}Q EMC`;
       }
@@ -4419,9 +4449,11 @@ class ChoiceWidgetAnnotation extends WidgetAnnotation {
       exportedValue = storageEntry.value;
     }
 
+    const hasNewColors = this._updateColors(annotationStorage);
     if (
       rotation === undefined &&
       exportedValue === undefined &&
+      !hasNewColors &&
       !this._needAppearances &&
       !this._hasValueWithoutAppearance
     ) {

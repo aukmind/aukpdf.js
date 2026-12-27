@@ -2886,6 +2886,68 @@ describe("annotation", function () {
       );
     });
 
+    it("should print and save the colors set by a script", async function () {
+      textWidgetDict.set("V", "1234");
+      const mkDict = new Dict();
+      mkDict.set("BC", [0, 0, 1]);
+      mkDict.set("BG", [1, 1, 0]);
+      textWidgetDict.set("MK", mkDict);
+
+      const textWidgetRef = Ref.get(123, 0);
+      const xref = new XRefMock([
+        { ref: textWidgetRef, data: textWidgetDict },
+        helvRefObj,
+      ]);
+      partialEvaluator.xref = xref;
+      const task = new WorkerTask("test colors");
+
+      const annotation = await AnnotationFactory.create(
+        xref,
+        textWidgetRef,
+        annotationGlobalsMock,
+        idFactoryMock
+      );
+      // The text of the original appearance.
+      annotation.data.textContent = ["1,234"];
+      const annotationStorage = new Map([
+        [
+          annotation.data.id,
+          { backgroundColor: [255, 0, 0], borderColor: [null] },
+        ],
+      ]);
+
+      const appearance = await annotation._getAppearance(
+        partialEvaluator,
+        task,
+        RenderingIntentFlag.PRINT,
+        annotationStorage
+      );
+      expect(appearance).toEqual(
+        "/Tx BMC q 1 0 0 rg 0 0 32 10 re f BT /Helv 5 Tf 1 0 0 1 0 0 Tm" +
+          " 2 3.72 Td (1,234) Tj ET Q EMC"
+      );
+
+      const changes = new RefMap();
+      await annotation.save(partialEvaluator, task, annotationStorage, changes);
+      const data = await writeChanges(changes, xref);
+      expect(data.length).toEqual(2);
+      expect(data[0].data).toContain(appearance);
+      expect(data[1].data).toContain("/V (1234)");
+      expect(data[1].data).toContain("/MK << /BG [1 0 0]>>");
+
+      // The original colors are used again without the script.
+      expect(
+        await annotation._getAppearance(
+          partialEvaluator,
+          task,
+          RenderingIntentFlag.PRINT,
+          new Map([[annotation.data.id, { value: "" }]])
+        )
+      ).toEqual(
+        "/Tx BMC q 1 1 0 rg 0 0 32 10 re f 1 w 0 0 1 RG 0 0 32 10 re S Q EMC"
+      );
+    });
+
     it("should save rotated text", async function () {
       const textWidgetRef = Ref.get(123, 0);
       const xref = new XRefMock([
@@ -5443,6 +5505,35 @@ describe("annotation", function () {
           "ET Q EMC",
         ].join("\n")
       );
+    });
+
+    it("should save the colors of a list set by a script", async function () {
+      choiceWidgetDict.set("Opt", ["A", "B"]);
+      choiceWidgetDict.set("V", "A");
+      const choiceWidgetRef = Ref.get(123, 0);
+      const xref = new XRefMock([
+        { ref: choiceWidgetRef, data: choiceWidgetDict },
+        fontRefObj,
+      ]);
+      partialEvaluator.xref = xref;
+
+      const annotation = await AnnotationFactory.create(
+        xref,
+        choiceWidgetRef,
+        annotationGlobalsMock,
+        idFactoryMock
+      );
+      const changes = new RefMap();
+      await annotation.save(
+        partialEvaluator,
+        new WorkerTask("test save"),
+        new Map([[annotation.data.id, { backgroundColor: [0, 255, 0] }]]),
+        changes
+      );
+      const data = await writeChanges(changes, xref);
+      expect(data.length).toEqual(2);
+      expect(data[0].data).toContain("0 1 0 rg 0 0 32 10 re f");
+      expect(data[1].data).toContain("/MK << /BG [0 1 0]>>");
     });
 
     it("should save rotated choice", async function () {
