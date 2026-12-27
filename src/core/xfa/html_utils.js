@@ -625,6 +625,62 @@ function setPara(node, nodeStyle, value) {
   }
 }
 
+/**
+ * CSS draws the decoration of an element over all of its descendants, and
+ * `text-decoration: none` on one of them cannot cancel it. So when some rich
+ * text has its own decoration, only put decorations on the text itself.
+ */
+function fixTextDecoration(style, html) {
+  if (html && hasTextDecoration(html.children)) {
+    pushTextDecoration(style, html);
+  }
+}
+
+function hasTextDecoration(children) {
+  return !!children?.some(
+    ({ attributes, children: grandchildren }) =>
+      attributes?.style?.textDecoration || hasTextDecoration(grandchildren)
+  );
+}
+
+function pushTextDecoration(style, html) {
+  const { textDecoration, textDecorationStyle } = style;
+  delete style.textDecoration;
+  delete style.textDecorationStyle;
+  if (html.name === "br") {
+    return;
+  }
+
+  html.attributes ||= {};
+  const htmlStyle = (html.attributes.style ||= Object.create(null));
+  if (!htmlStyle.textDecoration && textDecoration) {
+    htmlStyle.textDecoration = textDecoration;
+    if (textDecorationStyle) {
+      htmlStyle.textDecorationStyle = textDecorationStyle;
+    }
+  }
+  if (!html.children?.length) {
+    return;
+  }
+
+  const inherited = {
+    textDecoration: htmlStyle.textDecoration,
+    textDecorationStyle: htmlStyle.textDecorationStyle,
+  };
+  delete htmlStyle.textDecoration;
+  delete htmlStyle.textDecorationStyle;
+  for (const child of html.children) {
+    if (child.name === "#text") {
+      if (!inherited.textDecoration || inherited.textDecoration === "none") {
+        continue;
+      }
+      // A text node cannot have a style.
+      child.name = "span";
+    }
+    pushTextDecoration({ ...inherited }, child);
+  }
+}
+
 function setFontFamily(xfaFont, node, fontFinder, style) {
   if (!fontFinder) {
     // The font cannot be found in the pdf so use the default one.
@@ -674,6 +730,7 @@ export {
   computeBbox,
   createWrapper,
   fixDimensions,
+  fixTextDecoration,
   fixTextIndent,
   fixURL,
   isPrintOnly,

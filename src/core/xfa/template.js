@@ -70,6 +70,7 @@ import {
   computeBbox,
   createWrapper,
   fixDimensions,
+  fixTextDecoration,
   fixTextIndent,
   fixURL,
   isPrintOnly,
@@ -1265,6 +1266,7 @@ class Caption extends XFAObject {
     }
 
     setPara(this, null, value);
+    fixTextDecoration(style, value);
     this[$popPara]();
 
     this.reserve = savedReserve;
@@ -2007,6 +2009,7 @@ class Draw extends XFAObject {
 
     html.children.push(value);
     setPara(this, style, value);
+    fixTextDecoration(style, value);
 
     this.w = savedW;
     this.h = savedH;

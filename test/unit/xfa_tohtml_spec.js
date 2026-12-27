@@ -332,6 +332,72 @@ describe("XFAFactory", function () {
       expect(getPadding(getRich("plain"))).toEqual([undefined, "5px"]);
     });
 
+    it("should only underline the text which has to be", async () => {
+      const xml = `
+<?xml version="1.0"?>
+<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">
+  <template xmlns="http://www.xfa.org/schema/xfa-template/3.3">
+    <subform name="root" mergeMode="matchTemplate">
+      <pageSet>
+        <pageArea>
+          <contentArea x="0pt" w="456pt" h="789pt"/>
+          <medium stock="default" short="456pt" long="789pt"/>
+        </pageArea>
+      </pageSet>
+      <draw name="mixed" w="200pt" h="100pt">
+        <font typeface="FooBar" underline="1"/>
+        <value>
+          <exData contentType="text/html">
+            <body xmlns="http://www.w3.org/1999/xhtml">
+              <p>one<span style="text-decoration:none">two</span></p>
+              <p style="text-decoration:none">three</p>
+            </body>
+          </exData>
+        </value>
+      </draw>
+      <draw name="plain" w="200pt" h="100pt">
+        <font typeface="FooBar" underline="1"/>
+        <value><text>four</text></value>
+      </draw>
+    </subform>
+  </template>
+  <xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/">
+    <xfa:data>
+    </xfa:data>
+  </xfa:datasets>
+</xdp:xdp>
+      `;
+      const factory = new XFAFactory(new Map([["xdp:xdp", xml]]));
+      factory.setFonts([]);
+      const pages = await factory.getPages();
+      const getDecoration = node => node.attributes?.style?.textDecoration;
+
+      const mixed = searchHtmlNode(pages, "xfaName", "mixed", true);
+      expect(getDecoration(mixed)).toBeUndefined();
+      const decorations = Object.create(null);
+      (function walk(node, ancestors) {
+        if (node.value?.trim()) {
+          // The decoration of an ancestor would also be drawn on the text.
+          decorations[node.value] = [getDecoration(node), ...ancestors].filter(
+            x => x && x !== "none"
+          );
+        }
+        for (const child of node.children || []) {
+          walk(child, [getDecoration(node), ...ancestors]);
+        }
+      })(mixed, []);
+      expect(decorations).toEqual(
+        Object.assign(Object.create(null), {
+          one: ["underline"],
+          two: [],
+          three: [],
+        })
+      );
+
+      const plain = searchHtmlNode(pages, "xfaName", "plain", true);
+      expect(getDecoration(plain)).toEqual("underline");
+    });
+
     it("should have an alt attribute from toolTip", async () => {
       const xml = `
 <?xml version="1.0"?>

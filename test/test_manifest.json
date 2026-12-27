@@ -15668,5 +15668,14 @@
     "enableXfa": true,
     "type": "eq",
     "lastPage": 1
+  },
+  {
+    "id": "xfa_bug1716833",
+    "file": "pdfs/xfa_bug1716833.pdf",
+    "md5": "4e92dc4c92dfbe4d89a70e75b8031851",
+    "link": true,
+    "rounds": 1,
+    "enableXfa": true,
+    "type": "eq"
   }
 ]
