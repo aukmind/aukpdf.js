@@ -963,7 +963,11 @@ class Catalog {
 
   get pageMode() {
     const obj = this.#catDict.get("PageMode");
-    let pageMode = "UseNone"; // Default value.
+    // The page of a portfolio only says that another reader is needed.
+    let pageMode =
+      this.collection && !isName(this.collection.get("View"), "H")
+        ? "UseAttachments"
+        : "UseNone"; // Default value.
 
     if (obj instanceof Name) {
       switch (obj.name) {

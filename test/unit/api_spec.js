@@ -2334,6 +2334,27 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    it("shows the attachments of a portfolio (issue 4282)", async function () {
+      for (const [entries, expected] of [
+        ["/Collection << /View /D >>", "UseAttachments"],
+        ["/Collection << /View /H >>", "UseNone"],
+        ["/Collection << /View /D >> /PageMode /UseThumbs", "UseThumbs"],
+      ]) {
+        const loadingTask = getDocument({
+          data: assemblePdf([
+            `1 0 obj\n<< /Type /Catalog /Pages 2 0 R ${entries} >>\nendobj\n`,
+            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] >>\nendobj\n",
+          ]),
+        });
+        const pdfDoc = await loadingTask.promise;
+        expect(await pdfDoc.getPageMode())
+          .withContext(entries)
+          .toEqual(expected);
+        await loadingTask.destroy();
+      }
+    });
+
     it("gets non-default page mode", async function () {
       const pageMode = await pdfDocument.getPageMode();
       expect(pageMode).toEqual("UseOutlines");
