@@ -103,6 +103,7 @@ class DocumentData {
     this.fieldToParent = new RefMap();
     this.outline = null;
     this.embeddedFiles = null;
+    this.ocProperties = null;
   }
 }
 
@@ -1237,6 +1238,7 @@ class PDFEditor {
     await this.#mergeAcroForms(allDocumentData);
     this.#buildOutline(allDocumentData);
     await this.#collectEmbeddedFiles(allDocumentData);
+    await this.#mergeOptionalContent(allDocumentData);
 
     return this.writePDF();
   }
@@ -1269,6 +1271,9 @@ class PDFEditor {
       pdfManager
         .ensureCatalog("rawEmbeddedFiles")
         .then(ef => (documentData.embeddedFiles = ef)),
+      pdfManager
+        .ensureCatalog("rawOCProperties")
+        .then(properties => (documentData.ocProperties = properties)),
     ]);
     const structTreeRoot = documentData.structTreeRoot;
     if (structTreeRoot) {
@@ -2136,6 +2141,65 @@ class PDFEditor {
     }
     this.acroFormSigFlags = sigFlags;
     this.acroFormNeedAppearances = needAppearances;
+  }
+
+  /**
+   * Keep the layers and their visibility.
+   * @param {Array<DocumentData>} allDocumentData
+   * @returns {Promise<void>}
+   */
+  async #mergeOptionalContent(allDocumentData) {
+    const allProperties = [];
+    for (const documentData of allDocumentData) {
+      const { document, ocProperties } = documentData;
+      if (ocProperties) {
+        this.currentDocument = documentData;
+        allProperties.push(
+          await this.#collectDependencies(ocProperties, true, document.xref)
+        );
+        this.currentDocument = null;
+      }
+    }
+    if (allProperties.length === 0) {
+      return;
+    }
+    if (allProperties.length === 1) {
+      this.rootDict.set("OCProperties", allProperties[0]);
+      return;
+    }
+
+    const getArray = (dict, key) => {
+      const array = dict.get(key);
+      return Array.isArray(array) ? array : [];
+    };
+    const allGroups = [];
+    const config = new Dict();
+    for (const properties of allProperties) {
+      const groups = getArray(properties, "OCGs");
+      allGroups.push(...groups);
+      const oldConfig = properties.get("D");
+      if (!(oldConfig instanceof Dict)) {
+        continue;
+      }
+      for (const key of ["AS", "Locked", "OFF", "Order", "RBGroups"]) {
+        let array = getArray(oldConfig, key);
+        if (key === "OFF" && isName(oldConfig.get("BaseState"), "OFF")) {
+          // The base state is per document, hence list the hidden groups.
+          const visible = new RefSet();
+          for (const ref of getArray(oldConfig, "ON")) {
+            visible.put(ref);
+          }
+          array = groups.filter(ref => !visible.has(ref));
+        }
+        if (array.length > 0) {
+          config.set(key, [...getArray(config, key), ...array]);
+        }
+      }
+    }
+    const properties = new Dict();
+    properties.set("OCGs", allGroups);
+    properties.set("D", config);
+    this.rootDict.set("OCProperties", properties);
   }
 
   #setAcroFormCalculationOrder(allDocumentData) {

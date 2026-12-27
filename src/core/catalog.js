@@ -512,6 +512,15 @@ class Catalog {
     return permissions;
   }
 
+  get rawOCProperties() {
+    const properties = this.#catDict.get("OCProperties");
+    return shadow(
+      this,
+      "rawOCProperties",
+      properties instanceof Dict ? properties : null
+    );
+  }
+
   get optionalContentConfig() {
     let config = null;
     try {

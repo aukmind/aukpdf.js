@@ -12551,6 +12551,64 @@ small scripts as well as for`);
       await loadingTask.destroy();
     }
 
+    describe("Optional content", function () {
+      const getVisibility = async data => {
+        const loadingTask = getDocument({ data });
+        const pdfDoc = await loadingTask.promise;
+        const config = await pdfDoc.getOptionalContentConfig();
+        const result = Array.from(config, ([, { name, visible }]) => [
+          name,
+          visible,
+        ]);
+        // The layers used by the pages are the ones of the config.
+        for (let i = 1; i <= pdfDoc.numPages; i++) {
+          const { fnArray, argsArray } = await (
+            await pdfDoc.getPage(i)
+          ).getOperatorList();
+          for (let j = 0; j < fnArray.length; j++) {
+            if (fnArray[j] === OPS.beginMarkedContentProps) {
+              expect(config.getGroup(argsArray[j][1].id)).not.toBeNull();
+            }
+          }
+        }
+        await loadingTask.destroy();
+        return result;
+      };
+
+      it("should keep the hidden layers hidden", async function () {
+        const loadingTask = getDocument(buildGetDocumentParams("layers.pdf"));
+        const pdfDoc = await loadingTask.promise;
+        const data = await pdfDoc.extractPages([
+          { document: null, includePages: [1] },
+        ]);
+        expect(await getVisibility(data)).toEqual([
+          ["Shown", true],
+          ["Hidden", false],
+        ]);
+        await loadingTask.destroy();
+      });
+
+      it("should merge the layers of several PDFs", async function () {
+        const loadingTask = getDocument(buildGetDocumentParams("layers.pdf"));
+        const pdfDoc = await loadingTask.promise;
+        const data = await pdfDoc.extractPages([
+          { document: null },
+          {
+            document: await DefaultFileReaderFactory.fetch({
+              path: TEST_PDFS_PATH + "layers_base_state_off.pdf",
+            }),
+          },
+        ]);
+        expect(await getVisibility(data)).toEqual([
+          ["Shown", true],
+          ["Hidden", false],
+          ["Shown 2", true],
+          ["Hidden 2", false],
+        ]);
+        await loadingTask.destroy();
+      });
+    });
+
     describe("Merge pdfs", function () {
       it("should merge three PDFs", async function () {
         const loadingTask = getDocument(
