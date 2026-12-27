@@ -826,14 +826,14 @@ class PartialEvaluator {
     }
 
     const imageParams = { resources, image, isInline, localColorSpaceCache };
-    this.#decodeImage({ ...imageParams, drawnSize })
+    this._decodeImage({ ...imageParams, drawnSize })
       .catch(reason => {
         if (!drawnSize) {
           throw reason;
         }
         warn(`Unable to decode reduced image "${objId}": "${reason}".`);
         image.stream.reset();
-        return this.#decodeImage(imageParams);
+        return this._decodeImage(imageParams);
       })
       .then(decodedImage => {
         imgData = decodedImage;
@@ -876,7 +876,7 @@ class PartialEvaluator {
     }
   }
 
-  async #decodeImage({
+  async _decodeImage({
     resources = null,
     image,
     isInline = false,
@@ -925,7 +925,7 @@ class PartialEvaluator {
     let imgData = null;
     try {
       const image = await this.xref.fetchAsync(Ref.fromString(ref));
-      imgData = await this.#decodeImage({ image });
+      imgData = await this._decodeImage({ image });
     } catch (reason) {
       warn(`Unable to decode image "${objId}": "${reason}".`);
     }
