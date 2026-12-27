@@ -17,6 +17,9 @@
   svg {
     transform: none;
 
+    /* The editor divs handle the interactions, not the drawings. */
+    pointer-events: none;
+
     &.moving {
       z-index: 100000;
     }
@@ -48,6 +51,13 @@
     &.draw {
       position: absolute;
       mix-blend-mode: normal;
+
+      /* Raised along with the `.selectedEditor` div it belongs to. Scoped to
+       * `.draw` because highlight outlines use `.selected` for their own
+       * styling. */
+      &.selected {
+        z-index: 100000 !important;
+      }
 
       &[data-draw-rotation="90"] {
         transform: rotate(90deg);
