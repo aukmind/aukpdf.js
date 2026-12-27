@@ -15,6 +15,7 @@
 
 import { isNodeJS, stringToBytes } from "../../src/shared/util.js";
 import { Stream, StringStream } from "../../src/core/stream.js";
+import { ChunkedStreamManager } from "../../src/core/chunked_stream.js";
 import { createImage } from "../../src/core/editor/pdf_images.js";
 import { Dict } from "../../src/core/primitives.js";
 import { FlateStream } from "../../src/core/flate_stream.js";
@@ -22,6 +23,59 @@ import { PredictorStream } from "../../src/core/predictor_stream.js";
 import { StreamsSequenceStream } from "../../src/core/decode_stream.js";
 
 describe("stream", function () {
+  describe("ChunkedStreamManager", function () {
+    let responses, pdfStream, manager;
+
+    beforeEach(function () {
+      responses = [];
+      pdfStream = {
+        getRangeReader() {
+          const values = [responses.shift().buffer];
+          return {
+            read: async () => ({ value: values[0], done: !values.shift() }),
+          };
+        },
+      };
+      manager = new ChunkedStreamManager(pdfStream, {
+        length: 20,
+        rangeChunkSize: 10,
+        disableAutoFetch: true,
+        msgHandler: { send() {} },
+      });
+    });
+
+    it("rejects all requests waiting for an invalid range response, and allows new ones (issue 4233)", async function () {
+      responses.push(new Uint8Array(3), new Uint8Array(10).fill(7));
+      const message =
+        "Invalid range response: expected 10 bytes, but got 3 bytes.";
+
+      const promises = [manager.requestRange(0, 5), manager.requestRange(2, 8)];
+      await expectAsync(promises[0]).toBeRejectedWithError(message);
+      await expectAsync(promises[1]).toBeRejectedWithError(message);
+
+      await manager.requestRange(0, 5);
+      expect(manager.getStream().getByte()).toEqual(7);
+    });
+
+    it("waits for the streamed data when a range is invalid", async function () {
+      pdfStream._fullReader = { isStreamingSupported: true };
+      responses.push(new Uint8Array(3));
+
+      const promise = manager.requestAllChunks();
+      await expectAsync(manager.requestRange(0, 5)).toBePending();
+      manager.onReceiveData({ chunk: new Uint8Array(20).buffer });
+      expect((await promise).isDataLoaded).toBeTrue();
+    });
+
+    it("rejects the request for the whole file when a range is invalid", async function () {
+      responses.push(new Uint8Array(3), new Uint8Array(20).fill(7));
+
+      await expectAsync(manager.requestAllChunks()).toBeRejected();
+      const stream = await manager.requestAllChunks();
+      expect(stream.isDataLoaded).toBeTrue();
+    });
+  });
+
   describe("FlateStream", function () {
     // Stored, fixed Huffman, and dynamic Huffman blocks.
     const input = new Uint8Array([

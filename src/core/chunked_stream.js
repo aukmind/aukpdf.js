@@ -304,6 +304,11 @@ class ChunkedStreamManager {
     }
     const data = arrayBuffersToBytes(chunks);
     chunks = null;
+    if (data.length > 0 && data.length < end - begin) {
+      throw new Error(
+        `Invalid range response: expected ${end - begin} bytes, but got ${data.length} bytes.`
+      );
+    }
     this.onReceiveData({ chunk: data.buffer, begin });
   }
 
@@ -314,7 +319,10 @@ class ChunkedStreamManager {
   requestAllChunks(noFetch = false) {
     if (!noFetch && !this.#abortReason) {
       const missingChunks = this.stream.getMissingChunks();
-      this.#requestChunks(missingChunks);
+      const request = this.#requestChunks(missingChunks);
+      if (!this.#isStreaming) {
+        return request.then(() => this.#loadedStreamCapability.promise);
+      }
     }
     return this.#loadedStreamCapability.promise;
   }
@@ -360,11 +368,31 @@ class ChunkedStreamManager {
           groupedChunk.endChunk * this.chunkSize,
           this.length
         );
-        this.sendRequest(begin, end).catch(capability.reject);
+        this.sendRequest(begin, end).catch(reason => {
+          capability.reject(reason);
+          if (!this.#isStreaming) {
+            this.#onRequestError(groupedChunk, reason);
+          }
+        });
       }
     }
 
     return capability.promise;
+  }
+
+  // When streaming, the data also arrives without any range request.
+  get #isStreaming() {
+    return !!this.pdfStream._fullReader?.isStreamingSupported;
+  }
+
+  // Reject every request which waits for these chunks, and forget the chunks
+  // such that they can be requested again.
+  #onRequestError({ beginChunk, endChunk }, reason) {
+    for (let chunk = beginChunk; chunk < endChunk; ++chunk) {
+      for (const id of getAndDelete(this._requestsByChunk, chunk) ?? []) {
+        getAndDelete(this._promisesByRequest, id)?.reject(reason);
+      }
+    }
   }
 
   getStream() {
