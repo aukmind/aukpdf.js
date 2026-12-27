@@ -23,6 +23,7 @@ import { createPromiseCapability, PasswordResponses } from "pdfjs-lib";
  * @property {HTMLParagraphElement} label - Label containing instructions for
  *                                          entering the password.
  * @property {HTMLInputElement} input - Input field for entering the password.
+ * @property {HTMLInputElement} showCheckbox - Checkbox to show the password.
  * @property {HTMLButtonElement} submitButton - Button for submitting the
  *                                              password.
  * @property {HTMLButtonElement} cancelButton - Button for cancelling password
@@ -46,6 +47,7 @@ class PasswordPrompt {
     this.dialog = options.dialog;
     this.label = options.label;
     this.input = options.input;
+    this.showCheckbox = options.showCheckbox;
     this.submitButton = options.submitButton;
     this.cancelButton = options.cancelButton;
     this.overlayManager = overlayManager;
@@ -54,6 +56,7 @@ class PasswordPrompt {
     // Attach the event listeners.
     this.submitButton.addEventListener("click", this.#verify.bind(this));
     this.cancelButton.addEventListener("click", this.close.bind(this));
+    this.showCheckbox.addEventListener("change", this.#updateType.bind(this));
     this.input.addEventListener("keydown", e => {
       if (e.keyCode === /* Enter = */ 13) {
         this.#verify();
@@ -93,6 +96,10 @@ class PasswordPrompt {
     this.overlayManager.closeIfActive(this.dialog);
   }
 
+  #updateType() {
+    this.input.type = this.showCheckbox.checked ? "text" : "password";
+  }
+
   #verify() {
     const password = this.input.value;
     if (password?.length > 0) {
@@ -111,6 +118,8 @@ class PasswordPrompt {
     }
     this.close();
     this.input.value = "";
+    this.showCheckbox.checked = false;
+    this.#updateType();
 
     this.#updateCallback(password);
     this.#updateCallback = null;

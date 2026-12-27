@@ -291,6 +291,7 @@ pdfjs-text-annotation-type =
 
 pdfjs-password-label = Enter the password to open this PDF file.
 pdfjs-password-invalid = Invalid password. Please try again.
+pdfjs-password-show-checkbox-label = Show password
 pdfjs-password-ok-button = OK
 pdfjs-password-cancel-button = Cancel
 pdfjs-web-fonts-disabled = Web fonts are disabled: unable to use embedded PDF fonts.

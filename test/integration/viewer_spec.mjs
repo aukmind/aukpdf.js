@@ -3200,4 +3200,34 @@ describe("PDF viewer", () => {
       });
     });
   });
+
+  describe("Password dialog", () => {
+    it("must show the password on demand (issue 15239)", async () => {
+      await withPages(
+        "issue15893_reduced.pdf",
+        "#passwordDialog[open]",
+        async (browserName, page) => {
+          const getType = () => page.$eval("#password", el => el.type);
+
+          await page.type("#password", "wrong");
+          expect(await getType())
+            .withContext(`In ${browserName}`)
+            .toEqual("password");
+          await page.click("#passwordShow");
+          expect(await getType())
+            .withContext(`In ${browserName}`)
+            .toEqual("text");
+
+          // It must be hidden again for the next attempt.
+          await page.click("#passwordSubmit");
+          await page.waitForSelector(
+            `#passwordText[data-l10n-id="pdfjs-password-invalid"]`
+          );
+          expect(await getType())
+            .withContext(`In ${browserName}`)
+            .toEqual("password");
+        }
+      );
+    });
+  });
 });
