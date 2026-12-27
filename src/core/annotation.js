@@ -3446,6 +3446,9 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     this.data.checkBox = !isRadio && !isPushButton;
     this.data.radioButton = isRadio && !isPushButton;
     this.data.pushButton = isPushButton;
+    this.data.radiosInUnison =
+      this.data.radioButton &&
+      this.hasFieldFlag(AnnotationFieldFlag.RADIOSINUNISON);
     this.data.isTooltipOnly = false;
     this.data.canSetIcon = false;
     this.data.hasOwnCanvas = true;
@@ -4286,6 +4289,7 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
       strokeColor: this.data.borderColor,
       fillColor: this.data.backgroundColor,
       rotation: this.rotation,
+      ...(this.data.radiosInUnison && { radiosInUnison: true }),
       type,
     };
   }

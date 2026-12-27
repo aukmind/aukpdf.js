@@ -2622,6 +2622,38 @@ class RadioButtonWidgetAnnotationElement extends WidgetAnnotationElement {
     super(parameters, { isRenderable: parameters.renderForms });
   }
 
+  #isInUnison({ exportValue }) {
+    const { buttonValue, radiosInUnison } = this.data;
+    return (
+      radiosInUnison && buttonValue !== null && exportValue === buttonValue
+    );
+  }
+
+  /**
+   * The browser only allows one checked radio button per name, hence the
+   * buttons selected in unison need different ones.
+   */
+  get #groupName() {
+    const { fieldName, id } = this.data;
+    const index = this._getElementsByName(fieldName)
+      .filter(radio => this.#isInUnison(radio))
+      .findIndex(radio => radio.id === id);
+    return index > 0 ? `${fieldName}#${index}` : fieldName;
+  }
+
+  #setChecked(checked) {
+    const { fieldName, id } = this.data;
+    const storage = this.annotationStorage;
+    for (const radio of this._getElementsByName(fieldName, /* skipId = */ id)) {
+      const curChecked = checked && this.#isInUnison(radio);
+      if (radio.domElement) {
+        radio.domElement.checked = curChecked;
+      }
+      storage.setValue(radio.id, { value: curChecked });
+    }
+    storage.setValue(id, { value: checked });
+  }
+
   render() {
     this.container.classList.add("buttonWidgetAnnotation", "radioButton");
     const storage = this.annotationStorage;
@@ -2649,7 +2681,9 @@ class RadioButtonWidgetAnnotationElement extends WidgetAnnotationElement {
         data.fieldName,
         /* skipId = */ id
       )) {
-        storage.setValue(radio.id, { value: false });
+        if (!this.#isInUnison(radio)) {
+          storage.setValue(radio.id, { value: false });
+        }
       }
     }
 
@@ -2660,18 +2694,14 @@ class RadioButtonWidgetAnnotationElement extends WidgetAnnotationElement {
     element.disabled = data.readOnly;
     this._setRequired(element, this.data.required);
     element.type = "radio";
-    element.name = data.fieldName;
+    element.name = this.#groupName;
     if (value) {
       element.setAttribute("checked", true);
     }
     element.tabIndex = 0;
 
     element.addEventListener("change", event => {
-      const { name, checked } = event.target;
-      for (const radio of this._getElementsByName(name, /* skipId = */ id)) {
-        storage.setValue(radio.id, { value: false });
-      }
-      storage.setValue(id, { value: checked });
+      this.#setChecked(event.target.checked);
     });
 
     element.addEventListener("resetform", event => {
@@ -2693,13 +2723,8 @@ class RadioButtonWidgetAnnotationElement extends WidgetAnnotationElement {
               storage.setValue(id, { value: false });
               return;
             }
-            for (const radio of this._getElementsByName(event.target.name)) {
-              const curChecked = radio.id === id;
-              if (radio.domElement) {
-                radio.domElement.checked = curChecked;
-              }
-              storage.setValue(radio.id, { value: curChecked });
-            }
+            event.target.checked = true;
+            this.#setChecked(true);
           },
         };
         this._dispatchEventFromSandbox(actions, jsEvent);

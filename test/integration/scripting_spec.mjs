@@ -3144,6 +3144,26 @@ describe("Interaction", () => {
       );
     });
 
+    it("must select radio buttons in unison (issue 18906)", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          const ids = ["21R", "22R", "23R", "24R"];
+          // The push button (10R) sets the value of the field.
+          for (const [id, expected] of [
+            ["21R", [true, false, true, false]],
+            ["24R", [false, true, false, true]],
+            ["23R", [true, false, true, false]],
+            ["10R", [false, true, false, true]],
+          ]) {
+            await clickOn(page, id);
+            expect(await getChecked(page, ids))
+              .withContext(`In ${browserName}, ${id}`)
+              .toEqual(expected);
+          }
+        })
+      );
+    });
+
     it("must check the buttons set by a script before their page renders (issue 22393)", async () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {
