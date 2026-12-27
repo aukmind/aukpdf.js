@@ -10757,6 +10757,29 @@ have written that much by now. So, here’s to squashing bugs.`);
       await loadingTask.destroy();
     });
 
+    it("paints the last row and column of an image mask", async function () {
+      const getPixel = await renderContent(
+        "12.66 0 0 12.66 10 10 cm /Mask Do",
+        "/XObject << /Mask 5 0 R >>",
+        [
+          streamObject(
+            "\0".repeat(8),
+            "/Type /XObject /Subtype /Image /ImageMask true /Width 8 " +
+              "/Height 8 /BitsPerComponent 1"
+          ),
+        ]
+      );
+      const row = Array.from({ length: 30 }, (_, i) => getPixel(i, 85)[0]);
+      const column = Array.from(
+        { length: 30 },
+        (_, i) => getPixel(15, 70 + i)[0]
+      );
+      for (const values of [row, column]) {
+        expect(values.filter(value => value === 0).length).toEqual(13);
+        expect(values.filter(value => value === 255).length).toEqual(17);
+      }
+    });
+
     const renderShading = (...objects) =>
       renderContent("/S sh", "/Shading << /S 5 0 R >>", objects);
 

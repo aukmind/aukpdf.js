@@ -1218,7 +1218,8 @@ class CanvasGraphics {
       ? fillColor.getPattern(ctx, this, inverse, PathType.FILL)
       : fillColor;
 
-    fillCtx.fillRect(0, 0, width, height);
+    // Fully cover the pixels on the edges, since the mask is drawn on them too.
+    fillCtx.fillRect(-width, -height, 3 * width, 3 * height);
 
     if (cache && !isPatternFill) {
       // The fill canvas is put in the cache associated to the mask image
