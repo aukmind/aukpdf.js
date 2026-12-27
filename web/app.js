@@ -1453,6 +1453,8 @@ const PDFViewerApplication = {
       // We need to destroy already opened document.
       await this.close();
     }
+    this.appConfig.viewerContainer.replaceChildren(); // Remove any old error.
+
     // Set the necessary global worker parameters, using the available options.
     const workerParams = AppOptions.getAll(OptionKind.WORKER);
     Object.assign(GlobalWorkerOptions, workerParams);
@@ -1699,6 +1701,14 @@ const PDFViewerApplication = {
       key || "pdfjs-loading-error",
       moreInfo
     );
+
+    const { viewerContainer } = this.appConfig;
+    if (!viewerContainer.hasChildNodes()) {
+      const error = document.createElement("p");
+      error.role = "alert";
+      error.textContent = message;
+      viewerContainer.append(error);
+    }
 
     this.eventBus.dispatch("documenterror", {
       source: this,

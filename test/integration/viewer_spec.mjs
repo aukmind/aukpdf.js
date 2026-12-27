@@ -3141,4 +3141,22 @@ describe("PDF viewer", () => {
       );
     });
   });
+
+  describe("Loading error", () => {
+    it("must be shown until another document is opened (issue 16599)", async () => {
+      await withPages("missing.pdf", null, async (browserName, page) => {
+        const selector = `#viewer > [role="alert"]`;
+        await page.waitForSelector(selector, { timeout: 10000 });
+        await waitForTextToBe(page, selector, "Missing PDF file.");
+
+        await page.evaluate(() =>
+          window.PDFViewerApplication.open({ url: "/test/pdfs/empty.pdf" })
+        );
+        await page.waitForSelector(".textLayer .endOfContent");
+        expect(await page.$(selector))
+          .withContext(`In ${browserName}`)
+          .toBeNull();
+      });
+    });
+  });
 });

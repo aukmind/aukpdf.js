@@ -378,6 +378,13 @@ body {
   z-index: 0;
 }
 
+#viewer > [role="alert"] {
+  color: var(--main-color);
+  font: message-box;
+  font-size: 14px;
+  text-align: center;
+}
+
 #viewerContainer:not(.pdfPresentationMode) {
   /* Don't animate the block-start offset below the notification bar. */
   transition-property: inset-inline-start;
