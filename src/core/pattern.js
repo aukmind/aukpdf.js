@@ -359,14 +359,18 @@ function meshPackData(self) {
   }
   self.coords = coordsPacked;
 
-  // Stride 4 (RGB + 1 padding byte) so each color fits in one u32, letting
-  // the WebGPU vertex shader read colors as array<u32> without repacking.
   const colors = self.colors;
-  const colorsPacked = new Uint8Array(colors.length * 4);
-  for (let i = 0, ii = colors.length; i < ii; i++) {
-    colorsPacked.set(colors[i], i * 4); // alpha is skipped, stays 0.
+  if (self.colorTable) {
+    self.colors = new Uint8Array(Float32Array.from(colors, c => c[0]).buffer);
+  } else {
+    // Stride 4 (RGB + 1 padding byte) so each color fits in one u32, letting
+    // the WebGPU vertex shader read colors as array<u32> without repacking.
+    const colorsPacked = new Uint8Array(colors.length * 4);
+    for (let i = 0, ii = colors.length; i < ii; i++) {
+      colorsPacked.set(colors[i], i * 4); // alpha is skipped, stays 0.
+    }
+    self.colors = colorsPacked;
   }
-  self.colors = colorsPacked;
 
   // Store raw vertex indices (not byte offsets) so the GPU shader can
   // address coords / colors without knowing their strides, and so the
@@ -391,19 +395,19 @@ function buildMeshVertexData(coords, colors, figures) {
   }
 
   // posData: 2 × float32 per vertex (raw PDF content-space x, y).
-  // colData: 4 × uint8 per vertex (r, g, b, unused).
+  // colData: 4 × uint8 per vertex (r, g, b, unused), or 1 × float32 (the
+  // position in the color table) when the mesh has one.
   const posData = new Float32Array(vertexCount * 2);
   const colData = new Uint8Array(vertexCount * 4);
+  const colors32 = new Uint32Array(colors.buffer);
+  const colData32 = new Uint32Array(colData.buffer);
   let pOff = 0,
     cOff = 0;
 
   const addVertex = (pi, ci) => {
     posData[pOff++] = coords[pi * 2];
     posData[pOff++] = coords[pi * 2 + 1];
-    colData[cOff++] = colors[ci * 4];
-    colData[cOff++] = colors[ci * 4 + 1];
-    colData[cOff++] = colors[ci * 4 + 2];
-    cOff++; // alpha padding
+    colData32[cOff++] = colors32[ci];
   };
 
   for (const figure of figures) {
@@ -564,10 +568,6 @@ class MeshStreamReader {
 
     const numComps = context.numComps;
     this.tmpCompsBuf = new Float32Array(numComps);
-    const csNumComps = context.colorSpace.numComps;
-    this.tmpCsCompsBuf = context.colorFn
-      ? new Float32Array(csNumComps)
-      : this.tmpCompsBuf;
   }
 
   get hasData() {
@@ -644,7 +644,7 @@ class MeshStreamReader {
   }
 
   readComponents() {
-    const { bitsPerComponent, colorFn, colorSpace, decode, numComps } =
+    const { bitsPerComponent, colorSpace, decode, hasFunction, numComps } =
       this.context;
     const scale =
       bitsPerComponent < 32
@@ -655,9 +655,7 @@ class MeshStreamReader {
       const ci = this.readBits(bitsPerComponent);
       components[i] = ci * scale * (decode[j + 1] - decode[j]) + decode[j];
     }
-    const color = this.tmpCsCompsBuf;
-    colorFn?.(components, 0, color, 0);
-    return colorSpace.getRgb(color, 0);
+    return hasFunction ? [components[0]] : colorSpace.getRgb(components, 0);
   }
 }
 
@@ -689,6 +687,8 @@ class MeshShading extends BaseShading {
 
   // Count of triangles per entire mesh bounds.
   static TRIANGLE_DENSITY = 20;
+
+  static COLOR_TABLE_SIZE = 2048;
 
   constructor(stream, cs, fn) {
     super();
@@ -725,7 +725,7 @@ class MeshShading extends BaseShading {
       bitsPerComponent,
       bitsPerFlag,
       decode: dict.getArray("Decode"),
-      colorFn: fn,
+      hasFunction: !!fn,
       colorSpace: cs,
       numComps: fn ? 1 : cs.numComps,
     };
@@ -766,7 +766,44 @@ class MeshShading extends BaseShading {
     // Calculate bounds.
     this._updateBounds();
 
+    // The function applies to the interpolated values, not to the vertices.
+    this.colorTable = fn ? this.#getColorTable(cs, fn) : null;
+
     this._packData();
+  }
+
+  #getColorTable(cs, fn) {
+    let min = Infinity,
+      max = -Infinity;
+    for (const [value] of this.colors) {
+      min = Math.min(min, value);
+      max = Math.max(max, value);
+    }
+    const range = max - min || 1;
+    for (const color of this.colors) {
+      color[0] = (color[0] - min) / range;
+    }
+    const size = MeshShading.COLOR_TABLE_SIZE;
+    const { numComps } = cs;
+    const table = new Uint8ClampedArray(size * 4);
+    const batchSize = getColorConversionBatchSize(size, numComps);
+    const comps = new Float32Array(batchSize * numComps);
+    const input = new Float32Array(1);
+    for (let i = 0, count = 0; i < size; i++) {
+      input[0] = min + (range * i) / (size - 1);
+      fn(input, 0, comps, count++ * numComps);
+      if (count === batchSize || i === size - 1) {
+        cs.getRgbItems(
+          comps,
+          count,
+          table,
+          (i + 1 - count) * 4,
+          /* alpha01 = */ 1
+        );
+        count = 0;
+      }
+    }
+    return table;
   }
 
   _decodeType4Shading(reader) {
@@ -1093,8 +1130,6 @@ class MeshShading extends BaseShading {
     const figureCoords = new Int32Array((splitYBy + 1) * verticesPerRow);
     const figureColors = new Int32Array((splitYBy + 1) * verticesPerRow);
     let k = 0;
-    const cl = new Uint8Array(3),
-      cr = new Uint8Array(3);
     const c0 = colors[ci[0]],
       c1 = colors[ci[1]],
       c2 = colors[ci[2]],
@@ -1102,14 +1137,7 @@ class MeshShading extends BaseShading {
     const bRow = getB(splitYBy),
       bCol = getB(splitXBy);
     for (let row = 0; row <= splitYBy; row++) {
-      cl[0] = ((c0[0] * (splitYBy - row) + c2[0] * row) / splitYBy) | 0;
-      cl[1] = ((c0[1] * (splitYBy - row) + c2[1] * row) / splitYBy) | 0;
-      cl[2] = ((c0[2] * (splitYBy - row) + c2[2] * row) / splitYBy) | 0;
-
-      cr[0] = ((c1[0] * (splitYBy - row) + c3[0] * row) / splitYBy) | 0;
-      cr[1] = ((c1[1] * (splitYBy - row) + c3[1] * row) / splitYBy) | 0;
-      cr[2] = ((c1[2] * (splitYBy - row) + c3[2] * row) / splitYBy) | 0;
-
+      const v = row / splitYBy;
       for (let col = 0; col <= splitXBy; col++, k++) {
         if (
           (row === 0 || row === splitYBy) &&
@@ -1130,10 +1158,13 @@ class MeshShading extends BaseShading {
         figureCoords[k] = coords.length;
         coords.push([x, y]);
         figureColors[k] = colors.length;
-        const newColor = new Uint8Array(3);
-        newColor[0] = ((cl[0] * (splitXBy - col) + cr[0] * col) / splitXBy) | 0;
-        newColor[1] = ((cl[1] * (splitXBy - col) + cr[1] * col) / splitXBy) | 0;
-        newColor[2] = ((cl[2] * (splitXBy - col) + cr[2] * col) / splitXBy) | 0;
+        const u = col / splitXBy;
+        const newColor = new Float32Array(c0.length);
+        for (let i = 0, ii = c0.length; i < ii; i++) {
+          newColor[i] =
+            (c0[i] * (1 - v) + c2[i] * v) * (1 - u) +
+            (c1[i] * (1 - v) + c3[i] * v) * u;
+        }
         colors.push(newColor);
       }
     }
@@ -1177,6 +1208,7 @@ class MeshShading extends BaseShading {
       this.bounds,
       this.bbox,
       this.background,
+      this.colorTable,
     ];
   }
 }

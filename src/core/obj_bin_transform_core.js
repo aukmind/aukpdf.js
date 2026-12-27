@@ -215,7 +215,8 @@ function compilePatternInfo(ir) {
     colors = [],
     colorStops = [],
     shadingType = null, // only needed for mesh patterns
-    background = null; // background for mesh patterns
+    background = null, // background for mesh patterns
+    colorTable = null; // only needed for mesh patterns with a function
 
   switch (ir[0]) {
     case "RadialAxial":
@@ -235,6 +236,7 @@ function compilePatternInfo(ir) {
       colors = ir[3];
       bbox = ir[6];
       background = ir[7];
+      colorTable = ir[8];
       break;
     default:
       throw new Error(`Unsupported pattern type: ${ir[0]}`);
@@ -243,11 +245,13 @@ function compilePatternInfo(ir) {
   const nCoord = Math.floor(coords.length / 2);
   const nColor = Math.floor(colors.length / 4);
   const nStop = colorStops.length;
+  const nTable = colorTable ? colorTable.length / 4 : 0;
 
   const byteLen =
     20 +
     nCoord * 8 +
     nColor * 4 +
+    nTable * 4 +
     nStop * 8 +
     (bbox ? 16 : 0) +
     (background ? 3 : 0);
@@ -262,7 +266,7 @@ function compilePatternInfo(ir) {
   dataView.setUint32(PATTERN_INFO.N_COORD, nCoord, true);
   dataView.setUint32(PATTERN_INFO.N_COLOR, nColor, true);
   dataView.setUint32(PATTERN_INFO.N_STOP, nStop, true);
-  dataView.setUint32(PATTERN_INFO.N_FIGURES, 0, true);
+  dataView.setUint32(PATTERN_INFO.N_TABLE, nTable, true);
 
   let offset = 20;
   const coordsView = new Float32Array(buffer, offset, nCoord * 2);
@@ -271,6 +275,11 @@ function compilePatternInfo(ir) {
 
   u8data.set(colors, offset);
   offset += nColor * 4;
+
+  if (colorTable) {
+    u8data.set(colorTable, offset);
+    offset += nTable * 4;
+  }
 
   for (const [pos, hex] of colorStops) {
     dataView.setFloat32(offset, pos, true);

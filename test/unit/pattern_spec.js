@@ -22,6 +22,7 @@ import {
 import { compilePatternInfo } from "../../src/core/obj_bin_transform_core.js";
 import { IDENTITY_MATRIX } from "../../src/core/core_utils.js";
 import { PatternInfo } from "../../src/display/obj_bin_transform_display.js";
+import { Stream } from "../../src/core/stream.js";
 
 describe("pattern", function () {
   describe("FunctionBasedShading", function () {
@@ -170,6 +171,61 @@ describe("pattern", function () {
       expect(
         (await createFunctionBasedShading({ numOutputs: 1 })).getIR()
       ).toEqual(["Dummy"]);
+    });
+  });
+
+  describe("MeshShading", function () {
+    function createMeshIR(entries, data, fn = null) {
+      const dict = new Dict();
+      dict.setIfName("ColorSpace", "DeviceRGB");
+      dict.set("BitsPerCoordinate", 8);
+      dict.set("BitsPerComponent", 8);
+      dict.set("BitsPerFlag", 8);
+      for (const [key, value] of Object.entries(entries)) {
+        dict.set(key, value);
+      }
+      if (fn) {
+        dict.set("Function", {
+          fn: Object.assign(fn, { numInputs: 1, numOutputs: 3 }),
+        });
+      }
+      return Pattern.parseShading(
+        new Stream(new Uint8Array(data), 0, data.length, dict),
+        /* xref = */ { fetchIfRef: obj => obj },
+        /* res = */ null,
+        /* pdfFunctionFactory = */ { create: fnObj => fnObj.fn },
+        new GlobalColorSpaceCache(),
+        new LocalColorSpaceCache()
+      ).then(shading => shading.getIR());
+    }
+
+    it("must apply the function after the interpolation", async function () {
+      const ir = await createMeshIR(
+        { ShadingType: 4, Decode: [0, 100, 0, 100, 0, 1000] },
+        [0, 0, 0, 51, 0, 255, 0, 102, 0, 0, 255, 51],
+        (src, srcOffset, dest, destOffset) => {
+          dest.fill(0, destOffset, destOffset + 3);
+          dest[destOffset + (src[srcOffset] < 300 ? 0 : 2)] = 1;
+        }
+      );
+      for (const [, , , colors, count, , , , table] of [
+        ir,
+        new PatternInfo(compilePatternInfo(ir)).getIR(),
+      ]) {
+        const values = new Float32Array(
+          colors.buffer,
+          colors.byteOffset,
+          count
+        );
+        expect(Array.from(values)).toEqual([0, 1, 0]);
+        // From 200 to 400, hence the color changes in the middle.
+        const size = table.length / 4;
+        const color = i => Array.from(table.subarray(i * 4, i * 4 + 3));
+        expect(color(0)).toEqual([255, 0, 0]);
+        expect(color(size / 2 - 2)).toEqual([255, 0, 0]);
+        expect(color(size / 2 + 1)).toEqual([0, 0, 255]);
+        expect(color(size - 1)).toEqual([0, 0, 255]);
+      }
     });
   });
 

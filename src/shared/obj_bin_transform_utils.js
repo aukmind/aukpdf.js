@@ -61,7 +61,7 @@ class PATTERN_INFO {
 
   static N_STOP = 12; // number of gradient stops
 
-  static N_FIGURES = 16; // number of figures
+  static N_TABLE = 16; // number of entries in the color table
 }
 
 class InfoUtils {

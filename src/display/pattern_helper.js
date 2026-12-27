@@ -299,8 +299,7 @@ class RadialAxialShadingPattern extends BaseShadingPattern {
 
 function drawTriangle(data, context, p1, p2, p3, c1, c2, c3) {
   // Very basic Gouraud-shaded triangle rasterization algorithm.
-  const coords = context.coords,
-    colors = context.colors;
+  const { coords, colors, colorTable } = context;
   const bytes = data.data,
     rowSize = data.width * 4;
   let tmp;
@@ -337,15 +336,18 @@ function drawTriangle(data, context, p1, p2, p3, c1, c2, c3) {
   if (y1 >= y3) {
     return;
   }
-  const c1r = colors[c1 * 4],
-    c1g = colors[c1 * 4 + 1],
-    c1b = colors[c1 * 4 + 2];
-  const c2r = colors[c2 * 4],
-    c2g = colors[c2 * 4 + 1],
-    c2b = colors[c2 * 4 + 2];
-  const c3r = colors[c3 * 4],
-    c3g = colors[c3 * 4 + 1],
-    c3b = colors[c3 * 4 + 2];
+  // With a color table, there's a single value per vertex.
+  const stride = colorTable ? 1 : 4;
+  const lastColor = colorTable ? colorTable.length / 4 - 1 : 0;
+  const c1r = colors[c1 * stride],
+    c1g = colors[c1 * stride + 1],
+    c1b = colors[c1 * stride + 2];
+  const c2r = colors[c2 * stride],
+    c2g = colors[c2 * stride + 1],
+    c2b = colors[c2 * stride + 2];
+  const c3r = colors[c3 * stride],
+    c3g = colors[c3 * stride + 1],
+    c3b = colors[c3 * stride + 2];
 
   const minY = Math.max(0, Math.round(y1)),
     maxY = Math.min(data.height - 1, Math.round(y3));
@@ -396,6 +398,14 @@ function drawTriangle(data, context, p1, p2, p3, c1, c2, c3) {
       } else if (k > 1) {
         k = 1;
       }
+      if (colorTable) {
+        const i = Math.round((car - (car - cbr) * k) * lastColor) * 4;
+        bytes[j++] = colorTable[i];
+        bytes[j++] = colorTable[i + 1];
+        bytes[j++] = colorTable[i + 2];
+        bytes[j++] = 255;
+        continue;
+      }
       bytes[j++] = (car - (car - cbr) * k) | 0;
       bytes[j++] = (cag - (cag - cbg) * k) | 0;
       bytes[j++] = (cab - (cab - cbb) * k) | 0;
@@ -413,6 +423,7 @@ class MeshShadingPattern extends BaseShadingPattern {
     this._bounds = IR[5];
     this._bbox = IR[6];
     this._background = IR[7];
+    this._colorTable = IR[8];
   }
 
   _createMeshCanvas(combinedScale, backgroundColor, owner) {
@@ -448,7 +459,14 @@ class MeshShadingPattern extends BaseShadingPattern {
 
     const context = {
       coords: this._posData,
-      colors: this._colData,
+      colors: this._colorTable
+        ? new Float32Array(
+            this._colData.buffer,
+            this._colData.byteOffset,
+            this._vertexCount
+          )
+        : this._colData,
+      colorTable: this._colorTable,
       offsetX: -offsetX,
       offsetY: -offsetY,
       scaleX: 1 / scaleX,
@@ -459,16 +477,17 @@ class MeshShadingPattern extends BaseShadingPattern {
     const paddedHeight = height + BORDER_SIZE * 2;
     const tmpCanvas = canvasFactory.create(paddedWidth, paddedHeight);
 
-    const bitmap = enableWebGPU
-      ? drawMeshWithGPU(
-          this._vertexCount,
-          context,
-          backgroundColor,
-          paddedWidth,
-          paddedHeight,
-          BORDER_SIZE
-        )
-      : null;
+    const bitmap =
+      enableWebGPU && !this._colorTable
+        ? drawMeshWithGPU(
+            this._vertexCount,
+            context,
+            backgroundColor,
+            paddedWidth,
+            paddedHeight,
+            BORDER_SIZE
+          )
+        : null;
     if (bitmap) {
       tmpCanvas.context.drawImage(bitmap, 0, 0);
       bitmap.close();

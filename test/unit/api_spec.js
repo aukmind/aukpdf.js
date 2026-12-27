@@ -10699,6 +10699,70 @@ have written that much by now. So, here’s to squashing bugs.`);
       });
     });
 
+    async function renderShading(shading, scale = 1) {
+      const loadingTask = getDocument({
+        data: buildSinglePagePdf(
+          "/MediaBox [0 0 100 100] /Contents 4 0 R " +
+            "/Resources << /Shading << /S 5 0 R >> >>",
+          [streamObject("/S sh"), shading]
+        ),
+      });
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+      const viewport = pdfPage.getViewport({ scale });
+      const { canvasFactory } = pdfDoc;
+      const canvasAndCtx = canvasFactory.create(
+        viewport.width,
+        viewport.height
+      );
+      await pdfPage.render({ canvas: canvasAndCtx.canvas, viewport }).promise;
+      const { data, width } = canvasAndCtx.context.getImageData(
+        0,
+        0,
+        viewport.width,
+        viewport.height
+      );
+      canvasFactory.destroy(canvasAndCtx);
+      await loadingTask.destroy();
+      return (x, y) =>
+        Array.from(data.subarray((y * width + x) * 4, (y * width + x) * 4 + 3));
+    }
+
+    it("interpolates before applying the function of a mesh shading", async function () {
+      // Two triangles from 0 at the left to 1 at the right.
+      const vertices = [
+        [0, 0, 0],
+        [255, 0, 255],
+        [0, 255, 0],
+        [255, 0, 255],
+        [0, 255, 0],
+        [255, 255, 255],
+      ];
+      const data = vertices
+        .map(vertex => String.fromCharCode(0, ...vertex))
+        .join("");
+      const getPixel = await renderShading(
+        streamObject(
+          data,
+          "/ShadingType 4 /ColorSpace /DeviceRGB /BitsPerCoordinate 8 " +
+            "/BitsPerComponent 8 /BitsPerFlag 8 /Decode [0 100 0 100 0 1] " +
+            "/Function << /FunctionType 3 /Domain [0 1] /Bounds [0.4 0.6] " +
+            "/Encode [0 1 0 1 0 1] /Functions [" +
+            ["1 0 0", "0 1 0", "0 0 1"]
+              .map(
+                color =>
+                  "<< /FunctionType 2 /Domain [0 1] /N 1 " +
+                  `/C0 [${color}] /C1 [${color}] >>`
+              )
+              .join(" ") +
+            "] >>"
+        )
+      );
+      expect(getPixel(20, 50)).toEqual([255, 0, 0]);
+      expect(getPixel(50, 50)).toEqual([0, 255, 0]);
+      expect(getPixel(80, 50)).toEqual([0, 0, 255]);
+    });
+
     async function checkTransferFunction(disableWorkerRendering) {
       // Browser main-thread rendering uses SVG transfer filters when supported.
       // Node.js and renderer workers use the JavaScript fallback.
