@@ -13,7 +13,13 @@
  * limitations under the License.
  */
 
-import { closePages, getSelector, loadAndWait } from "./test_utils.mjs";
+import {
+  closePages,
+  getSelector,
+  loadAndWait,
+  waitForSandboxTrip,
+  waitForScripting,
+} from "./test_utils.mjs";
 
 describe("Text field", () => {
   describe("Empty text field", () => {
@@ -72,6 +78,42 @@ describe("Text field", () => {
             el => el.scrollWidth <= el.clientWidth
           );
           expect(isFitting).withContext(`In ${browserName}`).toBeTrue();
+        })
+      );
+    });
+
+    it("must refuse the text which doesn't fit", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          const selector = getSelector("11R");
+          await page.type(selector, "abcdefghijklmmm");
+          expect(await page.$eval(selector, el => el.value))
+            .withContext(`In ${browserName}`)
+            .toEqual("abcdefghijkl");
+        })
+      );
+    });
+
+    it("must tell the scripts that the field is full", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await waitForScripting(page);
+          for (const [id, value] of [
+            ["12R", "abcdefghijkl"],
+            ["13R", "abc"],
+          ]) {
+            const selector = getSelector(id);
+            await page.click(selector);
+            for (const char of `${value}m`) {
+              await page.keyboard.type(char);
+              await waitForSandboxTrip(page);
+            }
+            // The script moves the focus.
+            await page.waitForSelector(`${getSelector("14R")}:focus`);
+            expect(await page.$eval(selector, el => el.value))
+              .withContext(`In ${browserName}`)
+              .toEqual(value);
+          }
         })
       );
     });

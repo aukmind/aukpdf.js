@@ -1753,6 +1753,23 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
     element.style.fontSize = `calc(${Math.min(fontSize, this._fontSize)}px * var(--total-scale-factor))`;
   }
 
+  /**
+   * Whether typed text would run out of a field which isn't scrollable.
+   * The width is the one in print, hence it's measured with a similar font.
+   */
+  #isOverflowing({ value, selectionStart, selectionEnd }, change) {
+    const { defaultAppearanceData, doNotScroll, multiLine, comb, password } =
+      this.data;
+    const { fontName, fontSize } = defaultAppearanceData;
+    if (!change || !doNotScroll || !fontSize || multiLine || comb || password) {
+      return false;
+    }
+    const text =
+      value.slice(0, selectionStart) + change + value.slice(selectionEnd);
+    const font = fontName.startsWith("Ti") ? "Times" : "Helvetica";
+    return getTextWidth(text, font) * fontSize > this.#fieldWidth;
+  }
+
   render() {
     const storage = this.annotationStorage;
     const id = this.data.id;
@@ -1843,6 +1860,12 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
           storage.setValue(sibling.id, { value });
         }
         elementData.formattedValue = null;
+      });
+
+      element.addEventListener("beforeinput", event => {
+        if (this.#isOverflowing(element, event.data)) {
+          event.preventDefault();
+        }
       });
 
       element.addEventListener("resetform", event => {
@@ -2133,6 +2156,21 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
                 break;
             }
 
+            const { maxLength } = target;
+            const room =
+              maxLength < 0
+                ? Infinity
+                : Math.max(maxLength - value.length + selEnd - selStart, 0);
+            let change = data?.slice(0, room) || "";
+            if (this.#isOverflowing(target, change)) {
+              change = "";
+            }
+            const fieldFull = !!data && change !== data;
+            if (fieldFull && !change) {
+              // Keep the selected text.
+              selStart = selEnd;
+            }
+
             // We handle the event ourselves.
             event.preventDefault();
             this._dispatchDOMEventInSandbox(
@@ -2140,7 +2178,8 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
                 id,
                 name: "Keystroke",
                 value,
-                change: data || "",
+                change,
+                fieldFull,
                 willCommit: false,
                 selStart,
                 selEnd,
