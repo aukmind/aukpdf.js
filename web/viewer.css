@@ -1888,6 +1888,14 @@ dialog :link {
   }
 }
 
+/* Keep the button of the secondary toolbar reachable on phones. */
+@media all and (max-width: 440px) {
+  #numPages,
+  #toolbarViewerMiddle {
+    display: none;
+  }
+}
+
 /* Account for Nova's larger toolbar buttons. The icon preloads in viewer.html
    use these breakpoints. */
 /*#if MOZCENTRAL*/

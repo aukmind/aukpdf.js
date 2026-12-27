@@ -3003,4 +3003,24 @@ describe("PDF viewer", () => {
       );
     });
   });
+
+  describe("Toolbar on a phone", () => {
+    it("must keep the button of the secondary toolbar reachable (issue 21119)", async () => {
+      await withPages(
+        "empty.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          await page.setViewport({ width: 360, height: 700 });
+          await page.waitForFunction(() => window.innerWidth === 360);
+          const { x, width } = await getRect(
+            page,
+            "#secondaryToolbarToggleButton"
+          );
+          expect(x + width)
+            .withContext(`In ${browserName}`)
+            .toBeLessThanOrEqual(360);
+        }
+      );
+    });
+  });
 });
