@@ -226,7 +226,11 @@ class TextLayerBuilder {
     const options = { signal: this.#selectionChangeAC.signal };
 
     const reset = (end, textLayer) => {
-      if (typeof PDFJSDev === "undefined" || !PDFJSDev.test("MOZCENTRAL")) {
+      if (
+        (typeof PDFJSDev === "undefined" || !PDFJSDev.test("MOZCENTRAL")) &&
+        // Moving it invalidates the layout, and this runs for each key press.
+        (end !== textLayer.lastChild || end.style.width)
+      ) {
         textLayer.append(end);
         end.style.width = "";
         end.style.height = "";

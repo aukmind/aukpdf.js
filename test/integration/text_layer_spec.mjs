@@ -661,6 +661,44 @@ describe("Text layer", () => {
           await closePages(pages);
         });
 
+        it("must not touch the text layers when typing elsewhere (issue 22466)", async () => {
+          await Promise.all(
+            pages.map(async ([browserName, page]) => {
+              await selectSomeText(page);
+              await page.evaluate(() => {
+                const input = document.createElement("input");
+                input.id = "issue22466";
+                input.style =
+                  "position: fixed; inset: 0 auto auto 0; z-index: 9999";
+                document.body.append(input);
+              });
+              await page.click("#issue22466");
+              await page.waitForFunction(
+                () => !document.querySelector(".textLayer.selecting")
+              );
+              await page.evaluate(() => {
+                window.moved = 0;
+                new MutationObserver(records => {
+                  for (const { removedNodes } of records) {
+                    for (const { classList } of removedNodes) {
+                      window.moved += classList?.contains("endOfContent")
+                        ? 1
+                        : 0;
+                    }
+                  }
+                }).observe(document.getElementById("viewer"), {
+                  childList: true,
+                  subtree: true,
+                });
+              });
+              await page.type("#issue22466", "Hello");
+              expect(await page.evaluate(() => window.moved))
+                .withContext(`In ${browserName}`)
+                .toEqual(0);
+            })
+          );
+        });
+
         it("in a single page", async () => {
           await Promise.all(
             pages.map(async ([browserName, page]) => {
