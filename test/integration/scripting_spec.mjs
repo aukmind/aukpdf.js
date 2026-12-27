@@ -3208,6 +3208,65 @@ describe("Interaction", () => {
     });
   });
 
+  describe("in hide_action.pdf", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait("hide_action.pdf", getSelector("16R"));
+      await Promise.all(pages.map(([, page]) => waitForScripting(page)));
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    const waitForVisible = (page, id, visible) =>
+      page.waitForFunction(
+        (selector, visibility) =>
+          getComputedStyle(document.querySelector(selector)).visibility ===
+          visibility,
+        {},
+        getAnnotationSelector(id),
+        visible ? "visible" : "hidden"
+      );
+
+    it("must show and hide a field when hovering a button (issue 20398)", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await waitForVisible(page, "11R", false);
+          // The click of the second button goes to a page.
+          for (const id of ["10R", "14R"]) {
+            await page.hover(getAnnotationSelector(id));
+            await waitForVisible(page, "11R", true);
+            await page.hover(getAnnotationSelector("16R"));
+            await waitForVisible(page, "11R", false);
+          }
+          await page.click(getAnnotationSelector("14R"));
+          await page.waitForFunction("window.PDFViewerApplication.page === 2");
+        })
+      );
+    });
+
+    it("must run the Hide and JavaScript actions in sequence (issue 14587)", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await page.click(getAnnotationSelector("12R"));
+          await waitForVisible(page, "18R", false);
+          await waitForVisible(page, "17R", false);
+          await page.waitForFunction(
+            `${getQuerySelector("16R")}.value === "hidden=true"`
+          );
+          // The last action shows it again.
+          await waitForVisible(page, "16R", true);
+
+          await page.click(getAnnotationSelector("13R"));
+          await waitForVisible(page, "18R", true);
+          await waitForVisible(page, "17R", true);
+        })
+      );
+    });
+  });
+
   describe("in issue22713.pdf", () => {
     const WHITE = 0xffffffff;
     let pages;

@@ -1107,6 +1107,17 @@ class EditorAnnotationElement extends AnnotationElement {
   }
 }
 
+// The events which can trigger the scripts of a link or of a push button.
+const JS_EVENTS = new Map([
+  ["Action", "onclick"],
+  ["Mouse Enter", "onmouseenter"],
+  ["Mouse Exit", "onmouseleave"],
+  ["Mouse Up", "onmouseup"],
+  ["Mouse Down", "onmousedown"],
+  ["Focus", "onfocus"],
+  ["Blur", "onblur"],
+]);
+
 class LinkAnnotationElement extends AnnotationElement {
   constructor(parameters, options = null) {
     super(parameters, {
@@ -1152,19 +1163,18 @@ class LinkAnnotationElement extends AnnotationElement {
     } else if (data.dest) {
       this._bindLink(link, data.dest, data.overlaidText);
       isBound = true;
+    }
+
+    const hasJSAction =
+      this.enableScripting &&
+      this.hasJSActions &&
+      JS_EVENTS.keys().some(name => data.actions?.has(name));
+    if (isBound) {
+      if (hasJSAction) {
+        this.#bindJSEvents(link, data, /* skipClick = */ true);
+      }
     } else {
-      if (
-        data.actions &&
-        (data.actions.has("Action") ||
-          data.actions.has("Mouse Enter") ||
-          data.actions.has("Mouse Exit") ||
-          data.actions.has("Mouse Up") ||
-          data.actions.has("Mouse Down") ||
-          data.actions.has("Focus") ||
-          data.actions.has("Blur")) &&
-        this.enableScripting &&
-        this.hasJSActions
-      ) {
+      if (hasJSAction) {
         this._bindJSAction(link, data);
         isBound = true;
       }
@@ -1300,6 +1310,19 @@ class LinkAnnotationElement extends AnnotationElement {
     this.#setInternalLink();
   }
 
+  #bindJSEvents(link, { actions, id }, skipClick = false) {
+    for (const name of actions.keys()) {
+      const jsName = JS_EVENTS.get(name);
+      if (!jsName || (skipClick && name === "Action")) {
+        continue;
+      }
+      link[jsName] = event => {
+        this._dispatchDOMEventInSandbox({ id, name }, event);
+        return false;
+      };
+    }
+  }
+
   /**
    * Bind JS actions to the link element.
    * @private
@@ -1312,25 +1335,7 @@ class LinkAnnotationElement extends AnnotationElement {
    */
   _bindJSAction(link, { actions, id, overlaidText }) {
     link.href = this.linkService.getAnchorUrl("");
-    const map = new Map([
-      ["Action", "onclick"],
-      ["Mouse Enter", "onmouseenter"],
-      ["Mouse Exit", "onmouseleave"],
-      ["Mouse Up", "onmouseup"],
-      ["Mouse Down", "onmousedown"],
-      ["Focus", "onfocus"],
-      ["Blur", "onblur"],
-    ]);
-    for (const name of actions.keys()) {
-      const jsName = map.get(name);
-      if (!jsName) {
-        continue;
-      }
-      link[jsName] = event => {
-        this._dispatchDOMEventInSandbox({ id, name }, event);
-        return false;
-      };
-    }
+    this.#bindJSEvents(link, { actions, id });
     if (overlaidText) {
       link.title = overlaidText;
     }
@@ -2767,10 +2772,13 @@ class PushButtonWidgetAnnotationElement extends LinkAnnotationElement {
     container.classList.add("buttonWidgetAnnotation", "pushButton");
 
     const linkElement = container.lastChild;
-    if (this.enableScripting && this.hasJSActions && linkElement) {
-      this._setDefaultPropertiesFromJS(linkElement);
+    if (this.enableScripting && this.hasJSActions) {
+      // A button without any action can still be updated by a script.
+      const element = linkElement ?? container;
+      element.setAttribute("data-element-id", this.data.id);
+      this._setDefaultPropertiesFromJS(element);
 
-      linkElement.addEventListener("updatefromsandbox", jsEvent => {
+      element.addEventListener("updatefromsandbox", jsEvent => {
         this._dispatchEventFromSandbox({}, jsEvent);
       });
     }

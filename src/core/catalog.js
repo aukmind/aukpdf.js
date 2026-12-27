@@ -1831,6 +1831,8 @@ class Catalog {
           } else if (action.has("U")) {
             // MouseUp
             action = action.get("U");
+          } else {
+            action = null;
           }
         }
       }
@@ -2013,7 +2015,7 @@ class Catalog {
           }
         /* falls through */
         default:
-          if (actionName === "JavaScript" || actionName === "SubmitForm") {
+          if (["Hide", "JavaScript", "SubmitForm"].includes(actionName)) {
             // Don't bother the user with a warning for actions that require
             // scripting support, since those will be handled separately.
             break;

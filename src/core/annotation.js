@@ -40,6 +40,7 @@ import {
 import {
   collectActions,
   escapeString,
+  getFieldName,
   getInheritableProperty,
   getModificationDate,
   getParentToUpdate,
@@ -886,7 +887,7 @@ class Annotation {
       }
 
       this.data.actions = collectActions(xref, dict, AnnotationActionEventType);
-      this.data.fieldName = this._constructFieldName(dict);
+      this.data.fieldName = getFieldName(dict);
       this.data.pageIndex = params.pageIndex;
     }
 
@@ -1545,64 +1546,6 @@ class Annotation {
   }
 
   /**
-   * Construct the (fully qualified) field name from the (partial) field
-   * names of the field and its ancestors.
-   * @private
-   * @memberof Annotation
-   * @param {Dict} dict - Complete widget annotation dictionary
-   * @returns {string}
-   */
-  _constructFieldName(dict) {
-    // Both the `Parent` and `T` fields are optional. While at least one of
-    // them should be provided, bad PDF generators may fail to do so.
-    if (!dict.has("T") && !dict.has("Parent")) {
-      warn("Unknown field name, falling back to empty field name.");
-      return "";
-    }
-
-    // If no parent exists, the partial and fully qualified names are equal.
-    if (!dict.has("Parent")) {
-      return stringToPDFString(dict.get("T"));
-    }
-
-    // Form the fully qualified field name by appending the partial name to
-    // the parent's fully qualified name, separated by a period.
-    const fieldName = [];
-    if (dict.has("T")) {
-      fieldName.unshift(stringToPDFString(dict.get("T")));
-    }
-
-    let loopDict = dict;
-    const visited = new RefSet();
-    if (dict.objId) {
-      visited.put(dict.objId);
-    }
-    while (loopDict.has("Parent")) {
-      loopDict = loopDict.get("Parent");
-      if (
-        !(loopDict instanceof Dict) ||
-        (loopDict.objId && visited.has(loopDict.objId))
-      ) {
-        // Even though it is not allowed according to the PDF specification,
-        // bad PDF generators may provide a `Parent` entry that is not a
-        // dictionary, but `null` for example (issue 8143).
-        //
-        // If parent has been already visited, it means that we're
-        // in an infinite loop.
-        break;
-      }
-      if (loopDict.objId) {
-        visited.put(loopDict.objId);
-      }
-
-      if (loopDict.has("T")) {
-        fieldName.unshift(stringToPDFString(loopDict.get("T")));
-      }
-    }
-    return fieldName.join(".");
-  }
-
-  /**
    * Encode the embedded content's reference in the id so it can be
    * re-fetched from the xref on demand (see `Catalog.attachmentContent`)
    * instead of being cached where `cleanup` would wipe it. The file-spec is
@@ -2056,7 +1999,7 @@ class WidgetAnnotation extends Annotation {
     this._needAppearances = params.needAppearances;
 
     if (data.fieldName === undefined) {
-      data.fieldName = this._constructFieldName(dict);
+      data.fieldName = getFieldName(dict);
     }
 
     if (data.actions === undefined) {

@@ -401,6 +401,92 @@ function escapeString(str) {
   });
 }
 
+/**
+ * Construct the (fully qualified) field name from the (partial) field
+ * names of the field and its ancestors.
+ * @param {Dict} dict - Complete widget annotation dictionary
+ * @returns {string}
+ */
+function getFieldName(dict) {
+  // Both the `Parent` and `T` fields are optional. While at least one of
+  // them should be provided, bad PDF generators may fail to do so.
+  if (!dict.has("T") && !dict.has("Parent")) {
+    warn("Unknown field name, falling back to empty field name.");
+    return "";
+  }
+
+  // If no parent exists, the partial and fully qualified names are equal.
+  if (!dict.has("Parent")) {
+    return stringToPDFString(dict.get("T"));
+  }
+
+  // Form the fully qualified field name by appending the partial name to
+  // the parent's fully qualified name, separated by a period.
+  const fieldName = [];
+  if (dict.has("T")) {
+    fieldName.unshift(stringToPDFString(dict.get("T")));
+  }
+
+  let loopDict = dict;
+  const visited = new RefSet();
+  if (dict.objId) {
+    visited.put(dict.objId);
+  }
+  while (loopDict.has("Parent")) {
+    loopDict = loopDict.get("Parent");
+    if (
+      !(loopDict instanceof Dict) ||
+      (loopDict.objId && visited.has(loopDict.objId))
+    ) {
+      // Even though it is not allowed according to the PDF specification,
+      // bad PDF generators may provide a `Parent` entry that is not a
+      // dictionary, but `null` for example (issue 8143).
+      //
+      // If parent has been already visited, it means that we're
+      // in an infinite loop.
+      break;
+    }
+    if (loopDict.objId) {
+      visited.put(loopDict.objId);
+    }
+
+    if (loopDict.has("T")) {
+      fieldName.unshift(stringToPDFString(loopDict.get("T")));
+    }
+  }
+  return fieldName.join(".");
+}
+
+/**
+ * Convert a /Hide action into a script, in order to run it in sequence with the
+ * JavaScript actions of the same event.
+ */
+function getHideScript(action, xref) {
+  const targets = action.get("T");
+  const names = [];
+  for (const rawTarget of Array.isArray(targets) ? targets : [targets]) {
+    const target = xref.fetchIfRef(rawTarget);
+    if (typeof target === "string") {
+      names.push(stringToPDFString(target));
+    } else if (
+      target instanceof Dict &&
+      getInheritableProperty({ dict: target, key: "FT" })
+    ) {
+      names.push(getFieldName(target));
+    } else {
+      warn("Hide action: only the form fields are supported.");
+    }
+  }
+  if (names.length === 0) {
+    return null;
+  }
+  return (
+    `for (const name of ${JSON.stringify(names)}) { ` +
+    "const field = this.getField(name); " +
+    `if (field) { field.hidden = ${action.get("H") !== false}; } }`
+  );
+}
+
 function _collectJS(entry, xref, list, parents) {
   if (!entry) {
     return;
@@ -421,7 +507,12 @@ function _collectJS(entry, xref, list, parents) {
       _collectJS(element, xref, list, parents);
     }
   } else if (entry instanceof Dict) {
-    if (isName(entry.get("S"), "JavaScript")) {
+    if (isName(entry.get("S"), "Hide")) {
+      const script = getHideScript(entry, xref);
+      if (script) {
+        list.push(script);
+      }
+    } else if (isName(entry.get("S"), "JavaScript")) {
       const js = entry.get("JS");
       let code;
       if (js instanceof BaseStream) {
@@ -782,6 +873,7 @@ export {
   encodeToXmlString,
   escapePDFName,
   escapeString,
+  getFieldName,
   getInheritableProperty,
   getLookupTableFactory,
   getModificationDate,
