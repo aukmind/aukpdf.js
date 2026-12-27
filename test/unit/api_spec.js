@@ -13837,6 +13837,42 @@ small scripts as well as for`);
         await newLoadingTask.destroy();
       });
 
+      it("keeps the entries of the catalog (issue 22125)", async function () {
+        const xmp =
+          '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF ' +
+          'xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+          '<rdf:Description xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" ' +
+          'pdfaid:part="2"><pdfaid:conformance>B</pdfaid:conformance>' +
+          "<dc:format>Caf\xc3\xa9</dc:format></rdf:Description></rdf:RDF>" +
+          "</x:xmpmeta>";
+        const loadingTask = getDocument({
+          data: buildSinglePagePdf(
+            "/MediaBox [0 0 100 100]",
+            [streamObject(xmp, "/Type /Metadata /Subtype /XML")],
+            "/Lang (fr) /MarkInfo << /Marked true >> /PageMode /UseOC " +
+              "/PageLayout /TwoColumnLeft /Metadata 4 0 R " +
+              "/ViewerPreferences << /HideToolbar true >>"
+          ),
+        });
+        const pdfDoc = await loadingTask.promise;
+        const data = await pdfDoc.extractPages([{ document: null }]);
+        await loadingTask.destroy();
+
+        const newLoadingTask = getDocument({ data });
+        const newPdfDoc = await newLoadingTask.promise;
+        const { info, metadata } = await newPdfDoc.getMetadata();
+        expect(info.Language).toEqual("fr");
+        expect(metadata.get("dc:format")).toEqual("Caf\u00e9");
+        expect(metadata.getRaw()).not.toMatch(/pdfaid:(part|conformance)/);
+        expect((await newPdfDoc.getMarkInfo()).get("Marked")).toBeTrue();
+        expect(await newPdfDoc.getPageMode()).toEqual("UseOC");
+        expect(await newPdfDoc.getPageLayout()).toEqual("TwoColumnLeft");
+        expect(
+          (await newPdfDoc.getViewerPreferences()).get("HideToolbar")
+        ).toBeTrue();
+        await newLoadingTask.destroy();
+      });
+
       it("should merge two PDFs with page included ranges", async function () {
         const loadingTask = getDocument(
           buildGetDocumentParams("tracemonkey.pdf")

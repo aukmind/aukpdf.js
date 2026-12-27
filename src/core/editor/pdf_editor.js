@@ -25,6 +25,7 @@ import {
   isArrayEqual,
   makeArr,
   stringToBytes,
+  utf8StringToString,
 } from "../../shared/util.js";
 import {
   deepCompare,
@@ -60,6 +61,10 @@ const INFO_CONFORMANCE_KEYS = [
   "GTS_PDFXConformance",
   "ISO_PDFEVersion",
 ];
+
+// The same kind of claims, as XMP attributes or elements.
+const XMP_CONFORMANCE_PATTERN =
+  /\s(?:pdfaid|pdfuaid|pdfxid|pdfe):\w+\s*=\s*(?:"[^"]*"|'[^']*')|<((?:pdfaid|pdfuaid|pdfxid|pdfe):\w+)>[^<]*<\/\1>/g;
 
 class PageData {
   constructor(page, documentData) {
@@ -3163,6 +3168,51 @@ class PDFEditor {
     this.#makeDestinationsTree();
     this.#makeStructTree();
     await this.#makeOutline();
+    await this.#copyCatalogEntries();
+  }
+
+  /**
+   * Keep the entries describing the document itself and not its pages.
+   * @returns {Promise<void>}
+   */
+  async #copyCatalogEntries() {
+    const documentData = this.#getSingleDocumentData();
+    if (!documentData) {
+      return;
+    }
+    const { xref } = documentData.document;
+    this.currentDocument = documentData;
+    for (const key of [
+      "Lang",
+      "MarkInfo",
+      "OutputIntents",
+      "PageLayout",
+      "PageMode",
+      "ViewerPreferences",
+    ]) {
+      const value = await this.#collectDependencies(
+        xref.root.getRaw(key),
+        true,
+        xref
+      );
+      this.rootDict.setIfDefined(key, value);
+    }
+    this.currentDocument = null;
+
+    const { metadata } = documentData.document.catalog;
+    if (metadata && xref.encrypt?.encryptMetadata !== false) {
+      const dict = new Dict();
+      dict.setIfName("Type", "Metadata");
+      dict.setIfName("Subtype", "XML");
+      const ref = this.newRef;
+      this.xref[ref.num] = new StringStream(
+        utf8StringToString(
+          metadata.rawData.replaceAll(XMP_CONFORMANCE_PATTERN, "")
+        ),
+        dict
+      );
+      this.rootDict.set("Metadata", ref);
+    }
   }
 
   /**
