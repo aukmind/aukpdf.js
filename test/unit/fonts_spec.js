@@ -332,7 +332,12 @@ describe("Font", () => {
       }
       return concat(parts);
     }
-    function loadFont(numGlyphs, cmapSubtable, glyphs = null) {
+    function loadFont(
+      numGlyphs,
+      cmapSubtable,
+      glyphs = null,
+      { cmapTable, ...properties } = {}
+    ) {
       const head = concat([
         u32(0x00010000),
         u32(0x00010000),
@@ -417,14 +422,9 @@ describe("Font", () => {
         u32(0),
       ]);
       // Use (3, 1): readCmapTable does not select (3, 10) subtables.
-      const cmap = concat([
-        u16(0),
-        u16(1),
-        u16(3),
-        u16(1),
-        u32(12),
-        cmapSubtable,
-      ]);
+      const cmap =
+        cmapTable ??
+        concat([u16(0), u16(1), u16(3), u16(1), u32(12), cmapSubtable]);
 
       const tables = [
         ["cmap", cmap],
@@ -489,6 +489,7 @@ describe("Font", () => {
           toUnicode: new IdentityToUnicodeMap(0, 0xffff),
           widths: [],
           defaultWidth: 0,
+          ...properties,
         },
         { fontExtraProperties: false }
       );
@@ -526,6 +527,45 @@ describe("Font", () => {
         const mappedGlyphId = ids ? ids[fontChar - start] : fontChar;
         expect((mappedGlyphId + idDelta) & 0xffff).toBe(glyphId);
       }
+    });
+
+    it("uses the Unicode cmap for what's not in the Mac one (issue 10702)", () => {
+      const glyph = new Uint8Array([
+        0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0x37, 1, 1, 0,
+      ]);
+      // Format 6: "A" is glyph 1, and 0xd2 glyph 2.
+      const subtable = concat([
+        u16(6),
+        u16(10 + 2 * 146),
+        u16(0),
+        u16(0x41),
+        u16(146),
+        u16(1),
+        new Uint8Array(2 * 144),
+        u16(2),
+      ]);
+      const cmapTable = concat([
+        u16(0),
+        u16(2),
+        u16(0),
+        u16(3),
+        u32(20),
+        u16(1),
+        u16(0),
+        u32(20),
+        subtable,
+      ]);
+      const font = loadFont(3, null, [new Uint8Array(0), glyph, glyph], {
+        cmapTable,
+        flags: 32,
+        hasEncoding: true,
+        baseEncodingName: "WinAnsiEncoding",
+      });
+
+      // The Mac code 0xd2 is quotedblleft, 0x93 in WinAnsiEncoding. Ograve is
+      // 0xd2 in WinAnsiEncoding and in Unicode, but 0xf1 in
+      // MacRomanEncoding.
+      expect([...font.toFontChar.keys()]).toEqual([0x41, 0x93, 0xd2]);
     });
 
     function getGlyphBBox(font, charCode = 0x41) {

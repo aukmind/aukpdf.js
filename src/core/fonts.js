@@ -1872,7 +1872,7 @@ class Font {
           // Continue the loop since there still may be a higher priority
           // table.
         } else if (platformId === 1 && encodingId === 0) {
-          useTable = true;
+          useTable = !preferFullUnicode || !potentialTable;
           // Continue the loop since there still may be a higher priority
           // table.
         } else if (
@@ -3273,6 +3273,7 @@ class Font {
         encodingId: cmapEncodingId,
         mappings: cmapMappings,
       } = readCmapTable();
+      const notInMacTable = new Map();
       let baseEncoding = [],
         forcePostTable = false;
       if (
@@ -3344,6 +3345,9 @@ class Font {
             charCodeToGlyphId.set(charCode, mapping.glyphId);
             break;
           }
+          if (cmapPlatformId === 1 && !charCodeToGlyphId.has(charCode)) {
+            notInMacTable.set(charCode, glyphsUnicodeMap[standardGlyphName]);
+          }
         }
       } else if (cmapPlatformId === 0) {
         // Default Unicode semantics, use the charcodes as is.
@@ -3393,6 +3397,20 @@ class Font {
           const glyphId = properties.glyphNames.indexOf(glyphName);
           if (glyphId > 0 && hasGlyph(glyphId)) {
             charCodeToGlyphId.set(i, glyphId);
+          }
+        }
+      }
+
+      if (notInMacTable.size) {
+        const { platformId, mappings } = readCmapTable(
+          /* preferFullUnicode = */ true
+        );
+        if (platformId !== 1) {
+          for (const [charCode, unicode] of notInMacTable) {
+            const glyphId = mappings.find(m => m.charCode === unicode)?.glyphId;
+            if (glyphId && !charCodeToGlyphId.has(charCode)) {
+              charCodeToGlyphId.set(charCode, glyphId);
+            }
           }
         }
       }
