@@ -331,6 +331,25 @@ chrome.webNavigation.onBeforeNavigate.addListener(
   }
 );
 
+// A local PDF file dropped onto a tab can't be redirected to the viewer by
+// declarativeNetRequest: Chrome blocks that navigation (#19890).
+// The extension itself is allowed to open the viewer in the tab though.
+chrome.webNavigation.onErrorOccurred.addListener(
+  function ({ error, frameId, tabId, url }) {
+    const dnrUrl = VIEWER_URL + "?DNR:";
+    if (
+      frameId === 0 &&
+      error === "net::ERR_BLOCKED_BY_CLIENT" &&
+      url.startsWith(dnrUrl + "file://")
+    ) {
+      chrome.tabs.update(tabId, {
+        url: getViewerURL(url.slice(dnrUrl.length)),
+      });
+    }
+  },
+  { url: [{ urlPrefix: VIEWER_URL }] }
+);
+
 chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
   if (message && message.action === "getParentOrigin") {
     // getParentOrigin is used to determine whether it is safe to embed a
