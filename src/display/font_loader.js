@@ -21,8 +21,8 @@ import {
   shadow,
   warn,
 } from "../shared/util.js";
+import { serializeFontFamily, unescapeCSSString } from "../shared/css_utils.js";
 import { makePathFromDrawOPS } from "./display_utils.js";
-import { serializeFontFamily } from "../shared/css_utils.js";
 
 class FontLoader {
   #nativeFontFaces = new Set();
@@ -473,6 +473,14 @@ class FontLoader {
   }
 }
 
+/**
+ * Firefox parses the family given to `FontFace` as CSS, but Chromium uses it
+ * as is, hence there the quotes would be a part of the name.
+ */
+function isFontFamilyParsed() {
+  return new FontFace('"a"', "local(a)").family === "a";
+}
+
 class FontFaceObject {
   #compiledPaths = new Map();
 
@@ -530,7 +538,14 @@ class FontFaceObject {
       return null;
     }
     const { family, css } = this.#getFontFaceProperties();
-    const nativeFontFace = new FontFace(family, data, css);
+    const isSerialized = !this.generatedFontName && this.cssFontInfo;
+    const nativeFontFace = new FontFace(
+      isSerialized && !isFontFamilyParsed()
+        ? unescapeCSSString(family)
+        : family,
+      data,
+      css
+    );
 
     if (!this.generatedFontName) {
       this._inspectFont?.(this);

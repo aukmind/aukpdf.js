@@ -73,4 +73,23 @@ function serializeFontFamily(fontFamily) {
   return `"${escaped}"`;
 }
 
-export { CONTROL_CHAR_REGEXP, serializeFontFamily };
+/**
+ * Gets the actual name from a value returned by `serializeFontFamily`.
+ * @param {string} str
+ * @returns {string}
+ */
+function unescapeCSSString(str) {
+  return str
+    .slice(1, -1)
+    .replaceAll(/\\(?:([\da-f]{1,6})\s?|(.))/giu, (_, hex, char) => {
+      if (!hex) {
+        return char;
+      }
+      const code = parseInt(hex, 16);
+      const isValid =
+        code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff);
+      return isValid ? String.fromCodePoint(code) : "\ufffd";
+    });
+}
+
+export { CONTROL_CHAR_REGEXP, serializeFontFamily, unescapeCSSString };

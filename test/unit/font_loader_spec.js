@@ -221,16 +221,42 @@ describe("font_loader", function () {
       }
     });
 
-    it("uses the same font family in both font loading paths", function () {
-      globalThis.FontFace = function MockFontFace(family) {
-        this.family = family;
-      };
-      for (const fontFamily of [`"Foo Bar"`, "Foo-Bar", "serif"]) {
-        const font = createFontFaceObject(fontFamily);
+    it("registers a font family that CSS can use", async function () {
+      if (isNodeJS) {
+        pending("Requires browser font loading.");
+      }
+      const data = buildTextLayerFont(new Map([[0x41, 500]]), 0.8);
 
-        expect(font.createNativeFontFace().family).toEqual(
-          getFontFamily(font.createFontFaceRule())
-        );
+      for (const fontFamily of [
+        "Foo-Bar",
+        `"Foo Bar"`,
+        "Foo  Bar",
+        "3 of 9 Barcode",
+        "foo, bar",
+        "serif",
+        "inherit",
+        String.raw`Foo"Bar\Baz`,
+        String.raw`"Foo\"Bar\\Baz"`,
+        String.raw`"Foo\42 ar"`,
+        "Foo\\",
+        "Foo\fBar",
+        String.raw`"Foo\ffffff"`,
+      ]) {
+        const loader = new FontLoader({});
+        const font = createFont({
+          data,
+          cssFontInfo: { fontFamily, fontWeight: "400", italicAngle: 0 },
+        });
+        const family = getFontFamily(font.createFontFaceRule());
+
+        expect((await document.fonts.load(`10px ${family}`, "A")).length)
+          .withContext(fontFamily)
+          .toEqual(0);
+        await loader.bind(font);
+        expect((await document.fonts.load(`10px ${family}`, "A")).length)
+          .withContext(fontFamily)
+          .toEqual(1);
+        loader.clear();
       }
     });
 

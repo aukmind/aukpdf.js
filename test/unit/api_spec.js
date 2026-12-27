@@ -1846,6 +1846,34 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    it("uses the fonts of an XFA document", async function () {
+      if (isNodeJS) {
+        pending("Requires browser font loading.");
+      }
+      const loadingTask = getDocument(
+        buildGetDocumentParams("xfa_without_dr_fonts.pdf", { enableXfa: true })
+      );
+      const doc = await loadingTask.promise;
+      const page = await doc.getPage(1);
+
+      const families = new Set();
+      (function walk({ attributes, children }) {
+        const fontFamily = attributes?.style?.fontFamily;
+        if (fontFamily) {
+          families.add(fontFamily);
+        }
+        children?.forEach(walk);
+      })(await page.getXfa());
+
+      expect(families.size).toBeGreaterThan(0);
+      for (const family of families) {
+        const fontFaces = await document.fonts.load(`10px ${family}`);
+        expect(fontFaces.length).withContext(family).toEqual(1);
+      }
+
+      await loadingTask.destroy();
+    });
+
     it("gets page", async function () {
       const data = await pdfDocument.getPage(1);
       expect(data).toBeInstanceOf(PDFPageProxy);
