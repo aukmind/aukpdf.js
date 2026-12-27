@@ -283,21 +283,22 @@ class CanvasExtraState {
     return clone;
   }
 
-  getPathBoundingBox(pathType = PathType.FILL, transform = null) {
+  getPathBoundingBox(pathType = PathType.FILL, ctx = null) {
     const box = this.minMax.slice();
     if (pathType === PathType.STROKE) {
-      if (!transform) {
-        unreachable("Stroke bounding box must include transform.");
-      }
-      // Stroked paths can be outside of the path bounding box by 1/2 the line
-      // width.
-      Util.singularValueDecompose2dScale(transform, XY);
-      const xStrokePad = (XY[0] * this.lineWidth) / 2;
-      const yStrokePad = (XY[1] * this.lineWidth) / 2;
-      box[0] -= xStrokePad;
-      box[1] -= yStrokePad;
-      box[2] += xStrokePad;
-      box[3] += yStrokePad;
+      // The joins and caps can go further than half the line width, which is at
+      // least one pixel. Add one pixel for the anti-aliasing.
+      Util.singularValueDecompose2dScale(getCurrentTransform(ctx), XY);
+      const extent = ctx.lineJoin === "miter" ? ctx.miterLimit : 1;
+      const pad =
+        (Math.max(XY[0] * this.lineWidth, XY[1] * this.lineWidth, 1) *
+          Math.max(extent, Math.SQRT2)) /
+          2 +
+        1;
+      box[0] -= pad;
+      box[1] -= pad;
+      box[2] += pad;
+      box[3] += pad;
     }
     return box;
   }
@@ -316,11 +317,8 @@ class CanvasExtraState {
     this.minMax.set(F32_BBOX_INIT, 0);
   }
 
-  getClippedPathBoundingBox(pathType = PathType.FILL, transform = null) {
-    return Util.intersect(
-      this.clipBox,
-      this.getPathBoundingBox(pathType, transform)
-    );
+  getClippedPathBoundingBox(pathType = PathType.FILL, ctx = null) {
+    return Util.intersect(this.clipBox, this.getPathBoundingBox(pathType, ctx));
   }
 }
 
@@ -2328,10 +2326,7 @@ class CanvasGraphics {
       this.consumePath(
         opIdx,
         path,
-        this.current.getClippedPathBoundingBox(
-          PathType.STROKE,
-          getCurrentTransform(this.ctx)
-        )
+        this.current.getClippedPathBoundingBox(PathType.STROKE, ctx)
       );
     }
 
@@ -4231,7 +4226,7 @@ class CanvasGraphics {
     if (this.pendingClip) {
       this.current.updateClipFromPath();
     }
-    if (!this.pendingClip) {
+    if (!this.pendingClip && clipBox !== null) {
       this.compose(clipBox);
     }
     const ctx = this.ctx;

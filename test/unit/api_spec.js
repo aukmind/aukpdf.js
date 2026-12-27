@@ -10553,6 +10553,85 @@ have written that much by now. So, here’s to squashing bugs.`);
       }
     });
 
+    describe("paths under a soft mask", function () {
+      const CLIP = "50 50 100 100 re W n ";
+      const BLUE_SQUARE = " 0 0 1 rg 90 90 20 20 re f";
+      const WHITE = [255, 255, 255];
+      const RED = [255, 127, 127];
+      const BLUE = [127, 127, 255];
+
+      async function renderWithSoftMask(content) {
+        const loadingTask = getDocument({
+          data: buildSinglePagePdf(
+            "/MediaBox [0 0 200 200] /Contents 4 0 R /Resources << " +
+              "/ExtGState << /GS0 << /SMask << /S /Luminosity /G 5 0 R >> >> " +
+              ">> >>",
+            [
+              streamObject(`/GS0 gs 1 0 0 RG 1 0 0 rg ${content}`),
+              streamObject(
+                "0.5 g 0 0 200 200 re f",
+                "/Type /XObject /Subtype /Form /BBox [0 0 200 200] " +
+                  "/Group << /S /Transparency /CS /DeviceGray >>"
+              ),
+            ]
+          ),
+          disableWorkerRendering: true,
+        });
+        const pdfDoc = await loadingTask.promise;
+        const pdfPage = await pdfDoc.getPage(1);
+        const viewport = pdfPage.getViewport({ scale: 1 });
+        const { context } = pdfDoc.canvasFactory.create(200, 200);
+        let drawImageCount = 0;
+        const { drawImage } = context;
+        context.drawImage = (...args) => {
+          drawImageCount++;
+          drawImage.apply(context, args);
+        };
+        await pdfPage.render({ canvas: null, canvasContext: context, viewport })
+          .promise;
+        const { data } = context.getImageData(0, 0, 200, 200);
+        await loadingTask.destroy();
+        return {
+          drawImageCount,
+          getPixel(x, y) {
+            const offset = ((200 - y) * 200 + x) * 4;
+            return Array.from(data.subarray(offset, offset + 3));
+          },
+        };
+      }
+
+      it("doesn't composite strokes outside of the clip", async function () {
+        const hidden = `2 w ${"10 0 m 10 200 l S ".repeat(5)}`;
+        const { drawImageCount } = await renderWithSoftMask(CLIP + BLUE_SQUARE);
+        const result = await renderWithSoftMask(CLIP + hidden + BLUE_SQUARE);
+        expect(drawImageCount).toBeGreaterThan(0);
+        expect(result.drawImageCount).toEqual(drawImageCount);
+        expect(result.getPixel(100, 100)).toEqual(BLUE);
+      });
+
+      for (const [title, stroke, x, y] of [
+        ["a thick line", "40 w 35 0 m 35 200 l S", 52, 80],
+        ["a miter join", "20 w 10 M 0 90 m 40 100 l 0 110 l S", 60, 100],
+      ]) {
+        it(`draws the visible part of ${title} outside of the clip`, async function () {
+          const { getPixel } = await renderWithSoftMask(
+            CLIP + stroke + BLUE_SQUARE
+          );
+          expect(getPixel(x, y)).toEqual(RED);
+          expect(getPixel(45, y)).toEqual(WHITE);
+          expect(getPixel(100, 100)).toEqual(BLUE);
+        });
+      }
+
+      it("clips to the path of a stroke outside of the clip", async function () {
+        const { getPixel } = await renderWithSoftMask(
+          `q ${CLIP} 2 w 0 0 30 30 re W S 60 60 60 60 re f Q ${BLUE_SQUARE}`
+        );
+        expect(getPixel(70, 70)).toEqual(WHITE);
+        expect(getPixel(100, 100)).toEqual(BLUE);
+      });
+    });
+
     async function checkTransferFunction(disableWorkerRendering) {
       // Browser main-thread rendering uses SVG transfer filters when supported.
       // Node.js and renderer workers use the JavaScript fallback.

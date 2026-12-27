@@ -256,7 +256,7 @@ class RadialAxialShadingPattern extends BaseShadingPattern {
 
       const ownerBBox = owner.current.getClippedPathBoundingBox(
         pathType,
-        getCurrentTransform(ctx)
+        ctx
       ) || [0, 0, 0, 0];
       // Fill and stroke patterns use the owner's base transform.
       const transform = this.matrix
