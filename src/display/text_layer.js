@@ -40,7 +40,9 @@ import { yieldToEventLoop } from "./display_utils.js";
  *   `getTextContent` method. Pass `{ includeTextLayerFonts: true }` to them
  *   for the text to match the PDF glyphs.
  * @property {HTMLElement} container - The DOM node that will contain the text
- *   runs.
+ *   runs. Its `lang` attribute is set to the language of the PDF document, if
+ *   there's one. Otherwise, set `lang` when it differs from the language of the
+ *   HTML document and the container isn't in it yet.
  * @property {PageViewport} viewport - The target viewport to properly layout
  *   the text runs.
  * @property {TextLayerImages} [images] - An optional TextLayerImages instance
@@ -78,8 +80,6 @@ class TextLayer {
   #fonts = new Map();
 
   #imagesHandler = null;
-
-  #lang = null;
 
   #lastTextDiv = null;
 
@@ -228,7 +228,9 @@ class TextLayer {
           this.#capability.resolve();
           break;
         }
-        this.#lang ??= value.lang;
+        if (value.lang) {
+          this.#rootContainer.lang = value.lang;
+        }
         Object.assign(this.#styleCache, value.styles);
         const fontsPromise = this.#loadFonts(value.styles);
         if (fontsPromise) {
@@ -606,7 +608,7 @@ class TextLayer {
       return this.#ctx;
     }
     const ownerDocument = this.#ownerDocument;
-    const lang = this.#lang || "";
+    const lang = this.#rootContainer.closest("[lang]")?.lang;
     const contexts = TextLayer.#canvasContexts.getOrInsertComputed(
       ownerDocument,
       makeMap
@@ -627,10 +629,9 @@ class TextLayer {
       canvas.style.cssText =
         "position:absolute;top:0;left:0;width:0;height:0;display:none;" +
         "letter-spacing:normal;word-spacing:normal";
-      // Without a language, the canvas must inherit the document's one, as
-      // the text layer does: an empty lang attribute would instead declare
-      // the language unknown, which can resolve to other fonts.
-      if (lang) {
+      // Otherwise the canvas inherits the document's language, as the text
+      // layer does. An empty `lang` means unknown and can use other fonts.
+      if (lang !== undefined) {
         canvas.lang = lang;
       }
       ownerDocument.body.append(canvas);

@@ -478,6 +478,11 @@ class PDFPageView extends BasePDFPageView {
     if (this.renderingState !== RenderingStates.FINISHED) {
       return false; // The rendering has been cancelled.
     }
+    // The text is measured before the layer is added to the page.
+    const langElement = this.div.closest("[lang]:not(:root)");
+    if (langElement) {
+      this.textLayer.div.lang = langElement.lang;
+    }
     let error = null;
     try {
       await this.textLayer.render({

@@ -13,7 +13,11 @@
  * limitations under the License.
  */
 
-import { AbortException, isNodeJS } from "../../src/shared/util.js";
+import {
+  AbortException,
+  AnnotationMode,
+  isNodeJS,
+} from "../../src/shared/util.js";
 import {
   buildGetDocumentParams,
   buildTextPdf,
@@ -27,6 +31,9 @@ import { EventBus } from "../../web/event_utils.js";
 import { getDocument } from "../../src/display/api.js";
 import { OutputScale } from "../../src/display/output_scale.js";
 import { PageViewport } from "../../src/display/page_viewport.js";
+import { PDFFindController } from "../../web/pdf_find_controller.js";
+import { PDFPageView } from "../../web/pdf_page_view.js";
+import { SimpleLinkService } from "../../web/pdf_link_service.js";
 import { TextHighlighter } from "../../web/text_highlighter.js";
 import { yieldToEventLoop } from "../../src/display/display_utils.js";
 
@@ -985,5 +992,108 @@ describe("textLayer", function () {
 
     TextLayer.cleanup();
     await loadingTask.destroy();
+  });
+
+  describe("language", function () {
+    function getMeasuringLanguages(before) {
+      return [...document.querySelectorAll("body > canvas")]
+        .filter(canvas => !before.has(canvas))
+        .map(canvas => canvas.getAttribute("lang"));
+    }
+
+    const styles = {
+      g_d0_f1: { ascent: 0.75, descent: -0.25, fontFamily: "sans-serif" },
+    };
+    const items = [
+      {
+        str: "Hello World",
+        dir: "ltr",
+        width: 55,
+        height: 10,
+        transform: [10, 0, 0, 10, 50, 700],
+        fontName: "g_d0_f1",
+        hasEOL: false,
+      },
+    ];
+    let host, before;
+
+    beforeEach(function () {
+      if (isNodeJS) {
+        pending("document.createElement is not supported in Node.js.");
+      }
+      TextLayer.cleanup();
+      before = new Set(document.querySelectorAll("body > canvas"));
+      host = document.createElement("div");
+      document.body.append(host);
+    });
+
+    afterEach(function () {
+      host?.remove();
+      TextLayer.cleanup();
+    });
+
+    for (const [title, hostLang, pdfLang, expected] of [
+      ["the language of the container's ancestor", "ja", null, "ja"],
+      ["an ancestor's unknown language", "", null, ""],
+      ["the PDF's language, whatever the page's one", "ko", "ja", "ja"],
+    ]) {
+      it(`measures and draws text in ${title}`, async function () {
+        host.lang = hostLang;
+        const container = createTextLayerContainer();
+        host.append(container);
+        const textLayer = new TextLayer({
+          textContentSource: { items, styles, lang: pdfLang },
+          container,
+          viewport: createViewport(),
+        });
+        await textLayer.render();
+
+        expect(getMeasuringLanguages(before)).toEqual([expected]);
+        const [span] = textLayer.textDivs;
+        expect(span.closest("[lang]").lang).toEqual(expected);
+      });
+    }
+
+    it("measures text in the language around a page view", async function () {
+      host.lang = "ja";
+      const loadingTask = getDocument(buildGetDocumentParams("basicapi.pdf"));
+      const pdfDocument = await loadingTask.promise;
+      const pdfPage = await pdfDocument.getPage(1);
+      // Only text without a generated font is measured.
+      spyOn(pdfPage, "streamTextContent").and.returnValue(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue({ items, styles, lang: null });
+            controller.close();
+          },
+        })
+      );
+      const eventBus = new EventBus();
+      const linkService = new SimpleLinkService();
+      const pageView = new PDFPageView({
+        container: host,
+        eventBus,
+        id: 1,
+        scale: 1,
+        defaultViewport: pdfPage.getViewport({ scale: 1 }),
+        annotationMode: AnnotationMode.DISABLE,
+        l10n: { pause() {}, resume() {} },
+        layerProperties: {
+          findController: new PDFFindController({ eventBus, linkService }),
+          linkService,
+        },
+      });
+      pageView.setPdfPage(pdfPage);
+      const { promise, resolve } = Promise.withResolvers();
+      eventBus.on("textlayerrendered", resolve);
+      await pageView.draw();
+      expect((await promise).error).toBeNull();
+
+      expect(pageView.textLayer.div.textContent).toEqual("Hello World");
+      expect(getMeasuringLanguages(before)).toEqual(["ja"]);
+
+      pageView.destroy();
+      await loadingTask.destroy();
+    });
   });
 });
