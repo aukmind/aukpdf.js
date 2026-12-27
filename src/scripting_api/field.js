@@ -69,6 +69,8 @@ class Field {
 
   #hasDateOrTime;
 
+  #hasTextEntry;
+
   #hasValue;
 
   #id;
@@ -156,6 +158,8 @@ class Field {
     this.#getTerminalChildren = data.getTerminalChildren;
     this.#globalEval = data.globalEval;
     this.#hasDateOrTime = !!data.hasDatetimeHTML;
+    // Changing editable later cannot replace a <select> with a text input.
+    this.#hasTextEntry = !!data.editable;
     this.#hasValue = Object.hasOwn(data, "value");
     this.#id = data.id;
     this.#isChoice = Array.isArray(data.items);
@@ -195,7 +199,11 @@ class Field {
       if (otherWidgets.length > 0) {
         this.#otherWidgetIds = otherWidgets.map(widget => widget.id);
       }
-      if (this.#isChoice && data.currentValueIndices !== undefined) {
+      if (
+        this.#isChoice &&
+        data.currentValueIndices !== undefined &&
+        data.currentValueIndices !== -1
+      ) {
         this.#setChoiceIndices(data.currentValueIndices);
       } else {
         this.#setValue(data.value || "");
@@ -578,13 +586,29 @@ class Field {
       value = value[0];
     }
     // Keep the selected options among the duplicated export values.
-    this.#setChoiceIndices(
-      getOptionIndices(
-        this.#items.map(({ exportValue }) => exportValue),
-        value,
-        keepSelection ? [].concat(this.#currentValueIndices) : []
-      )
+    let indices = getOptionIndices(
+      this.#items.map(({ exportValue }) => exportValue),
+      value,
+      keepSelection ? [].concat(this.#currentValueIndices) : []
     );
+    if (
+      indices.length === 0 &&
+      this.#hasTextEntry &&
+      this.#viewProps.editable &&
+      !this.#viewProps.multipleSelection
+    ) {
+      const index = this.#items.findIndex(
+        ({ displayValue }) => value === displayValue
+      );
+      if (index === -1) {
+        // The user can enter some text which isn't an option.
+        this.#currentValueIndices = -1;
+        this.#value = value;
+        return;
+      }
+      indices = [index];
+    }
+    this.#setChoiceIndices(indices);
   }
 
   get valueAsString() {

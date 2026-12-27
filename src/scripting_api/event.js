@@ -32,7 +32,7 @@ function createEvent(data) {
   return {
     __proto__: EVENT_PROTOTYPE,
     change: data.change || "",
-    changeEx: data.changeEx || null,
+    changeEx: data.changeEx ?? null,
     commitKey: data.commitKey || 0,
     fieldFull: data.fieldFull || false,
     keyDown: data.keyDown || false,
@@ -210,51 +210,60 @@ class EventDispatcher {
       return;
     }
 
-    if (FieldInternals.getIsChoice(source) && !event.willCommit) {
-      // The indices identify the options with duplicated export values: send
-      // the new ones when accepted, else the previous ones.
+    if (event.willCommit) {
+      if (event.rc) {
+        this.#runValidation(source, event);
+      } else {
+        FieldInternals.send(source, {
+          value: "",
+          formattedValue: null,
+          selRange: [0, 0],
+        });
+      }
+      return;
+    }
+
+    if (
+      FieldInternals.getIsChoice(source) &&
+      (savedChange.changeEx !== null || !source.editable)
+    ) {
       if (event.rc) {
         FieldInternals.setIndices(source, baseEvent.changeIndices);
       }
+      // The indices identify the options with duplicated export values.
+      const indices = [].concat(source.currentValueIndices);
+      // Distinguish selection replies from script assignments.
       FieldInternals.send(source, {
-        indices: [].concat(source.currentValueIndices),
+        // Free text in an editable combo box isn't an option.
+        ...(indices.includes(-1)
+          ? { value: FieldInternals.getValue(source) }
+          : { indices }),
+        selection: true,
       });
       return;
     }
 
-    if (event.rc) {
-      if (event.willCommit) {
-        this.#runValidation(source, event);
-      } else {
-        const value = mergeChange(event);
-        FieldInternals.setValue(source, value);
-        let selStart, selEnd;
-        if (
-          event.selStart !== savedChange.selStart ||
-          event.selEnd !== savedChange.selEnd
-        ) {
-          // Selection has been changed by the script so apply the changes.
-          selStart = event.selStart;
-          selEnd = event.selEnd;
-        } else {
-          selEnd = selStart = savedChange.selStart + event.change.length;
-        }
-        FieldInternals.send(source, { value, selRange: [selStart, selEnd] });
-      }
-    } else if (!event.willCommit) {
+    if (!event.rc) {
       FieldInternals.send(source, {
         value: savedChange.value,
         selRange: [savedChange.selStart, savedChange.selEnd],
       });
-    } else {
-      // Entry is not valid (rc == false) and it's a commit
-      // so just clear the field.
-      FieldInternals.send(source, {
-        value: "",
-        formattedValue: null,
-        selRange: [0, 0],
-      });
+      return;
     }
+
+    const value = mergeChange(event);
+    FieldInternals.setValue(source, value);
+    let selStart, selEnd;
+    if (
+      event.selStart !== savedChange.selStart ||
+      event.selEnd !== savedChange.selEnd
+    ) {
+      selStart = event.selStart;
+      selEnd = event.selEnd;
+    } else {
+      selEnd = selStart = savedChange.selStart + event.change.length;
+    }
+    FieldInternals.send(source, { value, selRange: [selStart, selEnd] });
   }
 
   #formatAll() {
