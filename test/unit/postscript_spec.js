@@ -142,6 +142,17 @@ describe("PostScript Type 4 lexer, parser, and Wasm compiler", function () {
   });
 
   // Parser
+  describe("PostScript Type 4 comments", function () {
+    it("skips many comments in linear time", function () {
+      for (const eol of ["\n", "\r"]) {
+        const lexer = new Lexer(`%a${eol}`.repeat(400000) + "42");
+        const start = performance.now();
+        expect(lexer.next().value).toEqual(42);
+        expect(performance.now() - start).toBeLessThan(3000);
+      }
+    });
+  });
+
   describe("PostScript Type 4 parser", function () {
     it("parses an empty program", function () {
       const prog = parsePostScriptFunction("{ }");

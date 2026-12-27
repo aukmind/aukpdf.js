@@ -134,15 +134,15 @@ class Lexer {
     // Sticky regexes: set lastIndex before exec() to match at an exact offset.
     this._numberPattern = /[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/iy;
     this._identifierPattern = /[a-z]+/y;
+    this._eolPattern = /[\n\r]/g;
   }
 
   // Skip a % comment, advancing past the next \n or \r (or to EOF).
   _skipComment() {
-    const lf = this.data.indexOf("\n", this.pos);
-    const cr = this.data.indexOf("\r", this.pos);
-    // Treat a missing EOL as this.len so Math.min picks the one that exists.
-    const eol = Math.min(lf < 0 ? this.len : lf, cr < 0 ? this.len : cr);
-    this.pos = Math.min(eol + 1, this.len);
+    this._eolPattern.lastIndex = this.pos;
+    this.pos = this._eolPattern.test(this.data)
+      ? this._eolPattern.lastIndex
+      : this.len;
   }
 
   _getNumber() {
