@@ -2576,3 +2576,40 @@ describe("Undo the deletion of an ink annotation", () => {
     );
   });
 });
+
+describe("Unselect a drawing right after a page jump", () => {
+  let pages;
+
+  beforeEach(async () => {
+    pages = await loadAndWait("tracemonkey.pdf", ".annotationEditorLayer");
+  });
+
+  afterEach(async () => {
+    await closePages(pages);
+  });
+
+  it("must not throw when the new page has no editor layer yet", async () => {
+    await Promise.all(
+      pages.map(async ([browserName, page]) => {
+        await switchToInk(page);
+        const { x, y } = await getRect(page, ".annotationEditorLayer");
+        await drawLine(page, x + 100, y + 100, x + 150, y + 150);
+        await commit(page);
+
+        const errors = await page.evaluate(() => {
+          const messages = [];
+          window.addEventListener("error", ({ message }) =>
+            messages.push(message)
+          );
+          window.PDFViewerApplication.page = 12;
+          document.activeElement.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+          );
+          return messages;
+        });
+        expect(errors).withContext(`In ${browserName}`).toEqual([]);
+        await waitForNoElement(page, ".selectedEditor");
+      })
+    );
+  });
+});
