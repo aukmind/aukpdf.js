@@ -2421,11 +2421,13 @@ class CanvasGraphics {
       needRestore = true;
     }
 
+    // Consume the fill rule even if the path is hidden or clipped out.
+    const evenOdd = this.pendingEOFill;
+    this.pendingEOFill = false;
     if (this.contentVisible && intersect !== null) {
       const transferred = !isPatternFill && this.#transferSolidColors(ctx);
-      if (this.pendingEOFill) {
+      if (evenOdd) {
         ctx.fill(path, "evenodd");
-        this.pendingEOFill = false;
       } else {
         ctx.fill(path);
       }
