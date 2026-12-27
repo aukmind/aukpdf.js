@@ -24,6 +24,8 @@
 @import url(digital_signature_properties.css);
 
 :root {
+  color-scheme: light dark;
+
   --dir-factor: 1;
 
   --sidebar-width: 200px;

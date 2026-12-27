@@ -62,6 +62,17 @@ describe("Simple viewer", () => {
         })
       );
     });
+
+    it("must not change the color scheme of the host page (issue 19886)", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          const colorScheme = await page.evaluate(
+            () => getComputedStyle(document.documentElement).colorScheme
+          );
+          expect(colorScheme).withContext(`In ${browserName}`).toBe("normal");
+        })
+      );
+    });
   });
 
   describe("Two viewers with separate abortSignals", () => {
