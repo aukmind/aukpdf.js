@@ -878,7 +878,9 @@ class AnnotationEditorUIManager {
       self.hasSomethingToControl();
 
     const textInputChecker = (_self, { target: el }) =>
-      !(el instanceof HTMLInputElement) || NON_TEXT_INPUT_TYPES.has(el.type);
+      el instanceof HTMLInputElement
+        ? NON_TEXT_INPUT_TYPES.has(el.type)
+        : !(el instanceof HTMLTextAreaElement || el.isContentEditable);
 
     const small = this.TRANSLATE_SMALL;
     const big = this.TRANSLATE_BIG;
