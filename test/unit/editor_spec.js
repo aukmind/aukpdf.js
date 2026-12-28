@@ -691,6 +691,38 @@ describe("editor", function () {
       );
     });
 
+    it("must ignore the pointer once the line being drawn is removed", function () {
+      for (const shape of [undefined, "rectangle", "arrow"]) {
+        const outliner = new InkDrawOutliner(
+          0,
+          0,
+          1000,
+          1000,
+          0,
+          1,
+          undefined,
+          shape
+        );
+        outliner.add(50, 60);
+        const { d } = outliner.end().path;
+        const element = outliner.getLastElement();
+        outliner.startNew(200, 200, 1000, 1000, 0);
+        outliner.add(300, 300);
+        outliner.removeLastElement();
+
+        const context = `${shape}`;
+        expect(outliner.add(400, 400).path.d).withContext(context).toEqual(d);
+        expect(outliner.addPoints([410, 410, 420, 420]).path.d)
+          .withContext(context)
+          .toEqual(d);
+        expect(outliner.end(430, 430).path.d).withContext(context).toEqual(d);
+        expect(outliner.getLastElement()).withContext(context).toBe(element);
+
+        outliner.removeLastElement();
+        expect(outliner.add(400, 400).path.d).withContext(context).toEqual("");
+      }
+    });
+
     it("must check that a short smoothed line is cancellable", function () {
       // Upsampling must not count toward the five-input cancellation threshold.
       const outliner = new InkDrawOutliner(0, 0, 1000, 1000, 0, 1, 0);

@@ -246,6 +246,10 @@ class InkDrawOutliner {
   }
 
   #addSample(x, y, timeStamp) {
+    if (!this.#line) {
+      // The line being drawn has been removed.
+      return;
+    }
     if (this.#getCorners) {
       this.#updateShape(x, y);
     }
@@ -337,7 +341,7 @@ class InkDrawOutliner {
   }
 
   end(x, y, timeStamp) {
-    if (this.#line && x !== undefined) {
+    if (x !== undefined) {
       this.#addSample(x, y, timeStamp);
     }
     this.#endLine();
@@ -404,6 +408,9 @@ class InkDrawOutliner {
    * @returns {string} the SVG path to display while drawing.
    */
   #toSVGPathWithTip() {
+    if (!this.#line) {
+      return this.#lastSVGPath;
+    }
     if (this.#getCorners) {
       return this.#lastSVGPath + lineToSVGPath(this.#line);
     }
