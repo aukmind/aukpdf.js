@@ -232,6 +232,11 @@
   direction: rtl;
 }
 
+/* The next page is on the left: the scroll container has to know it too. */
+:has(> .pdfViewer.rightToLeft.scrollHorizontal) {
+  direction: rtl;
+}
+
 .pdfViewer:is(.scrollHorizontal, .scrollWrapped) .spread {
   margin-inline: 0;
 }

@@ -3672,4 +3672,54 @@ describe("PDF viewer", () => {
       );
     });
   });
+
+  describe("Horizontal scrolling of a right-to-left document (issue 11154)", () => {
+    it("must put the next page on the left", async () => {
+      await withPages(
+        "vertical.pdf",
+        ".pdfViewer.rightToLeft .textLayer .endOfContent",
+        async (browserName, page) => {
+          const getState = pageNumber =>
+            page.evaluate(async n => {
+              const { pdfViewer } = window.PDFViewerApplication;
+              pdfViewer.scrollMode = 1; // = ScrollMode.HORIZONTAL
+              pdfViewer.currentPageNumber = n;
+              await new Promise(resolve => {
+                setTimeout(resolve, 200);
+              });
+              const { left, right } =
+                pdfViewer.container.getBoundingClientRect();
+              const { div } = pdfViewer.getPageView(n - 1);
+              const rect = div.getBoundingClientRect();
+              return {
+                current: pdfViewer.currentPageNumber,
+                isVisible: rect.right > left && rect.left < right,
+                lefts: Array.from(
+                  document.querySelectorAll(".page"),
+                  el => el.getBoundingClientRect().left
+                ),
+              };
+            }, pageNumber);
+
+          const pagesCount = await page.evaluate(
+            () => window.PDFViewerApplication.pagesCount
+          );
+          expect(pagesCount)
+            .withContext(`In ${browserName}`)
+            .toBeGreaterThan(1);
+          for (const pageNumber of [2, 1]) {
+            const { current, isVisible, lefts } = await getState(pageNumber);
+            expect(current)
+              .withContext(`In ${browserName}`)
+              .toEqual(pageNumber);
+            expect(isVisible).withContext(`In ${browserName}`).toBeTrue();
+            expect(lefts[0])
+              .withContext(`In ${browserName}`)
+              .toBeGreaterThan(lefts[1]);
+          }
+        },
+        { zoom: 300 }
+      );
+    });
+  });
 });
