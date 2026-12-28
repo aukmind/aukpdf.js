@@ -3658,7 +3658,8 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     const hasNewColors = this._updateColors(annotationStorage);
     if (this.data.pushButton) {
       this._hasText =
-        hasNewColors && this.#updateCaption(xref, annotationStorage);
+        (hasNewColors || this.#hasNewRotation(annotationStorage)) &&
+        this.#updateCaption(xref, annotationStorage);
       return this._hasText;
     }
     if (!hasNewColors || !this.#mark) {
@@ -3676,6 +3677,10 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
   }
 
   // Returns false when the button can't be drawn from its caption and colors.
+  #hasNewRotation(annotationStorage) {
+    return annotationStorage?.get(this.data.id)?.rotation !== undefined;
+  }
+
   #updateCaption(xref, annotationStorage) {
     const dict = xref.fetchIfRef(this.ref)?.get("MK");
     const mk = dict instanceof Dict ? dict : Dict.empty;
@@ -3871,8 +3876,11 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
         annotationStorage,
         RenderingIntentFlag.SAVE
       );
+    } else {
+      appearance = this.#getRotatedArtwork(annotationStorage);
     }
-    if (!appearance && flags === undefined) {
+    const hasNewRotation = this.#hasNewRotation(annotationStorage);
+    if (!appearance && flags === undefined && !hasNewRotation) {
       return;
     }
 
@@ -3887,10 +3895,9 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
       const AP = new Dict(xref);
       AP.set("N", apRef);
       dict.set("AP", AP);
-
-      if (hasNewColors) {
-        this._setMKDict(dict, storageEntry?.rotation ?? this.rotation);
-      }
+    }
+    if (hasNewRotation || (appearance && hasNewColors)) {
+      this._setMKDict(dict, storageEntry?.rotation ?? this.rotation);
     }
     if (image) {
       if (appearance.dict.has("Matrix")) {
@@ -3935,11 +3942,12 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
       this.data.hasOwnCanvas = false;
     }
     // The annotation layer shows the picked icon in interactive forms.
-    const appearance = await this.#getIconAppearance(
+    let appearance = await this.#getIconAppearance(
       evaluator,
       annotationStorage,
       /* useBitmap = */ !(intent & RenderingIntentFlag.ANNOTATIONS_FORMS)
     );
+    appearance ||= !this._hasText && this.#getRotatedArtwork(annotationStorage);
     if (!appearance) {
       return super.getOperatorList(evaluator, task, intent, annotationStorage);
     }
@@ -3951,6 +3959,26 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
       /* rotation = */ null,
       appearance
     );
+  }
+
+  #rotateAppearance(appearance, annotationStorage) {
+    // The stream is used later and by other renderings: don't change it.
+    const dict = appearance.dict.clone();
+    dict.delete("Filter");
+    dict.delete("DecodeParms");
+    dict.set("Matrix", this.getRotationMatrix(annotationStorage));
+    const bytes = appearance.getBytes();
+    appearance.reset();
+    return new Stream(bytes, 0, bytes.length, dict);
+  }
+
+  /**
+   * The artwork of a push button whose rotation was set by a script.
+   */
+  #getRotatedArtwork(annotationStorage) {
+    return this.appearance && this.#hasNewRotation(annotationStorage)
+      ? this.#rotateAppearance(this.appearance, annotationStorage)
+      : null;
   }
 
   #getOperatorListForAppearance(
@@ -3966,12 +3994,7 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     }
 
     if (typeof rotation === "number") {
-      // The stream is used later and by other renderings: don't change it.
-      const dict = appearance.dict.clone();
-      dict.set("Matrix", this.getRotationMatrix(annotationStorage));
-      const bytes = appearance.getBytes();
-      appearance.reset();
-      appearance = new Stream(bytes, 0, bytes.length, dict);
+      appearance = this.#rotateAppearance(appearance, annotationStorage);
     }
 
     const savedAppearance = this.appearance;
@@ -4058,7 +4081,14 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     if (this.data.pushButton) {
       return (
         (await this.#getIconAppearance(evaluator, annotationStorage)) ||
-        super.getFlattenedAppearance(evaluator, task, annotationStorage, intent)
+        (this._hasText
+          ? super.getFlattenedAppearance(
+              evaluator,
+              task,
+              annotationStorage,
+              intent
+            )
+          : this.#getRotatedArtwork(annotationStorage))
       );
     }
     const value = this.#getAppearanceValue(annotationStorage);

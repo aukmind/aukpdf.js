@@ -5461,6 +5461,46 @@ describe("annotation", function () {
       expect(opList.fnArray).toContain(OPS.constructPath);
     });
 
+    it("should print and save the rotation of a push button", async function () {
+      const appearanceDict = new Dict();
+      appearanceDict.set("BBox", [0, 0, 40, 10]);
+      const apDict = new Dict();
+      apDict.set("N", new StringStream("0 0 40 10 re f", appearanceDict));
+      buttonWidgetDict.set("DA", "/Helv 5 Tf 0 g");
+      buttonWidgetDict.set("Ff", AnnotationFieldFlag.PUSHBUTTON);
+      buttonWidgetDict.set("Rect", [0, 0, 40, 10]);
+      buttonWidgetDict.set("A", new Dict());
+      buttonWidgetDict.set("AP", apDict);
+      const matrix = [0, 1, -1, 0, 40, 0];
+
+      for (const [caption, content] of [
+        [null, /^0 0 40 10 re f$/],
+        ["OK", /\(OK\) Tj/],
+      ]) {
+        if (caption) {
+          const mk = new Dict();
+          mk.set("CA", caption);
+          buttonWidgetDict.set("MK", mk);
+        }
+        const { getOperatorList, ref, save } =
+          await createWidget(buttonWidgetDict);
+
+        const { opList } = await getOperatorList({ rotation: 90 });
+        expect(opList.fnArray.includes(OPS.showText)).toEqual(!!caption);
+        if (!caption) {
+          expect(opList.argsArray[0][3]).toEqual(matrix);
+        }
+
+        const changes = await save({ rotation: 90 });
+        const { data } = changes.get(ref);
+        expect(data.get("MK").get("R")).toEqual(90);
+        const { data: stream } = changes.get(data.get("AP").getRaw("N"));
+        expect(stream.getString()).toMatch(content);
+        expect(stream.dict.get("Matrix")).toEqual(matrix);
+      }
+      expect(appearanceDict.has("Matrix")).toBeFalse();
+    });
+
     it("should save the visibility of a push button", async function () {
       const apDict = new Dict();
       apDict.set("N", new StringStream("0 0 40 10 re f", new Dict()));
