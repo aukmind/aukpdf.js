@@ -106,7 +106,6 @@ Note that we only mention the most relevant files and folders.
 │   ├── core/                              - core layer
 │   ├── display/                           - display layer
 │   ├── shared/                            - shared code between the core and display layers
-│   ├── interfaces.js                      - interface definitions for the core/display layers
 │   └── pdf.*.js                           - wrapper files for bundling
 ├── test/                                  - unit, font, reference, and integration tests
 ├── web/                                   - viewer layer
@@ -125,14 +124,60 @@ With the prebuilt or source version, open `web/viewer.html` in a browser and the
 
 The viewer reads these parameters from the hash of its URL, for example `web/viewer.html?file=a.pdf#page=3&zoom=page-fit`:
 
-| Parameter | Value |
-| --- | --- |
-| `page` | The page number, starting from 1. |
-| `zoom` | A percentage, `auto`, `page-actual`, `page-fit`, `page-width` or `page-height`, optionally with the offsets to scroll to: `zoom=200,left,top`. |
-| `nameddest` | The named destination to go to. |
-| `pagemode` | The sidebar to show: `thumbs`, `bookmarks`, `attachments`, `layers`, or `none`. |
-| `search` | The words to search for. As in the PDF open parameters of Adobe, any of the words matches: `search=red blue`. |
-| `phrase` | With `phrase=true` the whole text of `search` has to match: `search=red blue&phrase=true`. |
+<table class="table">
+  <thead>
+    <tr>
+      <th>Parameter</th>
+      <th>Value</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>page</code></td>
+      <td>The page number, starting from 1.</td>
+    </tr>
+    <tr>
+      <td><code>zoom</code></td>
+      <td>A percentage, <code>auto</code>, <code>page-actual</code>, <code>page-fit</code>, <code>page-width</code> or <code>page-height</code>, optionally with the offsets to scroll to: <code>zoom=200,left,top</code>. The PDF destination types <code>Fit</code>, <code>FitB</code>, <code>FitH</code>, <code>FitBH</code>, <code>FitV</code>, <code>FitBV</code> and <code>FitR</code> work too, with their coordinates after a comma.</td>
+    </tr>
+    <tr>
+      <td><code>view</code></td>
+      <td><code>Fit</code>, <code>FitB</code>, <code>FitH</code>, <code>FitBH</code>, <code>FitV</code> or <code>FitBV</code>. All but the first two take the offset from the top or left of the page: <code>view=FitH,100</code>.</td>
+    </tr>
+    <tr>
+      <td><code>viewrect</code></td>
+      <td>The area of the page to show: <code>viewrect=left,top,width,height</code>, from the top left corner of the page.</td>
+    </tr>
+    <tr>
+      <td><code>highlight</code></td>
+      <td>The area of the page to highlight: <code>highlight=left,right,top,bottom</code>, from the top left corner of the page.</td>
+    </tr>
+    <tr>
+      <td><code>nameddest</code></td>
+      <td>The named destination to go to.</td>
+    </tr>
+    <tr>
+      <td><code>pagemode</code></td>
+      <td>The sidebar to show: <code>thumbs</code>, <code>bookmarks</code>, <code>attachments</code>, <code>layers</code>, or <code>none</code>.</td>
+    </tr>
+    <tr>
+      <td><code>toolbar</code></td>
+      <td><code>toolbar=0</code> hides the toolbar, and the sidebar unless <code>pagemode</code> is given.</td>
+    </tr>
+    <tr>
+      <td><code>navpanes</code></td>
+      <td><code>navpanes=0</code> hides the sidebar unless <code>pagemode</code> is given.</td>
+    </tr>
+    <tr>
+      <td><code>search</code></td>
+      <td>The words to search for. As in the PDF open parameters of Adobe, any of the words matches: <code>search=red blue</code>.</td>
+    </tr>
+    <tr>
+      <td><code>phrase</code></td>
+      <td>With <code>phrase=true</code> the whole text of <code>search</code> has to match: <code>search=red blue&amp;phrase=true</code>.</td>
+    </tr>
+  </tbody>
+</table>
 
 ## More Information
 
