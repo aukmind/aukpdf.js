@@ -33,6 +33,8 @@ import { internalOpt } from "./internal_evt.js";
 class TextHighlighter {
   #eventAC = null;
 
+  #selectedMatchIdx = -1;
+
   /**
    * @param {TextHighlighterOptions} options
    */
@@ -153,6 +155,7 @@ class TextHighlighter {
   }
 
   _renderMatches(matches, pageBreakLength) {
+    this.#selectedMatchIdx = -1;
     // Early exit if there is nothing to render.
     if (matches.length === 0) {
       return;
@@ -171,20 +174,26 @@ class TextHighlighter {
       // The selected match starts on the previous page.
       selectedMatchIdx = 0;
     }
+    this.#selectedMatchIdx = selectedMatchIdx;
     const highlightAll = findController.state.highlightAll;
     let div, text;
+    function getDiv(divIdx) {
+      const node = textDivs[divIdx];
+      if (node.nodeType !== Node.TEXT_NODE) {
+        return node;
+      }
+      // XFA text can be a bare text node.
+      const span = node.ownerDocument.createElement("span");
+      node.replaceWith(span);
+      span.append(node);
+      return (textDivs[divIdx] = span);
+    }
+
     function beginText({ divIdx, offset }, className) {
-      div = textDivs[divIdx];
+      div = getDiv(divIdx);
       // The DOM text also includes any trailing line breaks.
       text = div.textContent;
-      if (div.nodeType === Node.TEXT_NODE) {
-        // XFA text can be a bare text node.
-        const span = div.ownerDocument.createElement("span");
-        div.replaceWith(span);
-        div = textDivs[divIdx] = span;
-      } else {
-        div.textContent = "";
-      }
+      div.textContent = "";
       appendText(0, offset, className);
     }
 
@@ -255,7 +264,7 @@ class TextHighlighter {
           "highlight begin" + highlightSuffix
         );
         for (let n0 = begin.divIdx + 1, n1 = end.divIdx; n0 < n1; n0++) {
-          textDivs[n0].className = "highlight middle" + highlightSuffix;
+          getDiv(n0).className = "highlight middle" + highlightSuffix;
         }
         beginText(end, "highlight end" + highlightSuffix);
       }
@@ -322,7 +331,7 @@ class TextHighlighter {
 
     if (!findController?.highlightMatches || reset) {
       if (!reset && findController?.selected.pageIdx === pageIdx) {
-        this.#selectMatch(matches[findController.selected.matchIdx]);
+        this.#selectMatch(matches[this.#selectedMatchIdx]);
       }
       this.matches = [];
       return;

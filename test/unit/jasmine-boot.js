@@ -124,6 +124,7 @@ async function initializePDFJS(callback) {
       "pdfjs-test/unit/unicode_spec.js",
       "pdfjs-test/unit/util_spec.js",
       "pdfjs-test/unit/view_history_spec.js",
+      "pdfjs-test/unit/viewer_parts_spec.js",
       "pdfjs-test/unit/wasm_loader_spec.js",
       "pdfjs-test/unit/writer_spec.js",
       "pdfjs-test/unit/xfa_formcalc_spec.js",
