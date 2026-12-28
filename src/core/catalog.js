@@ -1963,7 +1963,7 @@ class Catalog {
           } else if (action.has("U")) {
             // MouseUp
             action = action.get("U");
-          } else {
+          } else if (!action.has("S")) {
             action = null;
           }
         }

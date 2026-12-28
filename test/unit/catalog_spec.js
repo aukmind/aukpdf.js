@@ -90,6 +90,19 @@ describe("Catalog", function () {
       return xref;
     }
 
+    it("should use an action placed directly in `AA`", function () {
+      const action = new Dict();
+      action.set("S", Name.get("URI"));
+      action.set("URI", "https://example.com/");
+
+      const destDict = new Dict();
+      destDict.set("AA", action);
+
+      const resultObj = {};
+      Catalog.parseDestDictionary({ destDict, resultObj });
+      expect(resultObj.url).toEqual("https://example.com/");
+    });
+
     it("should handle a circular `K` chain in the `SE` entry", function () {
       const seRef = Ref.get(5, 0);
       const kidRef = Ref.get(6, 0);
