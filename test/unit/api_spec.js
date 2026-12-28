@@ -11867,6 +11867,29 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(getPixel(80, 50)).toEqual([0, 0, 255]);
     });
 
+    it("keeps the size of the dashes on outlined text", async function () {
+      for (const useSystemFonts of [false, true]) {
+        const getPixel = await renderContent(
+          "[5 5] 0 d 2 w 1 Tr BT /F1 1 Tf 100 0 0 100 10 10 Tm (I) Tj ET",
+          "/Font << /F1 5 0 R >>",
+          ["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"],
+          {
+            standardFontDataUrl: STANDARD_FONT_DATA_URL,
+            wasmUrl: WASM_URL,
+            useSystemFonts,
+          }
+        );
+        // The left edge of the letter.
+        const edge = Array.from({ length: 60 }, (_, y) =>
+          [16, 17, 18, 19, 20, 21].some(x => getPixel(x, 25 + y)[0] < 128)
+        );
+        const changes = edge.filter((isDark, i) => i && isDark !== edge[i - 1]);
+        expect(changes.length)
+          .withContext(`${useSystemFonts}`)
+          .toBeGreaterThan(8);
+      }
+    });
+
     it("uses the matrix of each pattern with the same shading", async function () {
       const getPixel = await renderContent(
         "/Pattern cs /Pattern CS /P1 scn /P2 SCN 10 w 10 20 80 60 re B",

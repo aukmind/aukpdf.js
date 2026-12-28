@@ -3021,7 +3021,8 @@ class CanvasGraphics {
       fillStrokeMode === TextRenderingMode.STROKE ||
       fillStrokeMode === TextRenderingMode.FILL_STROKE;
 
-    // The line width is in user space, so it isn't stretched with the text.
+    // The line width and the dashes are in user space, so they aren't stretched
+    // with the text.
     let strokeTransform = null;
     if (needsStroke) {
       const [a, b, c, d] = current.textMatrix || [1, 0, 0, 1];
@@ -3029,7 +3030,7 @@ class CanvasGraphics {
       const scaleY = Math.hypot(c, d);
       const isStretched = Math.abs(scaleX - scaleY) > 0.01 * scaleY;
       const isSkewed = Math.abs(a * c + b * d) > 0.01 * scaleY ** 2;
-      if (isStretched || isSkewed) {
+      if (isStretched || isSkewed || ctx.getLineDash().length > 0) {
         strokeTransform = userTransform;
       }
     }
@@ -3050,6 +3051,13 @@ class CanvasGraphics {
     }
 
     ctx.lineWidth = lineWidth;
+
+    const dashes = needsStroke ? ctx.getLineDash() : [];
+    if (dashes.length > 0 && (font.missingFile || current.patternStroke)) {
+      const dashScale = (scale || 1) * fontSizeScale;
+      ctx.setLineDash(dashes.map(x => x / dashScale));
+      ctx.lineDashOffset /= dashScale;
+    }
 
     const transferred =
       !(needsFill && current.patternFill) &&
