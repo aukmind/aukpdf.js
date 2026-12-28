@@ -217,6 +217,25 @@ describe("Type1Parser", function () {
     expect(full).not.toEqual([14]);
   });
 
+  it("ignores the arguments of the counter control hints", function () {
+    const counterControl = [
+      ...repeat([139], 22),
+      /* 22 12 callothersubr */ 161,
+      151,
+      12,
+      16,
+    ];
+    const [hinted, plain] = convertCharstrings(
+      [],
+      [
+        [...hsbw, ...repeat(counterControl, 3), 149, 149, /* rlineto */ 5, 14],
+        [...hsbw, 149, 149, 5, 14],
+      ]
+    );
+    expect(plain).not.toEqual([14]);
+    expect(hinted).toEqual(plain);
+  });
+
   it("rejects charstrings exceeding the maximum length", function () {
     // Here, hsbw/rlineto emit 7 bytes and hlineto emits 4.
     const [tooLong, longest] = convertCharstrings(

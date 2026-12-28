@@ -320,6 +320,9 @@ class Type1CharString {
               this.stack.push(flexArgs[15], flexArgs[16]);
             } else if (subrNumber === 1 && numArgs === 0) {
               this.flexing = true;
+            } else if (subrNumber === 12 || subrNumber === 13) {
+              // Counter control hints.
+              this.stack = [];
             }
             break;
           case (12 << 8) + 17: // pop
