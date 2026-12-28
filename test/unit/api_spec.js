@@ -13604,14 +13604,18 @@ have written that much by now. So, here’s to squashing bugs.`);
       it("can clean-up the page while an image is decoded again", async function () {
         const pdfPage = await pdfDoc.getPage(1);
         await renderPage(1, 1, { _imageOutputScale: 1 });
+        const decodeSpy = spyOn(
+          pdfPage._transport.messageHandler,
+          "sendWithPromise"
+        ).and.callThrough();
 
         const viewport = pdfPage.getViewport({ scale: 8 });
-        const { canvas } = pdfDoc.canvasFactory.create(
+        const canvasAndCtx = pdfDoc.canvasFactory.create(
           viewport.width,
           viewport.height
         );
         const renderTask = pdfPage.render({
-          canvas,
+          canvas: canvasAndCtx.canvas,
           viewport,
           _imageOutputScale: 1,
         });
@@ -13619,9 +13623,15 @@ have written that much by now. So, here’s to squashing bugs.`);
         await expectAsync(renderTask.promise).toBeRejectedWithError(
           RenderingCancelledException
         );
+        pdfDoc.canvasFactory.destroy(canvasAndCtx);
         expect(pdfPage.cleanup()).toBeFalse();
+        expect(decodeSpy.calls.allArgs().map(([name]) => name)).toEqual([
+          "GetFullImage",
+        ]);
+        await decodeSpy.calls.first().returnValue;
+        // The clean-up runs in the next microtasks.
         await new Promise(resolve => {
-          setTimeout(resolve, 100);
+          setTimeout(resolve, 0);
         });
         expect(Array.from(pdfPage.objs)).toEqual([]);
       });
