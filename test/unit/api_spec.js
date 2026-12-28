@@ -11320,6 +11320,35 @@ have written that much by now. So, here’s to squashing bugs.`);
       canvasFactory.destroy(canvasAndCtx);
     });
 
+    it("draws without waiting for a frame when there's time left", async function () {
+      if (isNodeJS) {
+        pending("requestAnimationFrame is not supported in Node.js.");
+      }
+      if (document.visibilityState !== "visible") {
+        pending("Rendering is paused in the background.");
+      }
+      const loadingTask = getDocument(basicApiGetDocumentParams);
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+      const viewport = pdfPage.getViewport({ scale: 1 });
+      const { canvasFactory } = pdfDoc;
+      const canvasAndCtx = canvasFactory.create(
+        viewport.width,
+        viewport.height
+      );
+      const requestSpy = spyOn(window, "requestAnimationFrame").and.returnValue(
+        1
+      );
+      // The time is never exceeded.
+      spyOn(Date, "now").and.returnValue(Date.now());
+
+      await pdfPage.render({ canvas: canvasAndCtx.canvas, viewport }).promise;
+      expect(requestSpy).not.toHaveBeenCalled();
+
+      canvasFactory.destroy(canvasAndCtx);
+      await loadingTask.destroy();
+    });
+
     it("ignores the cancelling of a finished task", async function () {
       const viewport = page.getViewport({ scale: 1 });
       const { canvasFactory } = pdfDocument;

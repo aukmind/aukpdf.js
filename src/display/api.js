@@ -3607,6 +3607,8 @@ class InternalRenderTask {
 
   #imagesTracker = null;
 
+  #mustYield = false;
+
   #rAF = null;
 
   #rendererTask = null;
@@ -3837,7 +3839,15 @@ class InternalRenderTask {
   }
 
   _scheduleNext() {
-    if (this._useRequestAnimationFrame) {
+    const mustYield = this.#mustYield;
+    this.#mustYield = false;
+    // Only wait for the next frame when the time was exceeded in this one, else
+    // each chunk of operations is drawn up to one frame later than possible.
+    // Rendering must still be paused in the background.
+    if (
+      this._useRequestAnimationFrame &&
+      (mustYield || document.visibilityState !== "visible")
+    ) {
       this.#rAF = window.requestAnimationFrame(() => {
         this.#rAF = null;
         this._nextBound().catch(this._cancelBound);
@@ -3860,6 +3870,7 @@ class InternalRenderTask {
         this.operatorListIdx,
         this._operationsFilter
       );
+      this.#mustYield = true;
       if (this.cancelled) {
         return;
       }
@@ -3872,6 +3883,8 @@ class InternalRenderTask {
         return;
       }
     } else {
+      // Only true for the calls of `_continue` made while drawing.
+      this.#mustYield = true;
       this.operatorListIdx = this.gfx.executeOperatorList(
         operatorList,
         this.operatorListIdx,
@@ -3881,6 +3894,7 @@ class InternalRenderTask {
         this._operationsFilter
       );
     }
+    this.#mustYield = false;
     if (this.operatorListIdx === operatorList.argsArray.length) {
       this.running = false;
       if (lastChunk) {
