@@ -1375,7 +1375,7 @@ class PDFDocument {
   get xfaData() {
     const streams = this._xfaStreams;
     if (!streams) {
-      return null;
+      return shadow(this, "xfaData", null);
     }
     const data = new Map();
     for (const [key, stream] of streams) {
@@ -1386,10 +1386,10 @@ class PDFDocument {
         data.set(key, stringToUTF8String(stream.getString()));
       } catch {
         warn("XFA - Invalid utf-8 string.");
-        return null;
+        return shadow(this, "xfaData", null);
       }
     }
-    return data;
+    return shadow(this, "xfaData", data);
   }
 
   /**
@@ -1397,12 +1397,17 @@ class PDFDocument {
    * `enableXfa`.
    */
   get hasOnlyXfa() {
+    const { hasAcroForm, hasXfa } = this.formInfo;
     return shadow(
       this,
       "hasOnlyXfa",
-      this.catalog.needsRendering &&
-        this.formInfo.hasXfa &&
-        !this.formInfo.hasAcroForm
+      hasXfa &&
+        !hasAcroForm &&
+        // NeedsRendering can be missing.
+        (this.catalog.needsRendering ||
+          /<dynamicRender\s*>\s*required/.test(
+            this.xfaData?.get("config") || this.xfaData?.get("xdp:xdp")
+          ))
     );
   }
 

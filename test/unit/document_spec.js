@@ -236,6 +236,18 @@ describe("document", function () {
       });
     });
 
+    it("should detect a dynamic XFA form without NeedsRendering", function () {
+      const acroForm = new Dict();
+      for (const [xfa, expected] of [
+        ["<xdp><dynamicRender\n>required</dynamicRender></xdp>", true],
+        ["<xdp><dynamicRender>forbidden</dynamicRender></xdp>", false],
+        ["<xdp></xdp>", false],
+      ]) {
+        acroForm.set("XFA", new StringStream(xfa));
+        expect(getDocument(acroForm).hasOnlyXfa).toEqual(expected);
+      }
+    });
+
     it("should get form info when AcroForm is present", function () {
       const acroForm = new Dict();
 
