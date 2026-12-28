@@ -402,7 +402,10 @@ class PDFPresentationMode {
       "fullscreenchange",
       () => {
         if (/* isFullscreen = */ document.fullscreenElement) {
-          this.#enter();
+          // An embedded video can enter and leave full screen on its own.
+          if (this.#state !== PresentationModeState.FULLSCREEN) {
+            this.#enter();
+          }
         } else {
           this.#exit();
         }

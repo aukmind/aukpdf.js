@@ -173,6 +173,50 @@ describe("PDFPresentationMode", () => {
       );
     });
 
+    it("must stay on the page when leaving the full screen of an element", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await enterPresentationMode(page);
+          await page.keyboard.press("ArrowDown");
+          await page.waitForFunction(
+            `window.PDFViewerApplication.pdfViewer.currentPageNumber === 2`
+          );
+
+          // Like the full screen button of an embedded video.
+          const pageNumbers = await page.evaluate(async () => {
+            const element = document.querySelector(
+              `.page[data-page-number="2"] .textLayer`
+            );
+            const numbers = [];
+            for (const toggle of [
+              () => element.requestFullscreen(),
+              () => document.exitFullscreen(),
+            ]) {
+              const changed = new Promise(resolve => {
+                window.addEventListener("fullscreenchange", resolve, {
+                  once: true,
+                });
+              });
+              await toggle();
+              await changed;
+              await new Promise(resolve => {
+                setTimeout(resolve, 50);
+              });
+              numbers.push(window.PDFViewerApplication.page);
+            }
+            return numbers;
+          });
+          expect(pageNumbers).withContext(`In ${browserName}`).toEqual([2, 2]);
+
+          await page.keyboard.press("Home");
+          await page.waitForFunction(
+            `window.PDFViewerApplication.pdfViewer.currentPageNumber === 1`
+          );
+          await exitPresentationMode(page, browserName);
+        })
+      );
+    });
+
     it("check that clicking on internal links work in presentation mode", async () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {
