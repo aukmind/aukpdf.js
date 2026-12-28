@@ -215,14 +215,9 @@ function compileGlyf(
   }
 
   // simple glyph
-  for (const { flags, xCoordinates, yCoordinates } of contours) {
+  for (const contour of contours) {
     // contours might have implicit points, which is located in the middle
     // between two neighboring off-curve points
-    const contour = xCoordinates.map((x, i) => ({
-      flags: flags[i],
-      x,
-      y: yCoordinates[i],
-    }));
     if (contour[0].flags & 1) {
       contour.push(contour[0]); // using start point at the contour end
     } else if (contour.at(-1).flags & 1) {

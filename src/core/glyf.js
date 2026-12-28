@@ -145,10 +145,8 @@ class GlyfTable {
     const { contours, components } = this.getGlyph(code, visitedGlyphs);
     points = [];
     if (contours) {
-      for (const { xCoordinates, yCoordinates } of contours) {
-        for (let i = 0, ii = xCoordinates.length; i < ii; i++) {
-          points.push(xCoordinates[i], yCoordinates[i]);
-        }
+      for (const { x, y } of contours.flat()) {
+        points.push(x, y);
       }
     } else {
       for (const component of components) {
@@ -227,13 +225,18 @@ function parseSimpleGlyph(glyf, numberOfContours) {
   const contours = [];
   let start = 0;
   for (const endPoint of endPtsOfContours) {
-    const end = endPoint + 1;
-    contours.push({
-      flags: flags.slice(start, end),
-      xCoordinates: xCoordinates.slice(start, end),
-      yCoordinates: yCoordinates.slice(start, end),
-    });
-    start = end;
+    const end = Math.min(endPoint + 1, numberOfPt);
+    const contour = [];
+    for (; start < end; start++) {
+      contour.push({
+        flags: flags[start],
+        x: xCoordinates[start],
+        y: yCoordinates[start],
+      });
+    }
+    if (contour.length > 0) {
+      contours.push(contour);
+    }
   }
   return contours;
 }

@@ -1205,6 +1205,23 @@ describe("Font", () => {
       expect(getGlyph.calls.count()).toBeLessThan(0x10000);
     });
 
+    it("should skip the empty contours of a glyph", () => {
+      // The end points of the three contours are 2, 2 and 1.
+      const glyph = concat([
+        u16(3),
+        triangle.subarray(2, 12),
+        u16(2),
+        u16(2),
+        triangle.subarray(12),
+      ]);
+      const font = loadFont(2, format12([[0x41, 0x41, 1]]), [
+        emptyGlyph,
+        triangle,
+      ]);
+      font.renderer.glyphs[1] = glyph;
+      expect(getGlyphBBox(font)).toEqual([0, 0, 1, 1]);
+    });
+
     it("does not expand a group spanning the whole 32-bit range", () => {
       const font = loadFont(4, format12([[0, 0xffffffff, 0]]));
       // The original parser would expand this group to 2^32 mappings.
