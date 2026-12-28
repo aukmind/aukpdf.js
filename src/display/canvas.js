@@ -607,19 +607,26 @@ function getRectangleOps(x0, y0, x1, y1) {
   ]);
 }
 
+// The last pixel is drawn separately when the image only covers a part of it,
+// to fill it completely.
+function splitLastPixel(size, newSize) {
+  const last = Math.ceil(newSize) - 1;
+  if (last === 0 || newSize === last + 1) {
+    return [[0, size, 0, last + 1]];
+  }
+  const start = (last * size) / newSize;
+  return [
+    [0, start, 0, last],
+    [start, size - start, last, 1],
+  ];
+}
+
 function drawDownscaledImage(ctx, img, width, height, newWidth, newHeight) {
-  const right = Math.ceil(newWidth) - 1;
-  const bottom = Math.ceil(newHeight) - 1;
-  // Fill the last pixels, when the image only covers a part of them.
-  if (newWidth !== right + 1) {
-    const x = Math.ceil(width) - 1;
-    ctx.drawImage(img, x, 0, 1, height, right, 0, 1, newHeight);
+  for (const [sx, sw, dx, dw] of splitLastPixel(width, newWidth)) {
+    for (const [sy, sh, dy, dh] of splitLastPixel(height, newHeight)) {
+      ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+    }
   }
-  if (newHeight !== bottom + 1) {
-    const y = Math.ceil(height) - 1;
-    ctx.drawImage(img, 0, y, width, 1, 0, bottom, right + 1, 1);
-  }
-  ctx.drawImage(img, 0, 0, width, height, 0, 0, newWidth, newHeight);
 }
 
 class CanvasGraphics {

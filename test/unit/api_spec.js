@@ -11916,6 +11916,35 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(canvases.filter(({ width }) => width > 0)).toEqual([]);
     });
 
+    it("keeps the opacity of the last pixels of downscaled images", async function () {
+      const getPixel = await renderContent(
+        "40 0 0 40 0 60 cm /I Do",
+        "/XObject << /I 5 0 R >>",
+        [
+          streamObject(
+            "\0".repeat(101 * 101),
+            "/Type /XObject /Subtype /Image /Width 101 /Height 101 " +
+              "/BitsPerComponent 8 /ColorSpace /DeviceGray /SMask 6 0 R"
+          ),
+          streamObject(
+            "\x80".repeat(101 * 101),
+            "/Type /XObject /Subtype /Image /Width 101 /Height 101 " +
+              "/BitsPerComponent 8 /ColorSpace /DeviceGray"
+          ),
+        ]
+      );
+      for (const [x, y] of [
+        [20, 20],
+        [39, 20],
+        [20, 39],
+        [39, 39],
+      ]) {
+        expect(Math.abs(getPixel(x, y)[0] - 127))
+          .withContext(`${x},${y}`)
+          .toBeLessThan(4);
+      }
+    });
+
     it("applies the transfer functions once", async function () {
       const image = streamObject(
         "\xff\0\0",
