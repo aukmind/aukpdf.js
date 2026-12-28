@@ -1451,4 +1451,15 @@ describe("XFAFactory", function () {
       "c",
     ]);
   });
+
+  it("should not change the page when a text sticks out of its parent", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <draw w="1pt" h="10pt"><value><text>foo</text></value></draw>
+      <subform w="50pt" h="20pt">
+        <draw y="10pt" w="1pt" h="20pt"><value><text>bar</text></value></draw>
+      </subform>`);
+
+    expect(await factory.getNumPages()).toEqual(1);
+  });
 });

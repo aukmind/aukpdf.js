@@ -358,6 +358,8 @@ function checkDimensions(node, space) {
       if (
         node[$getTemplateRoot]()[$extra].noLayoutFailure ||
         node.h === "" ||
+        // The parent fits, whatever sticks out of it.
+        parent.h !== "" ||
         Math.round(h + y - space.height) <= ERROR
       ) {
         return true;
