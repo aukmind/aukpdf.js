@@ -1139,10 +1139,8 @@ class PSStackToTree {
           }
           break;
         case TOKEN.div:
-          // x / c → x * (1/c): replace division by a constant with the
-          // equivalent multiplication (1/1=1 is caught by the mul identity).
-          if (b !== 0) {
-            return this._makeBinary(TOKEN.mul, new PsConstNode(1 / b), second);
+          if (b === 1) {
+            return second; // x / 1 → x
           }
           break;
         case TOKEN.idiv:

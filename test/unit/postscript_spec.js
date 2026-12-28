@@ -353,6 +353,11 @@ describe("PostScript Type 4 lexer, parser, and Wasm compiler", function () {
       expect(r).toBe(0);
     });
 
+    it("divides exactly by a constant", async function () {
+      expect(compileAndRun("{ 49 div cvi }", [0, 98], [0, 98], [49])).toBe(1);
+      expect(compileAndRun("{ 49 div floor }", [0, 98], [0, 98], [98])).toBe(2);
+    });
+
     it("compiles idiv", async function () {
       const r = compileAndRun("{ idiv }", [0, 10, 1, 10], [0, 10], [7, 2]);
       expect(r).toBeCloseTo(3, 9);
@@ -2059,7 +2064,6 @@ describe("PostScript Type 4 lexer, parser, and Wasm compiler", function () {
       // In PostScript `x c op`, first=PsConstNode(c), second=PsArgNode.
       // sub: b=2≠0 → break (line 915)
       expect(toTree("{ 2 sub }", 1)[0]).toBeInstanceOf(PsBinaryNode);
-      // div: b=0 → the "if (b !== 0)" is false → break (line 933)
       expect(toTree("{ 0 div }", 1)[0]).toBeInstanceOf(PsBinaryNode);
       // idiv: b=2≠1 → break (line 938)
       expect(toTree("{ 2 idiv }", 1)[0]).toBeInstanceOf(PsBinaryNode);
