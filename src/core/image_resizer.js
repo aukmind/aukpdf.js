@@ -143,10 +143,13 @@ class ImageResizer {
     return Math.max(0, Math.ceil(Math.log2(minFactor)));
   }
 
-  getReducePowerForJPX(width, height, componentsCount) {
+  getReducePowerForJPX(width, height, componentsCount, canAverage = true) {
     // Budget 1 GiB of OpenJPEG's 2 GiB Wasm heap for four-byte component
     // samples.
-    return this.getReducePower(width, height, 2 ** 30 / (componentsCount * 4));
+    const maxArea = 2 ** 30 / (componentsCount * 4);
+    return canAverage
+      ? this.getReducePower(width, height, maxArea)
+      : Math.max(0, Math.ceil(Math.log2((width * height) / maxArea) / 2));
   }
 
   static get MAX_DIM() {

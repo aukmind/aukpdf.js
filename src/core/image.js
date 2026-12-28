@@ -190,16 +190,22 @@ class PDFImage {
           hasPalette,
         } = JpxImage.parseImageProperties(image.stream));
         image.stream.reset();
+        const smaskInData = dict.get("SMaskInData");
+        // Reducing averages the samples: that's wrong for palette indices, and
+        // for colors that aren't premultiplied with their alpha.
+        const canAverage =
+          !hasPalette && !isIndexedColorSpace(dict) && smaskInData !== 1;
         // OpenJPEG fails when it's asked for more reductions than there are.
         let reducePower = Math.min(
           this.#imageResizer.getReducePowerForJPX(
             image.width,
             image.height,
-            image.numComps
+            image.numComps,
+            canAverage
           ),
           decompositionLevels
         );
-        if (targetSize && !hasPalette && !isIndexedColorSpace(dict)) {
+        if (targetSize && canAverage) {
           const ratio = Math.min(
             image.width / targetSize.width,
             image.height / targetSize.height
@@ -216,7 +222,7 @@ class PDFImage {
         this.jpxDecoderOptions = {
           numComponents: 0,
           isIndexedColormap: false,
-          smaskInData: dict.get("SMaskInData") >= 1,
+          smaskInData: smaskInData >= 1,
           reducePower,
         };
         if (reducePower) {

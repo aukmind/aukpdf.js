@@ -13,16 +13,18 @@
  * limitations under the License.
  */
 
+import { DefaultBinaryDataFactory, WASM_URL, XRefMock } from "./test_utils.js";
 import { Dict, Name } from "../../src/core/primitives.js";
 import {
   GlobalColorSpaceCache,
   LocalColorSpaceCache,
 } from "../../src/core/image_utils.js";
+import { ImageResizer } from "../../src/core/image_resizer.js";
 import { isNodeJS } from "../../src/shared/util.js";
+import { JpxStream } from "../../src/core/jpx_stream.js";
 import { PDFFunctionFactory } from "../../src/core/function.js";
 import { PDFImage } from "../../src/core/image.js";
 import { Stream } from "../../src/core/stream.js";
-import { XRefMock } from "./test_utils.js";
 
 describe("image", function () {
   describe("PDFImage.decodeBuffer", function () {
@@ -82,14 +84,18 @@ describe("image", function () {
     if (mask) {
       entries.Mask = mask;
     }
-    const xref = new XRefMock();
+    return buildImage(new XRefMock(), createStream(data, entries));
+  }
+
+  function buildImage(xref, image, options) {
     return PDFImage.buildImage({
       xref,
       res: new Dict(),
-      image: createStream(data, entries),
+      image,
       pdfFunctionFactory: new PDFFunctionFactory({ xref }),
       globalColorSpaceCache: new GlobalColorSpaceCache(),
       localColorSpaceCache: new LocalColorSpaceCache(),
+      ...options,
     });
   }
 
@@ -157,6 +163,66 @@ describe("image", function () {
       expect(pixels).toEqual(
         new Uint8ClampedArray([0, 0, 0, 0, 43, 43, 43, 255])
       );
+    });
+  });
+
+  describe("JPX images", function () {
+    // 8x4 gray, with one decomposition level.
+    const GRAY_JPX =
+      "/0//UQApAAAAAAAIAAAABAAAAAAAAAAAAAAACAAAAAQAAAAAAAAAAAABBwEB/1IADAAA" +
+      "AAEAAQQEAAH/XAAHQEBISFD/ZAAlAAFDcmVhdGVkIGJ5IE9wZW5KUEVHIHZlcnNpb24g" +
+      "Mi41LjT/kAAKAAAAAAAaAAH/k8+0DAiP78A6GAHYf//Z";
+
+    let xref;
+
+    beforeEach(function () {
+      xref = new XRefMock();
+      const factory = new DefaultBinaryDataFactory({ wasmUrl: WASM_URL });
+      xref.pdfManager.binaryDataContext = {
+        handler: { sendWithPromise: (_name, params) => factory.fetch(params) },
+        options: { useWasm: true, useWorkerFetch: false },
+      };
+    });
+
+    function createJpx(base64, entries) {
+      const data = Uint8Array.fromBase64(base64);
+      const stream = createStream(data, {
+        Filter: Name.get("JPXDecode"),
+        ...entries,
+      });
+      return new JpxStream(stream, data.length, xref.pdfManager);
+    }
+
+    it("should not average palette indices or non-premultiplied colors", async function () {
+      const indexed = [
+        Name.get("Indexed"),
+        Name.get("DeviceGray"),
+        2,
+        new Stream(new Uint8Array([0, 100, 200])),
+      ];
+      const gray = Name.get("DeviceGray");
+      // The image has to be reduced to fit the canvas limit.
+      const smallCanvas = new ImageResizer({ canvasMaxAreaInBytes: 8 * 4 });
+
+      for (const [entries, width] of [
+        [{ ColorSpace: gray }, 4],
+        [{ ColorSpace: indexed }, 8],
+        [{ SMaskInData: 1 }, 8],
+        [{ SMaskInData: 2 }, 4],
+      ]) {
+        const targetSize = { width: 4, height: 2 };
+        const image = await buildImage(xref, createJpx(GRAY_JPX, entries), {
+          targetSize,
+        });
+        expect(image.width).withContext(Object.keys(entries)).toEqual(width);
+        expect(image.reducedRatio).toEqual(width === 8 ? 0 : 1);
+
+        const { imageResizer } = xref.pdfManager;
+        xref.pdfManager.imageResizer = smallCanvas;
+        const large = await buildImage(xref, createJpx(GRAY_JPX, entries));
+        xref.pdfManager.imageResizer = imageResizer;
+        expect(large.width).withContext(Object.keys(entries)).toEqual(width);
+      }
     });
   });
 
