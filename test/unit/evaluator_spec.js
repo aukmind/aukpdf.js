@@ -666,6 +666,28 @@ describe("evaluator", function () {
       expect(fallback.dict).not.toBe(inlineFont.dict);
     });
 
+    it("should limit the ranges of glyph widths to valid CIDs", function () {
+      const properties = {
+        composite: true,
+        firstChar: 0,
+        vertical: true,
+        flags: 0,
+      };
+      createFontEvaluator().extractWidths(
+        makeDict({
+          W: [-5, 200000, 500],
+          W2: [-5, 200000, -900, 250, 880],
+        }),
+        Dict.empty,
+        properties,
+        { isCIDFont: true }
+      );
+      for (const metrics of [properties.widths, properties.vmetrics]) {
+        expect(metrics.length).toEqual(0x10000);
+        expect(Object.keys(metrics).length).toEqual(0x10000);
+      }
+    });
+
     it("should not alias fonts with different default metrics", function () {
       const evaluator = createFontEvaluator();
       const descriptor = makeDict({ Type: Name.get("FontDescriptor") });

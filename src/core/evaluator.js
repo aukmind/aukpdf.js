@@ -134,6 +134,8 @@ const NO_TEXT_RISE = Object.freeze([0, 0]);
 // to a space or tatweel followed by a combining mark under NFKC.
 const ARABIC_PRESENTATION_FORMS_REGEXP = /[\ufb50-\ufdff\ufe80-\ufefc]/u;
 
+const MAX_CID = 0xffff;
+
 const deferred = Promise.resolve();
 
 // Callback function used when validating operation arguments.
@@ -3860,7 +3862,8 @@ class PartialEvaluator {
             if (typeof width !== "number") {
               continue;
             }
-            for (let j = start; j <= code; j++) {
+            const end = Math.min(code, MAX_CID);
+            for (let j = Math.max(start, 0); j <= end; j++) {
               glyphsWidths[j] = width;
             }
           } else {
@@ -3905,7 +3908,8 @@ class PartialEvaluator {
               if (!isNumberArray(vmetric, null)) {
                 continue;
               }
-              for (let j = start; j <= code; j++) {
+              const end = Math.min(code, MAX_CID);
+              for (let j = Math.max(start, 0); j <= end; j++) {
                 glyphsVMetrics[j] = vmetric;
               }
             } else {
