@@ -76,6 +76,13 @@ function withHighlight(file, callback, options) {
 
 const switchToFreeText = switchToEditor.bind(null, "FreeText");
 
+// The canvas of the editing mode is kept until the page is rendered again.
+async function leaveHighlight(page, pageNumber) {
+  const rendered = await waitForPageRendered(page, pageNumber);
+  await switchToHighlight(page, /* disable = */ true);
+  await awaitPromise(rendered);
+}
+
 // The highlights which haven't been modified are painted in the page canvas,
 // so counting the saturated pixels is the only way to know if they're visible
 // once the editing mode has been left.
@@ -3582,7 +3589,7 @@ describe("Highlight Editor", () => {
             ).every(svg => svg.classList.contains("hidden"))
           );
 
-          await switchToHighlight(page, /* disable = */ true);
+          await leaveHighlight(page, 1);
           const hiddenPage1 = await countHighlightPixels(page, 1);
 
           // The fourth page hasn't been rendered yet,
@@ -3604,7 +3611,7 @@ describe("Highlight Editor", () => {
           await page.waitForSelector(
             `#editorHighlightShowAll[aria-pressed = "true"]`
           );
-          await switchToHighlight(page, /* disable = */ true);
+          await leaveHighlight(page, 6);
 
           const shownPage6 = await countHighlightPixels(page, 6);
           rendered = await waitForPageRendered(page, 4);
@@ -3639,7 +3646,7 @@ describe("Highlight Editor", () => {
           await page.waitForSelector(
             `#editorHighlightShowAll[aria-pressed = "false"]`
           );
-          await switchToHighlight(page, /* disable = */ true);
+          await leaveHighlight(page, 1);
 
           const hidden = await countHighlightPixels(page, 1);
           expect(hidden)
@@ -3664,7 +3671,7 @@ describe("Highlight Editor", () => {
             `#editorHighlightShowAll[aria-pressed = "true"]`
           );
 
-          await switchToHighlight(page, /* disable = */ true);
+          await leaveHighlight(page, 1);
           const shownAgain = await countHighlightPixels(page, 1);
 
           // The new highlight can land on an already highlighted text, hence it
@@ -3731,7 +3738,7 @@ describe("Highlight Editor", () => {
           await page.waitForSelector(
             `#editorHighlightShowAll[aria-pressed = "false"]`
           );
-          await switchToHighlight(page, /* disable = */ true);
+          await leaveHighlight(page, 1);
           expect(await countHighlightPixels(page, 1))
             .withContext(`In ${browserName}`)
             .toBeLessThan(shown);
