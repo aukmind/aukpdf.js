@@ -1916,3 +1916,34 @@ describe("Popup next to the page edge (issue 6230)", () => {
     );
   });
 });
+
+describe("Huge annotation (issue 16197)", () => {
+  let pages;
+  beforeEach(async () => {
+    pages = await loadAndWait(
+      "issue16197_reduced.pdf",
+      getAnnotationSelector("6R")
+    );
+  });
+  afterEach(async () => closePages(pages));
+
+  it("must not make the scroll area larger than the page", async () => {
+    await Promise.all(
+      pages.map(async ([browserName, page]) => {
+        const layer = await getRect(page, ".annotationLayer");
+        const annotation = await getRect(page, getAnnotationSelector("6R"));
+        for (const [pos, size] of [
+          ["x", "width"],
+          ["y", "height"],
+        ]) {
+          expect(annotation[size])
+            .withContext(`In ${browserName}`)
+            .toBeGreaterThan(0);
+          expect(annotation[pos] + annotation[size])
+            .withContext(`In ${browserName}`)
+            .toBeLessThanOrEqual(layer[pos] + layer[size] + 1);
+        }
+      })
+    );
+  });
+});

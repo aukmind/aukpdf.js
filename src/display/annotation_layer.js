@@ -535,7 +535,7 @@ class AnnotationElement {
       }
       return container;
     }
-    const { width, height } = this;
+    let { width, height } = this;
 
     if (!ignoreBorder && data.borderStyle.width > 0) {
       style.borderWidth = `calc(${data.borderStyle.width}px * var(--total-scale-factor))`;
@@ -597,6 +597,11 @@ class AnnotationElement {
 
     const { rotation } = data;
     if (data.hasOwnCanvas || rotation === 0) {
+      if (!data.hasOwnCanvas && (width > pageWidth || height > pageHeight)) {
+        // Don't make the scroll area larger than the pages.
+        width = MathClamp(pageX + pageWidth - rect[0], 0, width);
+        height = MathClamp(pageY + pageHeight - rect[1], 0, height);
+      }
       style.width = `${(100 * width) / pageWidth}%`;
       style.height = `${(100 * height) / pageHeight}%`;
     } else {
