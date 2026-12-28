@@ -26,8 +26,6 @@ class Menu {
 
   #menuAC = new AbortController();
 
-  #lastIndex = -1;
-
   #onFocusOutBound = this.#onFocusOut.bind(this);
 
   /**
@@ -64,7 +62,6 @@ class Menu {
         }
       }, 0);
     }
-    this.#lastIndex = -1;
   }
 
   /**
@@ -112,17 +109,23 @@ class Menu {
    * Set up the menu.
    */
   #setUpMenu() {
-    this.#triggeringButton.addEventListener("click", e => {
-      if (this.#openMenuAC) {
-        this.#closeMenu();
-        return;
-      }
-
-      this.#openMenu();
-    });
-    this.#triggeringButton.addEventListener("focusout", this.#onFocusOutBound);
-
     const { signal } = this.#menuAC;
+
+    this.#triggeringButton.addEventListener(
+      "click",
+      () => {
+        if (this.#openMenuAC) {
+          this.#closeMenu();
+          return;
+        }
+
+        this.#openMenu();
+      },
+      { signal }
+    );
+    this.#triggeringButton.addEventListener("focusout", this.#onFocusOutBound, {
+      signal,
+    });
 
     this.#menu.addEventListener(
       "keydown",
@@ -150,7 +153,7 @@ class Menu {
             break;
           default:
             const { key } = e;
-            if (!/^\p{L}$/u.test(key)) {
+            if (e.ctrlKey || e.altKey || e.metaKey || !/^\p{L}$/u.test(key)) {
               // It isn't a single letter, so ignore it.
               break;
             }
@@ -192,8 +195,10 @@ class Menu {
             this.#goToFirstLast(true);
             break;
           case "Escape":
-            this.#closeMenu();
-            stopEvent(e);
+            if (this.#openMenuAC) {
+              this.#closeMenu();
+              stopEvent(e);
+            }
             break;
         }
       },
@@ -207,25 +212,16 @@ class Menu {
    * @param {boolean} forward
    */
   #goToNextItem(element, forward, check = () => true) {
-    const index =
-      this.#lastIndex === -1
-        ? this.#menuItems.indexOf(element)
-        : this.#lastIndex;
+    const index = this.#menuItems.indexOf(element);
     const len = this.#menuItems.length;
-    const increment = forward ? 1 : len - 1;
-    for (
-      let i = (index + increment) % len;
-      i !== index;
-      i = (i + increment) % len
-    ) {
-      const menuItem = this.#menuItems[i];
+    for (let i = 1; i < len; i++) {
+      const menuItem = this.#menuItems.at((index + (forward ? i : -i)) % len);
       if (
         !menuItem.disabled &&
         !menuItem.classList.contains("hidden") &&
         check(menuItem)
       ) {
         menuItem.focus();
-        this.#lastIndex = i;
         break;
       }
     }
@@ -241,7 +237,6 @@ class Menu {
     );
     if (i >= 0) {
       this.#menuItems[i].focus();
-      this.#lastIndex = i;
     }
   }
 

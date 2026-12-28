@@ -14,6 +14,7 @@
  */
 
 import { EventBus } from "../../web/event_utils.js";
+import { Menu } from "../../web/menu.js";
 import { PDFAttachmentViewer } from "../../web/pdf_attachment_viewer.js";
 import { PDFLayerViewer } from "../../web/pdf_layer_viewer.js";
 import { PDFLinkService } from "../../web/pdf_link_service.js";
@@ -193,6 +194,54 @@ describe("Sidebar", function () {
         "notes.txt",
       ]);
       expect(links.every(link => link.hasAttribute("href"))).toBeTrue();
+    });
+  });
+
+  describe("Menu", function () {
+    let button, items, menu;
+
+    beforeEach(function () {
+      button = add("button");
+      const container = add("menu");
+      items = ["One", "Two", "Three", "Four"].map(text => {
+        const item = add("button", container);
+        item.textContent = text;
+        return item;
+      });
+      menu = new Menu(container, button, items);
+    });
+
+    it("moves from the focused item", function () {
+      press(button, "Enter");
+      items[2].focus();
+      press(items[2], "ArrowDown");
+      expect(document.activeElement).toBe(items[3]);
+      press(items[3], "ArrowDown");
+      expect(document.activeElement).toBe(items[0]);
+      press(items[0], "ArrowUp");
+      expect(document.activeElement).toBe(items[3]);
+    });
+
+    it("leaves the shortcuts and the unused Escape alone", function () {
+      expect(press(button, "Escape").defaultPrevented).toBeFalse();
+      press(button, "Enter");
+      expect(
+        press(items[0], "t", { ctrlKey: true }).defaultPrevented
+      ).toBeFalse();
+      expect(document.activeElement).toBe(items[0]);
+      expect(press(items[0], "t").defaultPrevented).toBeTrue();
+      expect(document.activeElement).toBe(items[1]);
+      expect(press(button, "Escape").defaultPrevented).toBeTrue();
+    });
+
+    it("doesn't open after it was destroyed", function () {
+      menu.destroy();
+      const onError = jasmine.createSpy("onError").and.returnValue(true);
+      const { onerror } = window;
+      window.onerror = onError;
+      button.click();
+      window.onerror = onerror;
+      expect(onError).not.toHaveBeenCalled();
     });
   });
 });

@@ -25,7 +25,7 @@ button.hasPopupMenu {
 
 .popupMenu {
   --menuitem-checkmark-icon: url(images/checkmark.svg);
-  --menu-mark-icon-size: 0;
+  --menu-mark-icon-size: 0px;
   --menu-icon-size: 16px;
   --menuitem-gap: 5px;
   --menuitem-border-color: transparent;
