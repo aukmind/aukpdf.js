@@ -59,7 +59,11 @@ import { XfaLayerBuilder } from "./xfa_layer_builder.js";
  * @property {HTMLDivElement} [container] - The viewer element.
  * @property {EventBus} eventBus - The application event bus.
  * @property {number} id - The page unique ID (normally its number).
- * @property {number} [scale] - The page scale display.
+ * @property {number} [scale] - The page scale display. With 1 the page has its
+ *   physical size, hence one PDF unit is `PixelsPerInch.PDF_TO_CSS_UNITS` CSS
+ *   pixels. To fit a page into a box, use:
+ *   `boxWidth / (viewport.width * PixelsPerInch.PDF_TO_CSS_UNITS)`, where
+ *   `viewport` is `pdfPage.getViewport({ scale: 1 })`.
  * @property {PageViewport} defaultViewport - The page viewport.
  * @property {Promise<OptionalContentConfig>} [optionalContentConfigPromise] -
  *   A promise that is resolved with an {@link OptionalContentConfig} instance.
