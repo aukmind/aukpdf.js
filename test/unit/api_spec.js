@@ -1063,6 +1063,33 @@ describe("api", function () {
 
         await loadingTask.destroy();
       });
+
+      it("doesn't return a wrong page after a broken group of pages", async function () {
+        const objects = getObjects();
+        // Object 4 was a group of three pages.
+        objects[1] = objects[1].replace("/Count 4", "/Count 6");
+        objects[3] = "garbage\n";
+        objects[6] = objects[6].replace("/Count 3", "/Count 5");
+
+        const loadingTask = getDocument({ data: assemblePdf(objects) });
+        const pdfDocument = await loadingTask.promise;
+        expect(pdfDocument.numPages).toEqual(6);
+
+        for (const promise of [
+          pdfDocument.getPage(3),
+          pdfDocument.getPage(5),
+          pdfDocument.getPageIndex({ num: 5, gen: 0 }),
+        ]) {
+          await expectAsync(promise).toBeRejectedWithError(
+            UnknownErrorException,
+            "Bad (uncompressed) XRef entry: 4R"
+          );
+        }
+        const { view } = await pdfDocument.getPage(6);
+        expect(view).toEqual([0, 0, 600, 100]);
+
+        await loadingTask.destroy();
+      });
     });
 
     it("creates pdf doc from PDF file with bad /Resources entry", async function () {

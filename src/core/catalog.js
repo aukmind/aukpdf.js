@@ -1380,6 +1380,8 @@ class Catalog {
       pageKidsCountCache = this.pageKidsCountCache,
       pageIndexCache = this.pageIndexCache,
       pageDictCache = this.pageDictCache;
+    // The kids of a node whose /Count says that they're all single pages.
+    const singlePages = new RefSet();
     let currentPageIndex = 0;
 
     while (nodesToVisit.length) {
@@ -1406,7 +1408,8 @@ class Catalog {
           if (
             ex instanceof AbortException ||
             !xref.isDocumentLoaded ||
-            currentPageIndex === pageIndex
+            currentPageIndex === pageIndex ||
+            !singlePages.has(currentNode)
           ) {
             throw ex;
           }
@@ -1498,6 +1501,9 @@ class Catalog {
       for (let last = kids.length - 1; last >= 0; last--) {
         const lastKid = kids[last];
         nodesToVisit.push(lastKid);
+        if (lastKid instanceof Ref && count === kids.length) {
+          singlePages.put(lastKid);
+        }
 
         // Launch all requests in parallel so we don't wait for each one in turn
         // when looking for a page near the end, if all the pages are top level.
@@ -1707,8 +1713,9 @@ class Catalog {
         throw new FormatError("Kids must be an array.");
       }
 
+      const parentCount = await parent.getAsync("Count");
       const onBrokenKid = ex => {
-        if (ex instanceof AbortException) {
+        if (ex instanceof AbortException || parentCount !== kids.length) {
           throw ex;
         }
         // Counted as one page, see `getPageDict`.
