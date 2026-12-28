@@ -68,6 +68,7 @@ class RadialAxialShadingPattern extends BaseShadingPattern {
     this._p1 = IR[5];
     this._r0 = IR[6];
     this._r1 = IR[7];
+    this._background = IR[8];
   }
 
   isOriginBased() {
@@ -98,7 +99,7 @@ class RadialAxialShadingPattern extends BaseShadingPattern {
     return dist + this._r1 > this._r0 && dist + this._r0 > this._r1;
   }
 
-  _createGradient(ctx, transform = null) {
+  _createGradient(ctx, background, transform = null) {
     let grad;
     let firstPoint = this._p0;
     let secondPoint = this._p1;
@@ -149,13 +150,13 @@ class RadialAxialShadingPattern extends BaseShadingPattern {
       );
     }
 
-    for (const colorStop of this._colorStops) {
-      grad.addColorStop(colorStop[0], colorStop[1]);
+    for (const [t, c] of this._colorStops) {
+      grad.addColorStop(t, c === "transparent" ? background : c);
     }
     return grad;
   }
 
-  _createReversedGradient(ctx, transform = null) {
+  _createReversedGradient(ctx, background, transform = null) {
     // Swapped circles: (p1, r1) → (p0, r0), with color stops reversed.
     let firstPoint = this._p1;
     let secondPoint = this._p0;
@@ -185,13 +186,21 @@ class RadialAxialShadingPattern extends BaseShadingPattern {
       .map(([t, c]) => [1 - t, c])
       .reverse();
     for (const [t, c] of reversedStops) {
-      grad.addColorStop(t, c);
+      grad.addColorStop(t, c === "transparent" ? background : c);
     }
     return grad;
   }
 
   /** Rasterize a shading within its device-space bounding box. */
-  _createRasterPattern(ctx, owner, inverse, bbox, transform, transferMaps) {
+  _createRasterPattern(
+    ctx,
+    owner,
+    inverse,
+    bbox,
+    transform,
+    transferMaps,
+    background
+  ) {
     // Limit the temporary canvas to `bbox` (see bug 1722807).
     const width = Math.ceil(bbox[2] - bbox[0]) || 1;
     const height = Math.ceil(bbox[3] - bbox[1]) || 1;
@@ -210,10 +219,10 @@ class RadialAxialShadingPattern extends BaseShadingPattern {
     applyBoundingBox(tmpCtx, this._bbox);
 
     if (this.areConic()) {
-      tmpCtx.fillStyle = this._createReversedGradient(tmpCtx);
+      tmpCtx.fillStyle = this._createReversedGradient(tmpCtx, background);
       tmpCtx.fill();
     }
-    tmpCtx.fillStyle = this._createGradient(tmpCtx);
+    tmpCtx.fillStyle = this._createGradient(tmpCtx, background);
     tmpCtx.fill();
     // Apply maps after interpolation by filtering the raster, not the stops.
     transferMaps?.applyToCanvas(tmpCtx);
@@ -226,6 +235,11 @@ class RadialAxialShadingPattern extends BaseShadingPattern {
 
   getPattern(ctx, owner, inverse, pathType) {
     const transferMaps = owner.current.transferMapsFallback;
+    // The background is only for patterns, not for `sh`.
+    const background =
+      this._background && pathType !== PathType.SHADING
+        ? Util.makeHexColor(...this._background)
+        : "transparent";
     if (pathType === PathType.STROKE || pathType === PathType.FILL) {
       if (!transferMaps && !this._bbox) {
         let transf = Util.transform(inverse, owner.baseTransform);
@@ -233,7 +247,7 @@ class RadialAxialShadingPattern extends BaseShadingPattern {
           transf = Util.transform(transf, this.matrix);
         }
         if (!this.isRadial()) {
-          return this._createGradient(ctx, transf);
+          return this._createGradient(ctx, background, transf);
         }
         if (this.isOriginBased()) {
           // Circles stay circles only under a similarity.
@@ -246,7 +260,7 @@ class RadialAxialShadingPattern extends BaseShadingPattern {
             Math.abs(ps) < precision &&
             Math.abs(n1 - n2) < precision * Math.max(n1, n2)
           ) {
-            return this._createGradient(ctx, transf);
+            return this._createGradient(ctx, background, transf);
           }
         }
       }
@@ -265,7 +279,8 @@ class RadialAxialShadingPattern extends BaseShadingPattern {
         inverse,
         ownerBBox,
         transform,
-        transferMaps
+        transferMaps,
+        background
       );
     }
 
@@ -277,7 +292,8 @@ class RadialAxialShadingPattern extends BaseShadingPattern {
         inverse,
         owner.current.clipBox,
         getCurrentTransform(ctx),
-        transferMaps
+        transferMaps,
+        background
       );
     }
     if (this.areConic()) {
@@ -285,12 +301,12 @@ class RadialAxialShadingPattern extends BaseShadingPattern {
       // correctly overlay it (see _isCircleCenterOutside for details).
       ctx.save();
       applyBoundingBox(ctx, this._bbox);
-      ctx.fillStyle = this._createReversedGradient(ctx);
+      ctx.fillStyle = this._createReversedGradient(ctx, background);
       ctx.fillRect(-1e10, -1e10, 2e10, 2e10);
       ctx.restore();
     }
     applyBoundingBox(ctx, this._bbox);
-    return this._createGradient(ctx);
+    return this._createGradient(ctx, background);
   }
 }
 

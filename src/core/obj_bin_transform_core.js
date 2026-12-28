@@ -215,7 +215,7 @@ function compilePatternInfo(ir) {
     colors = [],
     colorStops = [],
     shadingType = null, // only needed for mesh patterns
-    background = null, // background for mesh patterns
+    background = null,
     colorTable = null; // only needed for mesh patterns with a function
 
   switch (ir[0]) {
@@ -228,6 +228,7 @@ function compilePatternInfo(ir) {
       } else {
         coords.push(ir[4][0], ir[4][1], ir[6], ir[5][0], ir[5][1], ir[7]);
       }
+      background = ir[8];
       break;
     case "Mesh":
       kind = 3;

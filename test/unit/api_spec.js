@@ -12311,6 +12311,26 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(getPixel(80, 50)).toEqual([0, 0, 255]);
     });
 
+    it("paints the background of a gradient only as a pattern", async function () {
+      const getPixel = await renderContent(
+        "q 0 50 100 50 re W n /S sh Q " +
+          "/Pattern cs /P scn 0 0 100 50 re f",
+        "/Shading << /S 5 0 R >> " +
+          "/Pattern << /P << /PatternType 2 /Shading 5 0 R >> >>",
+        [
+          "<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [40 0 60 0] " +
+            "/Background [0 1 0] /Function << /FunctionType 2 /Domain [0 1] " +
+            "/N 1 /C0 [1 0 0] /C1 [1 0 0] >> >>",
+        ]
+      );
+      for (const x of [10, 90]) {
+        expect(getPixel(x, 20)).toEqual([255, 255, 255]);
+        expect(getPixel(x, 80)).toEqual([0, 255, 0]);
+      }
+      expect(getPixel(50, 20)).toEqual([255, 0, 0]);
+      expect(getPixel(50, 80)).toEqual([255, 0, 0]);
+    });
+
     it("shows every thin line of a function-based shading", async function () {
       // A line of 0.75 units every 5 units, on a domain of 1000 units.
       const getPixel = await renderShading(

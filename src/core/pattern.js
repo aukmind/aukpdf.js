@@ -185,6 +185,9 @@ class RadialAxialShading extends BaseShading {
       throw new FormatError("RadialAxialShading: Negative radius.");
     }
     this.bbox = lookupNormalRect(dict.getArray("BBox"), null);
+    this.background = dict.has("Background")
+      ? cs.getRgb(dict.get("Background"), 0)
+      : null;
 
     const domainArr = dict.getArray("Domain");
     const [t0, t1] = isNumberArray(domainArr, 2) ? domainArr : [0.0, 1.0];
@@ -302,20 +305,16 @@ class RadialAxialShading extends BaseShading {
     }
     colorStops.push([1, Util.makeHexColor(rPrev, gPrev, bPrev)]);
 
-    const background = dict.has("Background")
-      ? cs.getRgbHex(dict.get("Background"), 0)
-      : "transparent";
-
     if (!extendStart) {
       // Insert a color stop at the front and offset the first real color stop
       // so it doesn't conflict with the one we insert.
-      colorStops.unshift([0, background]);
+      colorStops.unshift([0, "transparent"]);
       colorStops[1][0] += BaseShading.SMALL_NUMBER;
     }
     if (!extendEnd) {
       // Same idea as above in extendStart but for the end.
       colorStops.at(-1)[0] -= BaseShading.SMALL_NUMBER;
-      colorStops.push([1, background]);
+      colorStops.push([1, "transparent"]);
     }
   }
 
@@ -338,7 +337,17 @@ class RadialAxialShading extends BaseShading {
       unreachable(`getPattern type unknown: ${shadingType}`);
     }
 
-    return ["RadialAxial", type, this.bbox, this.colorStops, p0, p1, r0, r1];
+    return [
+      "RadialAxial",
+      type,
+      this.bbox,
+      this.colorStops,
+      p0,
+      p1,
+      r0,
+      r1,
+      this.background,
+    ];
   }
 }
 

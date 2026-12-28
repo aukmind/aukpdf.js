@@ -342,6 +342,7 @@ class PatternInfo {
         [coords[2], coords[3]],
         null,
         null,
+        background,
       ];
     }
     if (kind === 2) {
@@ -354,6 +355,7 @@ class PatternInfo {
         [coords[3], coords[4]],
         coords[2],
         coords[5],
+        background,
       ];
     }
     if (kind === 3) {
