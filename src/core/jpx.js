@@ -112,6 +112,8 @@ class JpxImage extends WasmImage {
         properties = {
           width: Xsiz - XOsiz,
           height: Ysiz - YOsiz,
+          offsetX: XOsiz,
+          offsetY: YOsiz,
           // Results are always returned as `Uint8ClampedArray`s.
           bitsPerComponent: 8,
           componentsCount: Csiz,

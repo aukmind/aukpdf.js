@@ -167,6 +167,12 @@ describe("image", function () {
   });
 
   describe("JPX images", function () {
+    // 5x4 gray, with the image offset (1, 0) and one decomposition level: the
+    // last column is 200, the others are 0.
+    const OFFSET_JPX =
+      "/0//UQApAAAAAAAGAAAABAAAAAEAAAAAAAAAEAAAABAAAAAAAAAAAAABBwEB/1IADAAA" +
+      "AAEAAQQEAAH/XAAHQEBISFD/ZAAlAAFDcmVhdGVkIGJ5IE9wZW5KUEVHIHZlcnNpb24g" +
+      "Mi41LjT/kAAKAAAAAAAdAAH/k9+AKAj4Ah8Fz8AQET0on//Z";
     // 8x4 gray, with one decomposition level.
     const GRAY_JPX =
       "/0//UQApAAAAAAAIAAAABAAAAAAAAAAAAAAACAAAAAQAAAAAAAAAAAABBwEB/1IADAAA" +
@@ -192,6 +198,17 @@ describe("image", function () {
       });
       return new JpxStream(stream, data.length, xref.pdfManager);
     }
+
+    it("should use the reduced size of an image with an offset", async function () {
+      const image = await buildImage(
+        xref,
+        createJpx(OFFSET_JPX, { ColorSpace: Name.get("DeviceGray") }),
+        { targetSize: { width: 2, height: 2 } }
+      );
+      expect([image.width, image.height]).toEqual([2, 2]);
+      const { length } = await image.getImageBytes(4, {});
+      expect(length).toEqual(4);
+    });
 
     it("should not average palette indices or non-premultiplied colors", async function () {
       const indexed = [

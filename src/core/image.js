@@ -180,7 +180,7 @@ class PDFImage {
     }
     switch (filterName) {
       case "JPXDecode":
-        let decompositionLevels, hasPalette;
+        let decompositionLevels, hasPalette, offsetX, offsetY;
         ({
           width: image.width,
           height: image.height,
@@ -188,6 +188,8 @@ class PDFImage {
           bitsPerComponent: image.bitsPerComponent,
           decompositionLevels,
           hasPalette,
+          offsetX,
+          offsetY,
         } = JpxImage.parseImageProperties(image.stream));
         image.stream.reset();
         const smaskInData = dict.get("SMaskInData");
@@ -227,8 +229,12 @@ class PDFImage {
         };
         if (reducePower) {
           const factor = 2 ** reducePower;
-          image.width = Math.ceil(image.width / factor);
-          image.height = Math.ceil(image.height / factor);
+          image.width =
+            Math.ceil((offsetX + image.width) / factor) -
+            Math.ceil(offsetX / factor);
+          image.height =
+            Math.ceil((offsetY + image.height) / factor) -
+            Math.ceil(offsetY / factor);
         }
         break;
       case "JBIG2Decode":
