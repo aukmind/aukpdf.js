@@ -2190,7 +2190,7 @@ class WidgetAnnotation extends Annotation {
   }
 
   /**
-   * Use the background and border colors set by a script.
+   * Use the text, background and border colors set by a script.
    * @returns {boolean} Whether there are any.
    */
   _updateColors(annotationStorage) {
@@ -2204,6 +2204,14 @@ class WidgetAnnotation extends Annotation {
         // A transparent color is `[null]`.
         this[name] = color[0] === null ? null : color;
       }
+    }
+    const fontColor = storageEntry?.color;
+    if (fontColor && fontColor[0] !== null) {
+      hasNewColors = this._hasNewFontColor = true;
+      this._ensureDefaultAppearance();
+      const appearanceData = { ...this.data.defaultAppearanceData, fontColor };
+      this.data.defaultAppearanceData = appearanceData;
+      this._defaultAppearance = createDefaultAppearance(appearanceData);
     }
     return hasNewColors;
   }
@@ -2355,6 +2363,9 @@ class WidgetAnnotation extends Annotation {
   }
 
   _setMKDict(dict, rotation) {
+    if (this._hasNewFontColor) {
+      dict.set("DA", createDefaultAppearance(this.data.defaultAppearanceData));
+    }
     // Preserve /CA when updating colors and rotation.
     const oldMK = dict.get("MK");
     const mk = oldMK instanceof Dict ? oldMK.clone() : new Dict(null);
@@ -3515,6 +3526,10 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
   // Appearances using the in-memory fallback font.
   #generatedAppearances = new Set();
 
+  #caption = null;
+
+  #mark = null;
+
   #pdfManager = null;
 
   constructor(params) {
@@ -3572,6 +3587,47 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
       (this.data.checkBox
         ? this.data.fieldValue === this.data.exportValue
         : this.data.fieldValue === this.data.buttonValue)
+    );
+  }
+
+  // Draw the button again when a script changed its colors.
+  #updateAppearances(xref, annotationStorage) {
+    if (!this._updateColors(annotationStorage)) {
+      return false;
+    }
+    if (this.data.pushButton) {
+      // The caption, unless there's an icon.
+      const mk = xref.fetchIfRef(this.ref)?.get("MK");
+      const caption = mk instanceof Dict ? mk.get("CA") : null;
+      this._hasText =
+        typeof caption === "string" && !mk.has("I") && !mk.get("TP");
+      if (this._hasText) {
+        this.#caption = stringToPDFString(caption);
+        this.data.textAlignment = 1;
+      }
+      return this._hasText;
+    }
+    if (!this.#mark) {
+      return false;
+    }
+    this._ensureDefaultAppearance();
+    this.appearance = null;
+    this.checkedAppearance = this.#createAppearance(xref, this.#mark, true);
+    this.uncheckedAppearance = this.#createAppearance(xref, this.#mark, false);
+    return true;
+  }
+
+  _getAppearance(evaluator, task, intent, annotationStorage) {
+    const { id } = this.data;
+    const storageEntry = {
+      ...annotationStorage?.get(id),
+      value: this.#caption,
+    };
+    return super._getAppearance(
+      evaluator,
+      task,
+      intent,
+      new Map([[id, storageEntry]])
     );
   }
 
@@ -3664,7 +3720,7 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     return createImage(bitmap, xref, { closeBitmap: true });
   }
 
-  async #saveIcon(evaluator, annotationStorage, changes) {
+  async #savePushButton(evaluator, task, annotationStorage, changes) {
     const { xref } = evaluator;
     const originalDict = xref.fetchIfRef(this.ref);
     if (!(originalDict instanceof Dict)) {
@@ -3673,42 +3729,57 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     const image =
       (await this.#createIconImage(evaluator, annotationStorage)) ||
       this.#getFieldIcon(xref, annotationStorage);
-    if (!image) {
-      return;
-    }
-
-    const { imageStream, smaskStream } = image;
-    if (smaskStream) {
-      const smaskRef = xref.getNewTemporaryRef();
-      changes.put(smaskRef, { data: smaskStream });
-      imageStream.dict.set("SMask", smaskRef);
-    }
-    let imageRef = image.ref;
-    if (!imageRef) {
-      imageRef = xref.getNewTemporaryRef();
-      changes.put(imageRef, { data: imageStream });
-    }
-
-    const apRef = xref.getNewTemporaryRef();
-    changes.put(apRef, {
-      data: this.#createIconAppearance(
+    const hasNewColors = this._updateColors(annotationStorage);
+    let appearance;
+    if (image) {
+      const { imageStream, smaskStream } = image;
+      if (smaskStream) {
+        const smaskRef = xref.getNewTemporaryRef();
+        changes.put(smaskRef, { data: smaskStream });
+        imageStream.dict.set("SMask", smaskRef);
+      }
+      let imageRef = image.ref;
+      if (!imageRef) {
+        imageRef = xref.getNewTemporaryRef();
+        changes.put(imageRef, { data: imageStream });
+      }
+      appearance = this.#createIconAppearance(
         xref,
         imageRef,
         image,
         annotationStorage
-      ),
-    });
+      );
+    } else if (this.#updateAppearances(xref, annotationStorage)) {
+      appearance = await super.getFlattenedAppearance(
+        evaluator,
+        task,
+        annotationStorage,
+        RenderingIntentFlag.SAVE
+      );
+    }
+    if (!appearance) {
+      return;
+    }
+
+    const apRef = xref.getNewTemporaryRef();
+    changes.put(apRef, { data: appearance });
 
     const dict = originalDict.clone();
     const AP = new Dict(xref);
     AP.set("N", apRef);
     dict.set("AP", AP);
 
-    const originalMK = originalDict.get("MK");
-    const mk = originalMK instanceof Dict ? originalMK.clone() : new Dict(xref);
-    // The icon must be a form XObject.
-    mk.set("I", apRef);
-    dict.set("MK", mk);
+    if (hasNewColors) {
+      this._setMKDict(dict, this.rotation);
+    }
+    if (image) {
+      const originalMK = dict.get("MK");
+      const mk =
+        originalMK instanceof Dict ? originalMK.clone() : new Dict(xref);
+      // The icon must be a form XObject.
+      mk.set("I", apRef);
+      dict.set("MK", mk);
+    }
     dict.set("M", `D:${getModificationDate()}`);
 
     changes.put(this.ref, { data: dict });
@@ -3798,6 +3869,8 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
   }
 
   async getOperatorList(evaluator, task, intent, annotationStorage) {
+    this.#updateAppearances(evaluator.xref, annotationStorage);
+
     if (this.data.pushButton) {
       return this.#getIconOperatorList(
         evaluator,
@@ -3861,9 +3934,16 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     );
   }
 
-  async getFlattenedAppearance(evaluator, task, annotationStorage) {
+  async getFlattenedAppearance(evaluator, task, annotationStorage, intent) {
+    this.#updateAppearances(evaluator.xref, annotationStorage);
+
     if (this.data.pushButton) {
-      return null;
+      return super.getFlattenedAppearance(
+        evaluator,
+        task,
+        annotationStorage,
+        intent
+      );
     }
     const value = this.#getAppearanceValue(annotationStorage);
     if (value === null) {
@@ -3879,6 +3959,10 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
       dict.set("BBox", [0, 0, this.width, this.height]);
       return new StringStream("", dict);
     }
+    return this.#getSerializableAppearance(xref, appearance);
+  }
+
+  #getSerializableAppearance(xref, appearance) {
     if (!this.#generatedAppearances.has(appearance)) {
       return appearance;
     }
@@ -3900,6 +3984,24 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     return new StringStream(content, dict);
   }
 
+  #saveAppearances(xref, dict, changes) {
+    const N = new Dict(xref);
+    for (const [name, appearance] of [
+      [this._onStateName, this.checkedAppearance],
+      ["Off", this.uncheckedAppearance],
+    ]) {
+      if (name && appearance) {
+        const ref = xref.getNewTemporaryRef();
+        const data = this.#getSerializableAppearance(xref, appearance);
+        changes.put(ref, { data });
+        N.set(name, ref);
+      }
+    }
+    const AP = new Dict(xref);
+    AP.set("N", N);
+    dict.set("AP", AP);
+  }
+
   async save(evaluator, task, annotationStorage, changes) {
     if (this.data.checkBox) {
       this._saveCheckbox(evaluator, task, annotationStorage, changes);
@@ -3912,7 +4014,7 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     }
 
     if (this.data.pushButton) {
-      await this.#saveIcon(evaluator, annotationStorage, changes);
+      await this.#savePushButton(evaluator, task, annotationStorage, changes);
     }
   }
 
@@ -3925,7 +4027,11 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     let rotation = storageEntry?.rotation,
       value = this.#getStoredState(annotationStorage);
 
-    if (rotation === undefined && flags === undefined) {
+    const hasNewColors = this.#updateAppearances(
+      evaluator.xref,
+      annotationStorage
+    );
+    if (rotation === undefined && flags === undefined && !hasNewColors) {
       if (value === undefined) {
         return;
       }
@@ -3973,6 +4079,9 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     }
 
     this._setMKDict(dict, rotation);
+    if (hasNewColors) {
+      this.#saveAppearances(evaluator.xref, dict, changes);
+    }
 
     changes.put(this.ref, {
       data: dict,
@@ -3990,7 +4099,11 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     let rotation = storageEntry?.rotation,
       value = this.#getStoredState(annotationStorage);
 
-    if (rotation === undefined && flags === undefined) {
+    const hasNewColors = this.#updateAppearances(
+      evaluator.xref,
+      annotationStorage
+    );
+    if (rotation === undefined && flags === undefined && !hasNewColors) {
       if (value === undefined) {
         return;
       }
@@ -4032,6 +4145,9 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     }
 
     this._setMKDict(dict, rotation);
+    if (hasNewColors) {
+      this.#saveAppearances(evaluator.xref, dict, changes);
+    }
 
     changes.put(this.ref, {
       data: dict,
@@ -4064,7 +4180,8 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
       checked = unchecked = null;
     }
     const hasChecked = checked instanceof BaseStream;
-    const mark = this.#getCaptionMark(params.dict) ?? defaultMark;
+    const mark = (this.#mark =
+      this.#getCaptionMark(params.dict) ?? defaultMark);
 
     this.checkedAppearance = hasChecked
       ? checked
@@ -4079,8 +4196,8 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
       );
     }
 
-    for (const stream of [this.checkedAppearance, this.uncheckedAppearance]) {
-      if (stream) {
+    for (const stream of [checked, unchecked]) {
+      if (stream instanceof BaseStream) {
         this._streams.push(stream);
       }
     }
@@ -4130,6 +4247,7 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     appearanceStreamDict.set("Resources", resources);
 
     const stream = new StringStream(appearance, appearanceStreamDict);
+    this._streams.push(stream);
     this.#generatedAppearances.add(stream);
     return stream;
   }

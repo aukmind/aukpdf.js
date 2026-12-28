@@ -3003,6 +3003,40 @@ describe("annotation", function () {
       );
     });
 
+    it("should print and save the text color set by a script", async function () {
+      textWidgetDict.set("V", "a");
+      const textWidgetRef = Ref.get(123, 0);
+      const xref = new XRefMock([
+        { ref: textWidgetRef, data: textWidgetDict },
+        helvRefObj,
+      ]);
+      partialEvaluator.xref = xref;
+      const task = new WorkerTask("test colors");
+      const annotation = await AnnotationFactory.create(
+        xref,
+        textWidgetRef,
+        annotationGlobalsMock,
+        idFactoryMock
+      );
+      const annotationStorage = new Map([
+        [annotation.data.id, { color: [255, 0, 0] }],
+      ]);
+
+      const appearance = await annotation._getAppearance(
+        partialEvaluator,
+        task,
+        RenderingIntentFlag.PRINT,
+        annotationStorage
+      );
+      expect(appearance).toContain("BT /Helv 5 Tf 1 0 0 rg ");
+
+      const changes = new RefMap();
+      await annotation.save(partialEvaluator, task, annotationStorage, changes);
+      const data = await writeChanges(changes, xref);
+      expect(data[0].data).toContain(appearance);
+      expect(data[1].data).toContain("/DA (/Helv 5 Tf 1 0 0 rg)");
+    });
+
     it("should save rotated text", async function () {
       const textWidgetRef = Ref.get(123, 0);
       const xref = new XRefMock([
@@ -5007,6 +5041,103 @@ describe("annotation", function () {
       expect(await hasSeparateCanvas()).toBeTrue();
     });
 
+    it("should save the colors of a checkbox set by a script", async function () {
+      const normal = new Dict();
+      normal.set("Checked", new StringStream("checked", new Dict()));
+      normal.set("Off", new StringStream("unchecked", new Dict()));
+      const ap = new Dict();
+      ap.set("N", normal);
+      buttonWidgetDict.set("AP", ap);
+      buttonWidgetDict.set("AS", Name.get("Checked"));
+      buttonWidgetDict.set("Rect", [0, 0, 10, 10]);
+
+      const buttonWidgetRef = Ref.get(123, 0);
+      const xref = new XRefMock([
+        { ref: buttonWidgetRef, data: buttonWidgetDict },
+      ]);
+      partialEvaluator.xref = xref;
+      const annotation = await AnnotationFactory.create(
+        xref,
+        buttonWidgetRef,
+        annotationGlobalsMock,
+        idFactoryMock
+      );
+      const task = new WorkerTask("test colors");
+      const annotationStorage = new Map([
+        [
+          annotation.data.id,
+          { backgroundColor: [255, 0, 0], color: [0, 0, 255] },
+        ],
+      ]);
+
+      const { opList } = await annotation.getOperatorList(
+        partialEvaluator,
+        task,
+        RenderingIntentFlag.PRINT,
+        annotationStorage
+      );
+      const colors = opList.argsArray.filter(
+        (_, i) => opList.fnArray[i] === OPS.setFillRGBColor
+      );
+      expect(colors).toEqual([["#ff0000"], ["#0000ff"]]);
+
+      const changes = new RefMap();
+      await annotation.save(partialEvaluator, task, annotationStorage, changes);
+      const { data: dict } = changes.get(buttonWidgetRef);
+      expect(dict.get("AS")).toEqual(Name.get("Checked"));
+      expect(dict.get("MK").get("BG")).toEqual([1, 0, 0]);
+      const N = dict.get("AP").get("N");
+      const getContent = name =>
+        changes.get(N.getRaw(name)).data.getString().split(" BT", 1)[0];
+      expect(getContent("Off")).toEqual("q 1 0 0 rg 0 0 10 10 re f  Q");
+      expect(getContent("Checked")).toEqual("q 1 0 0 rg 0 0 10 10 re f");
+    });
+
+    it("should save the colors of a push button set by a script", async function () {
+      buttonWidgetDict.set("Ff", AnnotationFieldFlag.PUSHBUTTON);
+      buttonWidgetDict.set("Rect", [0, 0, 40, 10]);
+      buttonWidgetDict.set("A", new Dict());
+      buttonWidgetDict.set("DA", "/Helv 5 Tf 0 g");
+      const mk = new Dict();
+      mk.set("CA", "OK");
+      buttonWidgetDict.set("MK", mk);
+
+      const buttonWidgetRef = Ref.get(124, 0);
+      const xref = new XRefMock([
+        { ref: buttonWidgetRef, data: buttonWidgetDict },
+      ]);
+      partialEvaluator.xref = xref;
+      const annotation = await AnnotationFactory.create(
+        xref,
+        buttonWidgetRef,
+        annotationGlobalsMock,
+        idFactoryMock
+      );
+      const task = new WorkerTask("test colors");
+      const annotationStorage = new Map([
+        [annotation.data.id, { backgroundColor: [255, 0, 0] }],
+      ]);
+
+      const { opList } = await annotation.getOperatorList(
+        partialEvaluator,
+        task,
+        RenderingIntentFlag.PRINT,
+        annotationStorage
+      );
+      expect(opList.fnArray).toContain(OPS.showText);
+      expect(opList.argsArray).toContain(["#ff0000"]);
+
+      const changes = new RefMap();
+      await annotation.save(partialEvaluator, task, annotationStorage, changes);
+      const { data: dict } = changes.get(buttonWidgetRef);
+      expect(dict.has("V")).toBeFalse();
+      expect(dict.get("MK").get("CA")).toEqual("OK");
+      const { data: stream } = changes.get(dict.get("AP").getRaw("N"));
+      expect(stream.getString()).toMatch(
+        /^\/Tx BMC q 1 0 0 rg 0 0 40 10 re f BT .+\(OK\) Tj ET Q EMC$/
+      );
+    });
+
     it("should embed a new icon into the push button's appearance stream", async function () {
       if (typeof OffscreenCanvas === "undefined") {
         pending("OffscreenCanvas is not supported in Node.js.");
@@ -5035,7 +5166,7 @@ describe("annotation", function () {
       );
       expect(annotation.data.canSetIcon).toBeTrue();
 
-      // A fully opaque bitmap, so that `#saveIcon` takes the plain-image
+      // A fully opaque bitmap, so that `#savePushButton` takes the plain-image
       // path rather than creating an `/SMask`.
       const canvas = new OffscreenCanvas(4, 2);
       canvas.getContext("2d").fillRect(0, 0, 4, 2);
