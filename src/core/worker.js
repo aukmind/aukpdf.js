@@ -367,9 +367,8 @@ class WorkerMessageHandler {
               pdfManagerReady();
             })
             .catch(() => {
-              if (!terminated) {
-                handler.send("DocException", ex);
-              }
+              // Even when terminated, the loading promise waits for it.
+              handler.send("DocException", ex);
             });
         } else {
           // Ensure that we always fallback to `UnknownErrorException`.
