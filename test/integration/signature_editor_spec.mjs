@@ -519,6 +519,53 @@ describe("Signature Editor", () => {
       );
     });
 
+    it("must ignore an image which is loaded after the dialog is closed", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await switchToSignature(page);
+          await openDialog(page);
+          await page.click("#addSignatureImageButton");
+          await page.evaluate(() => {
+            window.errors = [];
+            window.addEventListener("unhandledrejection", ({ reason }) =>
+              window.errors.push(reason.message)
+            );
+            const { createImageBitmap } = window;
+            window.createImageBitmap = async blob => {
+              await new Promise(resolve => {
+                window.loadImage = resolve;
+              });
+              return createImageBitmap(blob);
+            };
+            // It's what the click on the picker does.
+            document
+              .getElementById("addSignatureFilePicker")
+              .dispatchEvent(new Event("click"));
+          });
+          await page.waitForSelector("#addSignatureDialog.waiting");
+          const input = await page.$("#addSignatureFilePicker");
+          await input.uploadFile(
+            path.join(__dirname, "../images/firefox_logo.png")
+          );
+          await page.waitForFunction(() => !!window.loadImage);
+          await page.keyboard.press("Escape");
+          await waitForClosedDialog(page);
+
+          await openDialog(page);
+          await page.waitForSelector("#addSignatureDialog:not(.waiting)");
+          await page.evaluate(() => window.loadImage());
+          // eslint-disable-next-line no-restricted-syntax
+          await waitForTimeout(100);
+          expect(await page.evaluate(() => window.errors))
+            .withContext(`In ${browserName}`)
+            .toEqual([]);
+          expect(await page.$("#addSignatureImage > path"))
+            .withContext(`In ${browserName}`)
+            .toBeNull();
+        })
+      );
+    });
+
     it("must check copy and paste", async () => {
       // Run sequentially to avoid clipboard issues.
       for (const [browserName, page] of pages) {

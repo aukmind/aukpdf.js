@@ -631,11 +631,16 @@ class SignatureManager {
   }
 
   async #extractSignature(file) {
+    const editor = this.#currentEditor;
     let data;
     try {
       data = await this.#uiManager.imageManager.getFromFile(file);
     } catch (e) {
       console.error("SignatureManager.#extractSignature.", e);
+    }
+    if (editor !== this.#currentEditor) {
+      // The dialog has been closed in the meantime.
+      return;
     }
     if (!data) {
       this.#showError("Upload");
@@ -929,6 +934,7 @@ class SignatureManager {
       this.#resetTab(name);
     }
     this.#disableButtons(false);
+    this.#dialog.classList.toggle("waiting", false);
     this.#currentTab = null;
     this.#tabsToAltText = null;
   }
