@@ -27,6 +27,7 @@ import {
   Util,
 } from "pdfjs-lib";
 import { binarySearchFirstItem } from "./ui_utils.js";
+import { internalOpt } from "./internal_evt.js";
 import { Sidebar } from "./sidebar.js";
 
 /**
@@ -92,10 +93,15 @@ class CommentManager {
     );
     this.#popup.sidebar = this.#sidebar;
     CommentManager.#hasForcedColors = hasForcedColors;
+
+    // There's no UI manager to call `destroy` when editing is disabled.
+    eventBus.on("pagesdestroy", this.destroy.bind(this), {
+      signal: globalAbortSignal,
+      ...internalOpt,
+    });
   }
 
   setSidebarUiManager(uiManager) {
-    this.#popup.openedPopups.clear();
     this.#sidebar.setUIManager(uiManager);
   }
 
@@ -166,7 +172,7 @@ class CommentManager {
   destroy() {
     this.#dialog.destroy();
     this.#sidebar.hide();
-    this.#popup.destroy();
+    this.#popup.reset();
   }
 }
 
@@ -897,7 +903,7 @@ class CommentPopup {
   #posY = 0;
 
   // The popups which have been shown because they're open in the document.
-  openedPopups = new Set();
+  #openedPopups = new Set();
 
   #previousFocusedElement = null;
 
@@ -1119,10 +1125,10 @@ class CommentPopup {
    * Show a popup which is open in the document, the first time it's rendered.
    */
   open(popup) {
-    if (this.#visible || this.openedPopups.has(popup.uid)) {
+    if (this.isVisible || this.#openedPopups.has(popup.uid)) {
       return;
     }
-    this.openedPopups.add(popup.uid);
+    this.#openedPopups.add(popup.uid);
     this.toggle(popup, /* isSelected */ false, /* visibility */ true);
   }
 
@@ -1135,12 +1141,12 @@ class CommentPopup {
     if (isSelected) {
       visibility ??=
         // eslint-disable-next-line unicorn/prefer-logical-operator-over-ternary
-        this.#editor === editor ? !this.#selected || !this.#visible : true;
+        this.#editor === editor ? !this.#selected || !this.isVisible : true;
     } else {
-      if (this.#selected) {
+      if (this.#selected && this.isVisible) {
         return;
       }
-      visibility ??= !this.#visible;
+      visibility ??= !this.isVisible;
     }
 
     if (!visibility) {
@@ -1265,7 +1271,13 @@ class CommentPopup {
   }
 
   get isVisible() {
-    return this.#visible;
+    // The page of the popup can have been removed.
+    return this.#visible && this.#container.isConnected;
+  }
+
+  reset() {
+    this.destroy();
+    this.#openedPopups.clear();
   }
 
   destroy() {

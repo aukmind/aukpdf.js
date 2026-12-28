@@ -915,6 +915,36 @@ describe("Comment", () => {
         { zoom: "page-fit", options: { enableComment: true } }
       );
     });
+
+    it("must show the popup of each document when editing is disabled", async () => {
+      await withPages(
+        "issue22802.pdf",
+        ".annotationLayer",
+        async (browserName, page) => {
+          await waitForTextToBe(page, ".commentPopupText", "Open comment");
+          // The annotation has the same id in both documents.
+          await openAnnotations(page, [
+            [{ text: "first", y: 300, open: true }],
+            [{ text: "second", y: 300, open: true }],
+          ]);
+          await waitForTextToBe(page, ".commentPopupText", "first");
+
+          // Drop the pages, hence the visible popup too.
+          await page.evaluate(() => {
+            const { pdfViewer } = window.PDFViewerApplication;
+            pdfViewer.getPageView(0).reset();
+            pdfViewer.getPageView(1).reset();
+            window.PDFViewerApplication.page = 2;
+            window.PDFViewerApplication.forceRendering();
+          });
+          await waitForTextToBe(page, ".commentPopupText", "second");
+        },
+        {
+          zoom: "page-fit",
+          options: { enableComment: true, annotationEditorMode: -1 },
+        }
+      );
+    });
   });
 
   describe("Edit a comment of a non-editable annotation (issue 22208)", () => {
