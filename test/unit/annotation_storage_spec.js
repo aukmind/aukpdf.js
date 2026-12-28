@@ -136,6 +136,31 @@ describe("AnnotationStorage", function () {
       });
     });
 
+    it("should store the current choices when a script changes the options", function () {
+      const annotationStorage = new AnnotationStorage();
+      const a = { displayValue: "a", exportValue: "A" };
+      const b = { displayValue: "b", exportValue: "B" };
+      for (const detail of [
+        { clear: null, _choices: { items: [], indices: [], value: "" } },
+        {
+          insert: { index: 0, ...a },
+          _choices: { items: [a], indices: [0], value: "A" },
+        },
+        {
+          insert: { index: 0, ...b },
+          _choices: { items: [b, a], indices: [1] },
+        },
+      ]) {
+        annotationStorage.setScriptValue("1R", detail);
+      }
+      expect(annotationStorage.getRawValue("1R")).toEqual({
+        formattedValue: null,
+        indices: [1],
+        items: [b, a],
+        value: "A",
+      });
+    });
+
     it("should not count the new editors as changed annotations", function () {
       const annotationStorage = new AnnotationStorage();
       const editor = Object.create(AnnotationEditor.prototype, {

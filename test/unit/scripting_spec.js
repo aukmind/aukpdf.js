@@ -1588,6 +1588,71 @@ describe("Scripting", function () {
       expect(await getIndices()).toEqual(0);
     });
 
+    it("should send the text of a date with its timestamp", async () => {
+      const refId = getId();
+      sandbox.createSandbox({
+        appInfo: { language: "en-US", platform: "Linux x86_64" },
+        objects: {
+          date: [
+            {
+              id: refId,
+              value: "",
+              actions: {},
+              type: "text",
+              datetimeFormat: "dd/mm/yyyy",
+              hasDatetimeHTML: true,
+            },
+          ],
+        },
+        calculationOrder: [],
+      });
+      await myeval(`(getField("date").value = "05/07/2026", 0)`);
+      const { value, _dateText } = send_queue.get(refId);
+      expect(value).toEqual(jasmine.any(Number));
+      expect(_dateText).toEqual("05/07/2026");
+    });
+
+    it("should send the current choices with each change of the options", async () => {
+      const refId = getId();
+      sandbox.createSandbox({
+        appInfo: { language: "en-US", platform: "Linux x86_64" },
+        objects: {
+          combo: [
+            {
+              id: refId,
+              value: "B",
+              items: [
+                { displayValue: "a", exportValue: "A" },
+                { displayValue: "b", exportValue: "B" },
+              ],
+              actions: {},
+              type: "combobox",
+            },
+          ],
+        },
+        calculationOrder: [],
+      });
+      const [a, b, c] = ["a", "b", "c"].map(displayValue => ({
+        displayValue,
+        exportValue: displayValue.toUpperCase(),
+      }));
+
+      for (const [code, choices] of [
+        [`insertItemAt("c", "C", 0)`, { indices: [2], items: [c, a, b] }],
+        [`deleteItemAt(0)`, { indices: [1], items: [a, b] }],
+        [`currentValueIndices = 0`, { indices: [0], value: "A" }],
+        [`clearItems()`, { indices: [], items: [], value: "" }],
+        [`insertItemAt("b", "B")`, { indices: [0], items: [b], value: "B" }],
+        [`setItems([["c", "C"]])`, { indices: [0], items: [c], value: "C" }],
+      ]) {
+        send_queue.delete(refId);
+        await myeval(`(getField("combo").${code}, 0)`);
+        expect(send_queue.get(refId)._choices)
+          .withContext(code)
+          .toEqual(choices);
+      }
+    });
+
     it("should send list box multipleSelection changes", async () => {
       const refId = getId();
       sandbox.createSandbox({

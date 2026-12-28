@@ -364,6 +364,20 @@ class Field {
     );
   }
 
+  // Without a rendered view, the current choices are stored instead of applying
+  // the changes one by one.
+  #sendChoices(data, previousValue, items = undefined) {
+    const value = this.#value;
+    const choices = { indices: this.#selectedIndices };
+    if (items) {
+      choices.items = items;
+    }
+    if (`${value}` !== `${previousValue}`) {
+      choices.value = value;
+    }
+    this.#sendToView({ ...data, _choices: choices });
+  }
+
   #update(name, value, sentValue = value) {
     this.#setOnKids(name, value);
     this.#sendToView({ [name]: sentValue });
@@ -378,9 +392,10 @@ class Field {
     if (!this.#isChoice) {
       return;
     }
+    const previousValue = this.#value;
     indices = this.#setChoiceIndices(indices);
     if (indices) {
-      this.#sendToView({ indices });
+      this.#sendChoices({ indices }, previousValue);
     }
   }
 
@@ -734,10 +749,11 @@ class Field {
     if (!this.#isChoice) {
       throw new Error("Not a choice widget");
     }
+    const previousValue = this.#value;
     this.#items = [];
     this.#value = "";
     this.#updateSelection([]);
-    this.#sendToView({ clear: null });
+    this.#sendChoices({ clear: null }, previousValue, this.#items);
   }
 
   deleteItemAt(nIdx = null) {
@@ -760,6 +776,7 @@ class Field {
       nIdx = this.numItems - 1;
     }
 
+    const previousValue = this.#value;
     this.#items.splice(nIdx, 1);
     this.#updateSelection(
       this.#selectedIndices.flatMap(i =>
@@ -768,7 +785,7 @@ class Field {
       /* selectFirst = */ true
     );
 
-    this.#sendToView({ remove: nIdx });
+    this.#sendChoices({ remove: nIdx }, previousValue, this.#items);
   }
 
   getItemAt(nIdx = -1, bExportValue = true) {
@@ -846,6 +863,7 @@ class Field {
       cExport = cName;
     }
     const data = { displayValue: cName, exportValue: cExport };
+    const previousValue = this.#value;
     this.#items.splice(nIdx, 0, data);
     this.#updateSelection(
       this.#selectedIndices.map(i => i + (i >= nIdx ? 1 : 0)),
@@ -853,7 +871,11 @@ class Field {
       /* selectFirst = */ this.type === "combobox" && this.numItems === 1
     );
 
-    this.#sendToView({ insert: { index: nIdx, ...data } });
+    this.#sendChoices(
+      { insert: { index: nIdx, ...data } },
+      previousValue,
+      this.#items
+    );
   }
 
   setAction(cTrigger, cScript) {
@@ -879,6 +901,7 @@ class Field {
     if (!this.#isChoice) {
       throw new Error("Not a choice widget");
     }
+    const previousValue = this.#value;
     this.#items.length = 0;
     for (const element of oArray) {
       let displayValue, exportValue;
@@ -892,7 +915,7 @@ class Field {
     }
     this.#updateSelection([], /* selectFirst = */ true);
 
-    this.#sendToView({ items: this.#items });
+    this.#sendChoices({ items: this.#items }, previousValue, this.#items);
   }
 
   setLock() {}

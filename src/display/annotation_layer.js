@@ -3170,7 +3170,9 @@ class ChoiceWidgetAnnotationElement extends WidgetAnnotationElement {
       selectValues(stored.value, stored.indices ?? []);
     } else {
       // A script which replaces the options selects the first one.
-      selectIndices(stored?.items ? [0] : this.data.selectedIndices);
+      selectIndices(
+        stored?.indices ?? (stored?.items ? [0] : this.data.selectedIndices)
+      );
     }
     selectElement.addEventListener("input", removeEmptyEntry);
 

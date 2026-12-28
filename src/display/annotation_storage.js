@@ -196,6 +196,13 @@ class AnnotationStorage {
    * @param {object} detail
    */
   setScriptValue(key, detail) {
+    if (detail._choices) {
+      const { _choices, ...rest } = detail;
+      for (const name of ["clear", "insert", "remove"]) {
+        delete rest[name];
+      }
+      detail = { ...rest, ..._choices };
+    }
     // A new value makes the old formatted one outdated.
     const value = "value" in detail ? { formattedValue: null } : {};
     for (const [name, val] of Object.entries(detail)) {

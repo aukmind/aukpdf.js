@@ -398,6 +398,22 @@ describe("AnnotationLayer", function () {
         expect(getElement("4R").value).toEqual("Y");
       });
 
+      it("shows the choices set by a script before the first rendering", async function () {
+        const data = await openPage([getWidget(`${combo} /V (B)`)]);
+        const annotationStorage = new AnnotationStorage();
+        const items = ["X", "B"].map(value => ({
+          displayValue: value,
+          exportValue: value,
+        }));
+        annotationStorage.setScriptValue("4R", {
+          remove: 0,
+          _choices: { items, indices: [1] },
+        });
+        await renderLayer(data, { ...scripting, annotationStorage });
+        expect(getLabels(getElement("4R"))).toEqual(["X", "B"]);
+        expect(getElement("4R").value).toEqual("B");
+      });
+
       it("shows nothing after resetting a combo box without a default value", async function () {
         const data = await openPage([getWidget(`${combo} /V (B)`)]);
         await renderLayer(data);
