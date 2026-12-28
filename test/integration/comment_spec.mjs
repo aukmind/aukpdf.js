@@ -973,6 +973,23 @@ describe("Comment", () => {
         }
       );
     });
+
+    it("must not show the popup while drawing", async () => {
+      await withPages(
+        "issue22802.pdf",
+        ".annotationEditorLayer.inkEditing",
+        async (browserName, page) => {
+          await page.waitForSelector(".underlineAnnotation");
+          expect(await page.$("#commentPopup:not(.hidden)"))
+            .withContext(`In ${browserName}`)
+            .toBeNull();
+        },
+        {
+          zoom: "page-fit",
+          options: { enableComment: true, annotationEditorMode: 15 },
+        }
+      );
+    });
   });
 
   describe("Edit a comment of a non-editable annotation (issue 22208)", () => {

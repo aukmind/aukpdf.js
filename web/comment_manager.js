@@ -146,7 +146,10 @@ class CommentManager {
   }
 
   openPopup(popup) {
-    this.#popup.open(popup);
+    // The annotation layer is disabled while editing.
+    if (!this.#editingUIManager) {
+      this.#popup.open(popup);
+    }
   }
 
   get isPopupVisible() {
