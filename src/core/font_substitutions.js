@@ -712,14 +712,6 @@ function getFontSubstitution(
     return null;
   }
 
-  if (
-    (type === "TrueType" || type === "Type1") &&
-    /^[A-Z]{6}\+/.test(baseFontName)
-  ) {
-    // When the font is a subset, we need to remove the prefix (see 9.6.4).
-    baseFontName = baseFontName.slice(7);
-  }
-
   // It's possible to have a font name with spaces, commas or dashes, hence we
   // just replace them by a dash.
   baseFontName = normalizeFontName(baseFontName);

@@ -355,6 +355,33 @@ describe("Font", () => {
         toUnicode,
       });
     }
+
+    it("ignores the prefix of a font subset", () => {
+      const font = loadCIDFont("ABCDEF+ArialMT");
+      expect(font.standardFontName).toEqual("Helvetica");
+      expect(font.charsToGlyphs("\x00\x24")[0].fontChar).toEqual("A");
+    });
+
+    it("removes the characters that would break the canvas font string", () => {
+      expect(loadFont('Foo"Bar\\').loadedName).toEqual("FooBar");
+    });
+
+    it("finds the serif fonts with a space in their name", () => {
+      for (const name of ["Book Antiqua", "CenturySchoolbook-Bold"]) {
+        expect(loadFont(name).fallbackName).withContext(name).toEqual("serif");
+      }
+    });
+
+    it("keeps the ToUnicode entries of standard CID fonts", () => {
+      const font = loadCIDFont("ArialMT", [
+        [1, "ffi"],
+        [2, "\u{1d465}"],
+      ]);
+      expect(
+        font.charsToGlyphs("\x00\x01\x00\x02\x00\x24").map(g => g.unicode)
+      ).toEqual(["ffi", "\u{1d465}", "A"]);
+      expect(font.encodeString("A")).toEqual(["\x00\x24"]);
+    });
   });
 
   describe("encodeString", () => {

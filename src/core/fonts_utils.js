@@ -163,7 +163,10 @@ function type1FontGlyphMapping(properties, builtInEncoding, glyphNames) {
 }
 
 function normalizeFontName(name) {
-  return name.replaceAll(/[,_]/g, "-").replaceAll(/\s/g, "");
+  return name
+    .replace(/^[A-Z]{6}\+/, "") // The prefix of a font subset, see 9.6.4.
+    .replaceAll(/[,_]/g, "-")
+    .replaceAll(/\s/g, "");
 }
 
 const getVerticalPresentationForm = getLookupTableFactory(t => {

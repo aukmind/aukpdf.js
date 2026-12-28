@@ -1475,15 +1475,18 @@ class Font {
         }
       }
 
-      if (!(this.toUnicode instanceof IdentityToUnicodeMap)) {
-        this.toUnicode.forEach((charCode, unicodeCharCode) => {
-          map.set(charCode, unicodeCharCode);
-        });
-      }
+      const originalToUnicode =
+        this.toUnicode instanceof IdentityToUnicodeMap ? null : this.toUnicode;
+      originalToUnicode?.forEach((charCode, unicodeCharCode) => {
+        map.set(charCode, unicodeCharCode);
+      });
       this.toFontChar = map;
       const toUnicode = new CharCodeMap();
       for (const [charCode, fontCharCode] of map) {
-        toUnicode.set(charCode, fontCharCode);
+        toUnicode.set(
+          charCode,
+          originalToUnicode?.get(charCode) ?? String.fromCodePoint(fontCharCode)
+        );
       }
       this.toUnicode = new ToUnicodeMap(toUnicode);
     } else if (/Symbol/i.test(fontName)) {
@@ -1547,7 +1550,8 @@ class Font {
     }
 
     amendFallbackToUnicode(properties);
-    this.loadedName = fontName.split("-", 1)[0];
+    // The canvas ignores a font string with an invalid family name.
+    this.loadedName = fontName.split("-", 1)[0].replaceAll(/["\\\p{Cc}]/gu, "");
   }
 
   /**
