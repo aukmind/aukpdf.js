@@ -1763,6 +1763,51 @@ describe("Scripting", function () {
       expect(await myeval(`info.ModDate`)).toEqual("yesterday");
     });
 
+    it("should send the zoom and the pages to print", async () => {
+      createSandbox({ field: [createText()] });
+      // Give a user activation to the scripts.
+      const run = async code => {
+        await sandbox.dispatchEventInSandbox({ id: "page", name: "test" });
+        return myeval(code);
+      };
+      expect(await run(`(zoom = 150, zoom)`)).toEqual(150);
+      expect(send_queue.get("zoom").value).toEqual(1.5);
+      expect(await run(`(zoom = NaN, zoom)`)).toEqual(150);
+      expect(send_queue.get("zoom").value).toEqual(1.5);
+
+      for (const [args, start, end] of [
+        ["", 0, -1],
+        ["false, 1, 2", 1, 2],
+      ]) {
+        send_queue.delete("print");
+        await run(`(this.print(${args}), 0)`);
+        const { start: s, end: e } = send_queue.get("print");
+        expect([s, e]).withContext(args).toEqual([start, end]);
+      }
+    });
+
+    it("should run all the scripts of a page when one throws", async () => {
+      createSandbox({
+        field: [
+          createText({
+            page: 0,
+            actions: { PageOpen: [`getField("field").value += "c";`] },
+          }),
+        ],
+      });
+      await sandbox.dispatchEventInSandbox({
+        id: "page",
+        name: "PageOpen",
+        pageNumber: 1,
+        actions: {
+          PageOpen: [`throw new Error("a");`, `getField("field").value = "b";`],
+        },
+      });
+      expect(await myeval(`getField("field").value`)).toEqual("bc");
+      expect(send_queue.get("error").value).toContain("Error: a");
+      send_queue.delete("error");
+    });
+
     it("should give the outline to doc.bookmarkRoot", async () => {
       const color = new Uint8ClampedArray([255, 0, 0]);
       sandbox.createSandbox({
@@ -2707,6 +2752,27 @@ describe("Scripting", function () {
         value: "hella",
         selRange: [5, 5],
       });
+    });
+
+    it("should accept null and numbers from a Keystroke event", async () => {
+      for (const [action, value, caret] of [
+        ["event.value = null", "b", 3],
+        ["event.change = 5", "aa5", 3],
+        ["event.change = null", "aa", 2],
+      ]) {
+        const refId = createSandboxWithField({ Keystroke: [action] });
+        await sandbox.dispatchEventInSandbox({
+          id: refId,
+          name: "Keystroke",
+          value: "aa",
+          change: "b",
+          selStart: 2,
+          selEnd: 2,
+        });
+        expect(send_queue.get(refId))
+          .withContext(action)
+          .toEqual({ id: refId, value, selRange: [caret, caret] });
+      }
     });
 
     it("should trigger an invalid commit Keystroke event", async () => {

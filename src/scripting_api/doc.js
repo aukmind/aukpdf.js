@@ -326,12 +326,7 @@ class Doc {
     }
 
     for (const acts of [this.#pageActions, this.#otherPageActions]) {
-      actions = acts?.get(pageNumber)?.get(name);
-      if (actions) {
-        for (const action of actions) {
-          this.#globalEval(action);
-        }
-      }
+      this.#evalActions(acts?.get(pageNumber)?.get(name), `"${name}" for page`);
     }
   }
 
@@ -896,10 +891,11 @@ class Doc {
     }
     this.#userActivationData.userActivation = false;
 
-    if (typeof value !== "number" || value < 8.33 || value > 6400) {
+    if (typeof value !== "number" || !(value >= 8.33 && value <= 6400)) {
       return;
     }
 
+    this.#zoom = value;
     this.#send({ command: "zoom", value: value / 100 });
   }
 
@@ -1298,7 +1294,7 @@ class Doc {
 
     nStart = typeof nStart === "number" ? Math.max(0, Math.trunc(nStart)) : 0;
 
-    nEnd = typeof nEnd === "number" ? Math.max(0, Math.trunc(nEnd)) : -1;
+    nEnd = typeof nEnd === "number" && nEnd >= 0 ? Math.trunc(nEnd) : -1;
 
     this.#send({ command: "print", start: nStart, end: nEnd });
   }

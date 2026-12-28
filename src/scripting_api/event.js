@@ -59,16 +59,14 @@ function mergeChange(event) {
   if (Array.isArray(value)) {
     return value;
   }
-  if (typeof value !== "string") {
-    value = value.toString();
-  }
+  value = `${value ?? ""}`;
   const prefix = event.selStart >= 0 ? value.substring(0, event.selStart) : "";
   const postfix =
     event.selEnd >= 0 && event.selEnd <= value.length
       ? value.substring(event.selEnd)
       : "";
 
-  return `${prefix}${event.change}${postfix}`;
+  return `${prefix}${event.change ?? ""}${postfix}`;
 }
 
 class EventDispatcher {
@@ -278,7 +276,7 @@ class EventDispatcher {
       selStart = event.selStart;
       selEnd = event.selEnd;
     } else {
-      selEnd = selStart = savedChange.selStart + event.change.length;
+      selEnd = selStart = savedChange.selStart + `${event.change ?? ""}`.length;
     }
     FieldInternals.send(source, { value, selRange: [selStart, selEnd] });
   }
