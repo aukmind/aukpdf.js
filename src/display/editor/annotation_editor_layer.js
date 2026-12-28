@@ -937,7 +937,8 @@ class AnnotationEditorLayer {
     if (this.#uiManager.getMode() === AnnotationEditorType.HIGHLIGHT) {
       this.enableTextSelection();
     }
-    if (this.#hadPointerDown) {
+    // The pointerup of a primary pointer can happen outside the page.
+    if (this.#hadPointerDown && !event.isPrimary) {
       // It's possible to have a second pointerdown event before a pointerup one
       // when the user puts a finger on a touchscreen and then add a second one
       // to start a pinch-to-zoom gesture.

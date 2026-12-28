@@ -657,6 +657,27 @@ describe("Ink Editor", () => {
     });
   });
 
+  describe("Draw again after a stroke which ended outside the page", () => {
+    it("must keep the two strokes", async () => {
+      await withPages(
+        "empty.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await switchToInk(page);
+          const { x, y } = await getRect(page, ".annotationEditorLayer");
+          await drawLine(page, x + 50, y + 100, x - 20, y + 100);
+          await drawLine(page, x + 50, y + 200, x + 150, y + 200);
+          await commit(page);
+          await waitForSerialized(page, 1);
+          const { paths } = await getFirstSerialized(page);
+          expect(paths.points.length)
+            .withContext(`In ${browserName}`)
+            .toEqual(2);
+        }
+      );
+    });
+  });
+
   describe("Draw several times in the same editor", () => {
     let pages;
 
