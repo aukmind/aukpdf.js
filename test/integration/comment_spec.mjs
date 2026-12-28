@@ -1223,6 +1223,9 @@ describe("Comment", () => {
         });
         await switchToEditor("Ink", page);
         await page.waitForSelector(".inkEditor");
+        await page.evaluate(() => {
+          window.PDFViewerApplication.page = 3;
+        });
         await page.waitForSelector(
           `.page[data-page-number="3"] .annotationEditorLayer`
         );
