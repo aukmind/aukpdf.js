@@ -42,6 +42,32 @@ import { EventDispatcher } from "./event.js";
 import { Field } from "./field.js";
 import { Util } from "./util.js";
 
+// An old Mozilla function which is still in Acrobat.
+function toSource(value) {
+  switch (typeof value) {
+    case "string":
+      return JSON.stringify(value);
+    case "function":
+      return `(${value})`;
+    case "undefined":
+      return "(void 0)";
+    case "object":
+      if (value === null || value instanceof RegExp) {
+        return String(value);
+      }
+      if (value instanceof Date) {
+        return `(new Date(${value.valueOf()}))`;
+      }
+      if (Array.isArray(value)) {
+        return `[${value.map(toSource).join(", ")}]`;
+      }
+      return `({${Object.entries(value)
+        .map(([key, val]) => `${JSON.stringify(key)}: ${toSource(val)}`)
+        .join(", ")}})`;
+  }
+  return String(value);
+}
+
 function initSandbox(params) {
   delete globalThis.pdfjsScripting;
 
@@ -201,6 +227,15 @@ function initSandbox(params) {
     }
   }
   Object.defineProperties(globalThis, properties);
+
+  // eslint-disable-next-line no-extend-native
+  Object.defineProperty(Object.prototype, "toSource", {
+    value() {
+      return toSource(this.valueOf());
+    },
+    configurable: true,
+    writable: true,
+  });
 
   useNativeToStringForPublicFunctions();
 

@@ -4126,3 +4126,22 @@ describe("Editable combo scripting with a synchronous sandbox", () => {
     );
   });
 });
+
+describe("Parts of the Acrobat API used by issue12593", () => {
+  let pages;
+  beforeEach(async () => {
+    pages = await loadAndWait("issue12593_reduced.pdf", getSelector("5R"));
+  });
+  afterEach(async () => closePages(pages));
+
+  it("must have custom info, submit names, bookmarks and toSource", async () => {
+    await Promise.all(
+      pages.map(async ([, page]) => {
+        await waitForScripting(page);
+        await page.waitForFunction(
+          `${getQuerySelector("5R")}.value === "A4,submit,Bookmark,1"`
+        );
+      })
+    );
+  });
+});

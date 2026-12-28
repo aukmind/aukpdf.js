@@ -35,7 +35,54 @@ class InfoProxyHandler {
 // Internal helpers for initialization and event dispatch, populated below.
 const DocInternals = Object.create(null);
 
+// Changes are kept in the sandbox, the viewer doesn't show them.
+class Bookmark {
+  children = null;
+
+  constructor(name, parent, { color, bold, italic, count, items } = {}) {
+    this.name = name;
+    this.parent = parent;
+    this.color = color
+      ? ["RGB", ...Object.values(color).map(c => c / 255)]
+      : ["G", 0];
+    this.style = (italic ? 1 : 0) + (bold ? 2 : 0);
+    this.open = count > 0;
+    exposeObject(this);
+    if (items?.length) {
+      this.children = items.map(item => new Bookmark(item.title, this, item));
+    }
+  }
+
+  createChild(cName, _cExpr, nIndex = 0) {
+    if (cName && typeof cName === "object") {
+      ({ cName, nIndex = 0 } = cName);
+    }
+    (this.children ||= []).splice(nIndex, 0, new Bookmark(cName, this));
+  }
+
+  remove() {
+    const siblings = this.parent?.children?.filter(child => child !== this);
+    if (siblings) {
+      this.parent.children = siblings.length > 0 ? siblings : null;
+    }
+  }
+
+  execute() {
+    /* Not implemented */
+  }
+
+  insertChild() {
+    /* Not implemented */
+  }
+
+  setAction() {
+    /* Not implemented */
+  }
+}
+
 class Doc {
+  #bookmarkRoot;
+
   #pageActions = null;
 
   #otherPageActions = null;
@@ -119,6 +166,7 @@ class Doc {
   #calculateNow;
 
   constructor(data) {
+    this.#bookmarkRoot = new Bookmark("Root", null, { items: data.outline });
     this.#baseURL = data.baseURL || "";
     this.#metadata = data.metadata || "";
 
@@ -143,6 +191,9 @@ class Doc {
     // A null prototype keeps Object.prototype properties out of lookups.
     this.#info = new Proxy(
       Object.assign(Object.create(null), {
+        ...Object.fromEntries(
+          [...createMap(data.Custom)].map(([k, v]) => [k.toLowerCase(), v])
+        ),
         title: this.#title,
         author: this.#author,
         authors: data.authors || [this.#author],
@@ -349,7 +400,7 @@ class Doc {
   }
 
   get bookmarkRoot() {
-    return undefined;
+    return this.#bookmarkRoot;
   }
 
   set bookmarkRoot(_) {

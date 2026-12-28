@@ -1989,7 +1989,14 @@ class PDFDocument {
         /* collectByType */ null,
         /* pageRef */ null
       )
-        .then(annotation => annotation?.getFieldObject())
+        .then(annotation => {
+          const fieldObject = annotation?.getFieldObject();
+          const submitName = field.get("TM");
+          if (fieldObject && typeof submitName === "string") {
+            fieldObject.submitName = stringToPDFString(submitName);
+          }
+          return fieldObject;
+        })
         .catch(reason => {
           warn(`#collectFieldObjects: "${reason}".`);
           return null;

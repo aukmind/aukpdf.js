@@ -343,7 +343,10 @@ class PDFScriptingManager {
     );
 
     try {
-      const docProperties = await this.#docProperties(pdfDocument);
+      const [docProperties, outline] = await Promise.all([
+        this.#docProperties(pdfDocument),
+        pdfDocument.getOutline(),
+      ]);
       if (pdfDocument !== this.#pdfDocument) {
         return; // The document was closed while the properties resolved.
       }
@@ -357,6 +360,7 @@ class PDFScriptingManager {
         },
         docInfo: {
           ...docProperties,
+          outline,
           actions: docActions,
         },
       });

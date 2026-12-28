@@ -1444,6 +1444,83 @@ describe("Scripting", function () {
       expect(value).toEqual(["Hello", "undefined", "undefined"]);
     });
 
+    it("should give the custom document info to doc.info", async () => {
+      sandbox.createSandbox({
+        appInfo: { language: "en-US", platform: "Linux x86_64" },
+        docInfo: {
+          Title: "Hello",
+          Custom: new Map([
+            ["SheetType", "A4"],
+            ["title", "World"],
+          ]),
+        },
+        objects: {},
+        calculationOrder: [],
+      });
+
+      const value = await myeval(`[info.SheetType, info.title]`);
+      expect(value).toEqual(["A4", "Hello"]);
+    });
+
+    it("should give the outline to doc.bookmarkRoot", async () => {
+      const color = new Uint8ClampedArray([255, 0, 0]);
+      sandbox.createSandbox({
+        appInfo: { language: "en-US", platform: "Linux x86_64" },
+        docInfo: {
+          outline: [
+            {
+              title: "A",
+              color,
+              bold: true,
+              count: 1,
+              items: [{ title: "B", color, items: [] }],
+            },
+          ],
+        },
+        objects: {},
+        calculationOrder: [],
+      });
+
+      const value = await myeval(`(() => {
+        const [a] = bookmarkRoot.children;
+        const [b] = a.children;
+        a.createChild({ cName: "C", cExpr: "", nIndex: 1 });
+        const names = a.children.map(({ name }) => name);
+        b.remove();
+        a.children[0].remove();
+        return [a.name, a.color, a.style, a.open, b.children, names, a.children];
+      })()`);
+      expect(value).toEqual([
+        "A",
+        ["RGB", 1, 0, 0],
+        2,
+        true,
+        null,
+        ["B", "C"],
+        null,
+      ]);
+    });
+
+    it("should support toSource", async () => {
+      sandbox.createSandbox({
+        appInfo: { language: "en-US", platform: "Linux x86_64" },
+        docInfo: {},
+        objects: {},
+        calculationOrder: [],
+      });
+
+      const value = await myeval(`(() => {
+        const obj = eval({
+          a: [1, "b", null, undefined],
+          "c d": /e/g,
+          f: x => x + 1,
+          g: new Date(0),
+        }.toSource());
+        return [obj.a, obj["c d"].flags, obj.f(1), obj.g.valueOf()];
+      })()`);
+      expect(value).toEqual([[1, "b", null, null], "g", 2, 0]);
+    });
+
     it("should get field using a path", async () => {
       const base = value => ({
         id: getId(),
