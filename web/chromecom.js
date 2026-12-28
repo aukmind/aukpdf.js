@@ -46,7 +46,11 @@ if (typeof PDFJSDev === "undefined" || !PDFJSDev.test("CHROME")) {
   }
 
   // Example: chrome-extension://.../http://example.com/file.pdf
-  const humanReadableUrl = "/" + defaultUrl + location.hash;
+  // The hash of the viewer replaces the one of the file, if any.
+  const humanReadableUrl =
+    "/" +
+    (location.hash ? defaultUrl.split("#", 1)[0] : defaultUrl) +
+    location.hash;
   history.replaceState(history.state, "", humanReadableUrl);
 
   AppOptions.set("defaultUrl", defaultUrl);
