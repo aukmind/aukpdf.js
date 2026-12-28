@@ -479,22 +479,28 @@ class SignatureManager {
         },
         listenerDrawOptions
       );
+      const finishDraw = evt => {
+        const { pointerId: pId } = evt;
+        if (!isNaN(currentPointerId) && currentPointerId !== pId) {
+          return;
+        }
+        currentPointerId = NaN;
+        evt.preventDefault();
+        this.#drawSVG.releasePointerCapture(pId);
+        finishDrawAC.abort();
+        if (this.#drawPoints.length === 2) {
+          this.#drawPathString += `L${this.#drawPoints[0]} ${this.#drawPoints[1]}`;
+          this.#drawPath.setAttribute("d", this.#drawPathString);
+        }
+      };
       this.#drawSVG.addEventListener(
         "pointerup",
-        evt => {
-          const { pointerId: pId } = evt;
-          if (!isNaN(currentPointerId) && currentPointerId !== pId) {
-            return;
-          }
-          currentPointerId = NaN;
-          evt.preventDefault();
-          this.#drawSVG.releasePointerCapture(pId);
-          finishDrawAC.abort();
-          if (this.#drawPoints.length === 2) {
-            this.#drawPathString += `L${this.#drawPoints[0]} ${this.#drawPoints[1]}`;
-            this.#drawPath.setAttribute("d", this.#drawPathString);
-          }
-        },
+        finishDraw,
+        listenerDrawOptions
+      );
+      this.#drawSVG.addEventListener(
+        "pointercancel",
+        finishDraw,
         listenerDrawOptions
       );
     };

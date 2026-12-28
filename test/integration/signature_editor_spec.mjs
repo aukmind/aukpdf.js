@@ -47,6 +47,14 @@ describe("Signature Editor", () => {
   const descriptionInputSelector = "#addSignatureDescription > input";
   const addButtonSelector = "#addSignatureAddButton";
 
+  const openDialog = async page => {
+    await page.click("#editorSignatureAddSignature");
+    await page.waitForSelector("#addSignatureDialog", { visible: true });
+  };
+
+  const waitForClosedDialog = page =>
+    page.waitForSelector("#addSignatureDialog", { hidden: true });
+
   describe("Basic operations", () => {
     let pages;
 
@@ -375,6 +383,77 @@ describe("Signature Editor", () => {
           await page.waitForSelector(
             ".canvasWrapper > svg use[href='#path_0']"
           );
+        })
+      );
+    });
+
+    it("must draw by touch, even after a cancelled pointer", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await switchToSignature(page);
+          await openDialog(page);
+          await page.click("#addSignatureDrawButton");
+          const drawSelector = "#addSignatureDraw";
+          await page.waitForSelector(drawSelector, { visible: true });
+          await page.evaluate(sel => {
+            window.cancelled = 0;
+            const svg = document.querySelector(sel);
+            svg.addEventListener("pointercancel", () => window.cancelled++);
+          }, drawSelector);
+
+          const { x, y, width, height } = await getRect(page, drawSelector);
+          const swipe = async ratio => {
+            const touchY = y + ratio * height;
+            const finger = await page.touchscreen.touchStart(
+              x + 0.2 * width,
+              touchY
+            );
+            for (let i = 3; i <= 8; i++) {
+              await finger.move(x + (i / 10) * width, touchY + i);
+            }
+            await finger.end();
+          };
+          const getLines = () =>
+            page.$eval(`${drawSelector} > path`, el =>
+              el
+                .getAttribute("d")
+                .split("M")
+                .slice(1)
+                .map(line => line.split(/[CL]/).length)
+            );
+
+          await swipe(0.2);
+          expect(await page.evaluate(() => window.cancelled))
+            .withContext(`In ${browserName}`)
+            .toEqual(0);
+          expect(await getLines())
+            .withContext(`In ${browserName}`)
+            .toEqual([7]);
+
+          // The browser can still cancel a pointer, e.g. for a system gesture.
+          await page.evaluate(sel => {
+            const svg = document.querySelector(sel);
+            svg.addEventListener(
+              "pointermove",
+              ({ pointerId }) => {
+                svg.dispatchEvent(
+                  new PointerEvent("pointercancel", { pointerId })
+                );
+                // There is no pointerup after a pointercancel.
+                window.addEventListener(
+                  "pointerup",
+                  e => e.stopImmediatePropagation(),
+                  { capture: true, once: true }
+                );
+              },
+              { once: true }
+            );
+          }, drawSelector);
+          await swipe(0.4);
+          await swipe(0.6);
+          const lines = await getLines();
+          expect(lines.length).withContext(`In ${browserName}`).toEqual(3);
+          expect(lines[2]).withContext(`In ${browserName}`).toEqual(7);
         })
       );
     });

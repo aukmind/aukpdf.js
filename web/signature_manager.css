@@ -329,6 +329,7 @@
 
         &#addSignatureDrawContainer {
           display: none;
+          touch-action: none;
 
           > span {
             position: absolute;
