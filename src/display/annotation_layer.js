@@ -2178,7 +2178,13 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
           _blurListener(event);
         });
 
-        if (this._actions?.has("Keystroke")) {
+        // The sandbox only knows, and answers for, the fields of the form.
+        const isInSandbox =
+          !this._fieldObjects ||
+          this._fieldObjects
+            .get(this.data.fieldName)
+            ?.some(field => field.id === id);
+        if (isInSandbox && this._actions?.has("Keystroke")) {
           element.addEventListener("beforeinput", event => {
             elementData.lastCommittedValue = null;
             const { data, target } = event;

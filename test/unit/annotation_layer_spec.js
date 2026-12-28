@@ -348,6 +348,31 @@ describe("AnnotationLayer", function () {
       expect(input.value).toEqual("2026-07-14");
     });
 
+    it("lets the user type in a field which isn't in the form", async function () {
+      const entries = "/FT /Tx /AA << /K << /S /JavaScript /JS (1) >> >>";
+      const data = await openPage(
+        [
+          getWidget(`/T (a) ${entries}`),
+          getWidget(`/T (b) ${entries}`, /* y = */ 30),
+        ],
+        { fields: "4 0 R" }
+      );
+      await renderLayer(data, scripting);
+
+      for (const [id, handled] of [
+        ["4R", true],
+        ["5R", false],
+      ]) {
+        const event = new InputEvent("beforeinput", {
+          cancelable: true,
+          data: "x",
+          inputType: "insertText",
+        });
+        getElement(id).dispatchEvent(event);
+        expect(event.defaultPrevented).withContext(id).toEqual(handled);
+      }
+    });
+
     describe("choice fields", function () {
       const getLabels = select =>
         Array.from(select.options)
