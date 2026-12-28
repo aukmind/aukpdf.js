@@ -562,7 +562,10 @@ function getFailingLeaf(node) {
   return node;
 }
 
-function handleOverflow(node, extraNode, space) {
+/**
+ * Lay out a leader or a trailer.
+ */
+function layoutExtraNode(node, extraNode, space) {
   const root = node[$getTemplateRoot]();
   const saved = root[$extra].noLayoutFailure;
   const savedMethod = extraNode[$getSubformParent];
@@ -573,11 +576,25 @@ function handleOverflow(node, extraNode, space) {
 
   root[$extra].noLayoutFailure = true;
   const res = extraNode[$toHTML](space);
-  if (res.html) {
-    node[$addHTML](res.html, res.bbox);
-  }
   root[$extra].noLayoutFailure = saved;
   extraNode[$getSubformParent] = savedMethod;
+  return res;
+}
+
+function addLeader(node, leader, space) {
+  const { html, bbox } = layoutExtraNode(node, leader, space);
+  if (html) {
+    node[$addHTML](html, bbox);
+  }
+}
+
+function layoutTrailer(node, trailer, space) {
+  const rootExtra = node[$getTemplateRoot]()[$extra];
+  const { firstUnsplittable } = rootExtra;
+  const { html, bbox } = layoutExtraNode(node, trailer, space);
+  // The next element is still the first one of the container.
+  rootExtra.firstUnsplittable = firstUnsplittable;
+  return { html, height: html ? bbox[3] : 0 };
 }
 
 class AppearanceFilter extends StringObject {
@@ -4227,7 +4244,7 @@ class Overflow extends XFAObject {
         leader: leader?.[0] || null,
         trailer: trailer?.[0] || null,
         addLeader: false,
-        addTrailer: false,
+        isStuck: false,
       };
     }
     return this[$extra];
@@ -5277,6 +5294,8 @@ class Subform extends XFAObject {
       height: 0,
       prevHeight: 0,
       currentWidth: 0,
+      reservedTrailer: null,
+      trailer: null,
     });
 
     const root = this[$getTemplateRoot]();
@@ -5338,11 +5357,30 @@ class Subform extends XFAObject {
       attributes.xfaName = this.name;
     }
 
+    const { breakLeader } = root[$extra];
+    if (breakLeader && this === root.subform.children[0]) {
+      root[$extra].breakLeader = null;
+      addLeader(this, breakLeader, availableSpace);
+    }
+
     if (this.overflow) {
       const overflowExtra = this.overflow[$getExtra]();
       if (overflowExtra.addLeader) {
         overflowExtra.addLeader = false;
-        handleOverflow(this, overflowExtra.leader, availableSpace);
+        addLeader(this, overflowExtra.leader, availableSpace);
+      }
+      if (overflowExtra.trailer && isSplittable && !overflowExtra.isStuck) {
+        // Keep some space for the trailer in case of a split.
+        const { html, height } = layoutTrailer(
+          this,
+          overflowExtra.trailer,
+          availableSpace
+        );
+        this[$extra].reservedTrailer = html;
+        this[$extra].availableSpace.height = Math.min(
+          this.h || Infinity,
+          availableSpace.height - height
+        );
       }
     }
 
@@ -5399,6 +5437,7 @@ class Subform extends XFAObject {
       if (this.overflow) {
         // The ancestors which overflow too come after this one.
         root[$extra].overflowNodes.push({
+          node: this,
           overflow: this.overflow,
           // A subform which moves as a whole to the next container isn't split:
           // it needs no leader.
@@ -5412,14 +5451,6 @@ class Subform extends XFAObject {
         delete this[$extra];
       }
       return HTMLResult.FAILURE;
-    }
-
-    if (this.overflow) {
-      const overflowExtra = this.overflow[$getExtra]();
-      if (overflowExtra.addTrailer) {
-        overflowExtra.addTrailer = false;
-        handleOverflow(this, overflowExtra.trailer, availableSpace);
-      }
     }
 
     let marginH = 0;
@@ -5663,6 +5694,7 @@ class Template extends XFAObject {
       noLayoutFailure: false,
       pageNumber: 1,
       paraStack: [],
+      breakLeader: null,
       ids: new Map(),
     };
 
@@ -5707,8 +5739,6 @@ class Template extends XFAObject {
 
     let targetPageArea;
     let isPageBreak;
-    let leader = null;
-    let trailer = null;
     let hasSomething = true;
     let hasSomethingCounter = 0;
     let lastFailingLeaf = null;
@@ -5732,18 +5762,6 @@ class Template extends XFAObject {
       const page = pageArea[$toHTML]().html;
       mainHtml.children.push(page);
 
-      if (leader) {
-        this[$extra].noLayoutFailure = true;
-        page.children.push(leader[$toHTML](pageArea[$extra].space).html);
-        leader = null;
-      }
-
-      if (trailer) {
-        this[$extra].noLayoutFailure = true;
-        page.children.push(trailer[$toHTML](pageArea[$extra].space).html);
-        trailer = null;
-      }
-
       const contentAreas = pageArea.contentArea.children;
       const htmlContentAreas = page.children.filter(node =>
         node.attributes.class.includes("xfaContentarea")
@@ -5766,16 +5784,6 @@ class Template extends XFAObject {
         const space = { width: contentArea.w, height: contentArea.h };
         startIndex = 0;
 
-        if (leader) {
-          htmlContentAreas[i].children.push(leader[$toHTML](space).html);
-          leader = null;
-        }
-
-        if (trailer) {
-          htmlContentAreas[i].children.push(trailer[$toHTML](space).html);
-          trailer = null;
-        }
-
         const html = root[$toHTML](space);
         if (html.success) {
           if (html.html) {
@@ -5790,21 +5798,14 @@ class Template extends XFAObject {
         if (html.isBreak()) {
           const node = html.breakNode;
           this[$extra].overflowNodes = [];
+          const [leader, trailer] = [node.leader, node.trailer].map(
+            expr => this[$searchNode](expr, node[$getParent]())?.[0]
+          );
+          if (trailer && root[$extra]) {
+            root[$extra].trailer = layoutTrailer(root, trailer, space).html;
+          }
           flush(i);
-
-          if (node.targetType === "auto") {
-            continue;
-          }
-
-          if (node.leader) {
-            leader = this[$searchNode](node.leader, node[$getParent]());
-            leader = leader ? leader[0] : null;
-          }
-
-          if (node.trailer) {
-            trailer = this[$searchNode](node.trailer, node[$getParent]());
-            trailer = trailer ? trailer[0] : null;
-          }
+          this[$extra].breakLeader = leader;
 
           if (node.targetType === "pageArea") {
             targetPageArea = node[$extra].target;
@@ -5837,19 +5838,20 @@ class Template extends XFAObject {
           lastFailingLeaf = failingLeaf;
 
           const used = new Set([null]);
-          for (const { overflow, isSplit } of nodes.reverse()) {
+          for (const { node, overflow, isSplit } of nodes.reverse()) {
             const extra = overflow[$getExtra]();
             overflowExtra ||= extra;
-            if (isStuck) {
-              extra.addLeader = extra.addTrailer = false;
+            extra.isStuck = isStuck;
+            extra.addLeader = false;
+            if (isStuck || !isSplit) {
               continue;
             }
             // Don't repeat a leader shared with an ancestor.
-            extra.addLeader = isSplit && !used.has(extra.leader);
-            extra.addTrailer = isSplit && !used.has(extra.trailer);
-            if (isSplit) {
-              used.add(extra.leader).add(extra.trailer);
+            extra.addLeader = !used.has(extra.leader);
+            if (!used.has(extra.trailer)) {
+              node[$extra].trailer = node[$extra].reservedTrailer;
             }
+            used.add(extra.leader).add(extra.trailer);
           }
           const { target } = overflowExtra;
 

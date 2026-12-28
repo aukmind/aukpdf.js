@@ -1383,6 +1383,24 @@ describe("XFAFactory", function () {
     expect(await getLayout(factory)).toEqual(["a{head 1 2}", "a{head 3}"]);
   });
 
+  it("should add the overflow trailer to each page but the last one", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a", [50])}</pageSet>
+      <subform presence="hidden">
+        <subform id="end" layout="tb">${createDraw("end", 10)}</subform>
+      </subform>
+      <subform layout="tb">
+        <overflow trailer="#end"/>
+        ${["1", "2", "3", "4", "5"].map(text => createDraw(text)).join("")}
+      </subform>`);
+
+    expect(await getLayout(factory)).toEqual([
+      "a{1 2 end}",
+      "a{3 4 end}",
+      "a{5}",
+    ]);
+  });
+
   it("should ignore the overflow of an attempt which has been retried", async () => {
     // The subform doesn't fit at the end of the first line but on the second.
     const xml = `
@@ -1694,6 +1712,37 @@ describe("XFAFactory", function () {
       "c",
       "c",
     ]);
+  });
+
+  it("should put the leader and trailer of a break in the content areas", async () => {
+    for (const [presence, expected] of [
+      ["visible", ["a{1 end | start 2}", "a{3 end | }", "a{start 4 | }"]],
+      ["hidden", ["a{1 | 2 3}", "a{4 | }"]],
+    ]) {
+      const getExtraNode = name => `
+        <subform name="${name}" id="${name}" layout="tb" presence="${presence}">
+          ${createDraw(name, 25)}
+        </subform>`;
+      const pageBreak = 'leader="#start" trailer="#end" startNew="1"';
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a", [50, 50])}</pageSet>
+        <subform presence="hidden">
+          ${getExtraNode("start")}${getExtraNode("end")}
+        </subform>
+        ${createDraw("1")}
+        <subform layout="tb">
+          <breakBefore targetType="contentArea" ${pageBreak}/>
+          ${createDraw("2")}${createDraw("3")}
+        </subform>
+        <subform layout="tb">
+          <breakBefore targetType="pageArea" ${pageBreak}/>
+          ${createDraw("4")}
+        </subform>`);
+
+      expect(await getLayout(factory))
+        .withContext(presence)
+        .toEqual(expected);
+    }
   });
 
   it("should break the page after an empty subform", async () => {

@@ -75,18 +75,23 @@ function flushHTML(node) {
     children: node[$extra].children,
   };
 
-  if (node[$extra].failingNode) {
-    const htmlFromFailing = node[$extra].failingNode[$flushHTML]();
-    if (htmlFromFailing) {
-      if (node.layout?.endsWith("-tb")) {
-        html.children.push(createLine(node, [htmlFromFailing]));
-      } else {
-        html.children.push(htmlFromFailing);
-      }
-    }
-  }
+  const append = child => {
+    html.children.push(
+      node.layout?.endsWith("-tb") ? createLine(node, [child]) : child
+    );
+  };
 
-  return html.children.length === 0 ? null : html;
+  const htmlFromFailing = node[$extra].failingNode?.[$flushHTML]();
+  if (htmlFromFailing) {
+    append(htmlFromFailing);
+  }
+  if (html.children.length === 0) {
+    return null;
+  }
+  if (node[$extra].trailer) {
+    append(node[$extra].trailer);
+  }
+  return html;
 }
 
 function addHTML(node, html, bbox) {
