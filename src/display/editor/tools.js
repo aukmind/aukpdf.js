@@ -2417,6 +2417,11 @@ class AnnotationEditorUIManager {
       for (const editorType of this.#editorTypes) {
         editorType.updateDefaultParams(type, value);
       }
+      this._eventBus.dispatch("annotationeditordefaultchanged", {
+        source: this,
+        type,
+        value,
+      });
     }
   }
 

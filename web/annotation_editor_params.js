@@ -45,6 +45,67 @@ class AnnotationEditorParams {
   constructor(options, eventBus) {
     this.eventBus = eventBus;
     this.#bindListeners(options);
+
+    if (typeof PDFJSDev === "undefined" || !PDFJSDev.test("MOZCENTRAL")) {
+      this.#rememberDefaults();
+    }
+  }
+
+  /**
+   * Keep the settings of the tools between the sessions.
+   */
+  #rememberDefaults() {
+    const KEY = "pdfjs.editorParams";
+    const { eventBus } = this;
+    let defaults = {};
+    try {
+      defaults = JSON.parse(localStorage.getItem(KEY)) || {};
+    } catch {}
+
+    // The tools are initialized with the first layer.
+    eventBus.on(
+      "annotationeditorlayerrendered",
+      () => {
+        const {
+          INK_COLOR,
+          INK_OPACITY,
+          INK_COLOR_AND_OPACITY: INK_BOTH,
+        } = AnnotationEditorParamsType;
+        for (const [key, value] of Object.entries(defaults)) {
+          const type = parseInt(key, 10);
+          eventBus.dispatch("switchannotationeditorparams", {
+            source: this,
+            type,
+            value,
+          });
+          // Show them in the toolbar.
+          eventBus.dispatch("annotationeditorparamschanged", {
+            source: this,
+            details:
+              type === INK_BOTH
+                ? [
+                    [INK_COLOR, value.color],
+                    [INK_OPACITY, value.opacity],
+                  ]
+                : [[type, value]],
+          });
+        }
+      },
+      { once: true, ...internalOpt }
+    );
+    eventBus.on(
+      "annotationeditordefaultchanged",
+      ({ type, value }) => {
+        if (type === AnnotationEditorParamsType.HIGHLIGHT_SHOW_ALL) {
+          return;
+        }
+        defaults[type] = value;
+        try {
+          localStorage.setItem(KEY, JSON.stringify(defaults));
+        } catch {}
+      },
+      internalOpt
+    );
   }
 
   /**

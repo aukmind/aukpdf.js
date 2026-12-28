@@ -2885,3 +2885,52 @@ describe("Straight lines with the shift key (issue 19931)", () => {
     );
   });
 });
+
+describe("Settings of the tools (issue 20025)", () => {
+  it("must be kept after a reload", async () => {
+    await withPages(
+      "empty.pdf",
+      ".annotationEditorLayer",
+      async (browserName, page) => {
+        const setValue = (selector, value) =>
+          page.$eval(
+            selector,
+            (el, val) => {
+              el.value = val;
+              el.dispatchEvent(new Event("input"));
+            },
+            value
+          );
+        await switchToEditor("Ink", page);
+        await setValue("#editorInkThickness", 7);
+        await switchToEditor("FreeText", page);
+        await setValue("#editorFreeTextColor", "#ff0000");
+        await setValue("#editorFreeTextFontSize", 25);
+
+        await page.reload();
+        await page.waitForSelector(".annotationEditorLayer");
+        await switchToEditor("Ink", page);
+        await page.waitForFunction(
+          () => document.querySelector("#editorInkThickness").value === "7"
+        );
+        const { x, y } = await getRect(page, ".annotationEditorLayer");
+        await page.mouse.move(x + 100, y + 100);
+        await page.mouse.down();
+        await page.mouse.move(x + 200, y + 200);
+        await page.mouse.up();
+        await page.keyboard.press("Escape");
+        await waitForSerialized(page, 1);
+        const { thickness } = await getFirstSerialized(page);
+        expect(thickness).withContext(`In ${browserName}`).toEqual(7);
+
+        await switchToEditor("FreeText", page);
+        await page.waitForFunction(
+          () =>
+            document.querySelector("#editorFreeTextColor").value ===
+              "#ff0000" &&
+            document.querySelector("#editorFreeTextFontSize").value === "25"
+        );
+      }
+    );
+  });
+});
