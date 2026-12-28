@@ -743,9 +743,15 @@ class StructElementNode {
 
   get role() {
     const nameObj = this.dict.get("S");
-    const name = nameObj instanceof Name ? nameObj.name : "";
-    const { root } = this.tree;
-    return root.roleMap.get(name) ?? name;
+    let name = nameObj instanceof Name ? nameObj.name : "";
+    const { roleMap } = this.tree.root;
+    const seen = new Set();
+    // A role can be mapped to another mapped one.
+    while (roleMap.has(name) && !seen.has(roleMap.get(name))) {
+      seen.add(name);
+      name = roleMap.get(name);
+    }
+    return name;
   }
 
   get mathML() {

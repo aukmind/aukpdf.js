@@ -685,6 +685,19 @@ describe("struct tree", function () {
     expect(depth).toEqual(levels + 1);
   });
 
+  it("follows the chained role mappings", async function () {
+    for (const [roleMap, role] of [
+      ["/Figure /MyFig /MyFig /Formula", "Formula"],
+      ["/Figure /Figure", "Figure"],
+      ["/Figure /MyFig /MyFig /Figure", "MyFig"],
+    ]) {
+      const { children } = await getTree(
+        buildTaggedPdf({ rootEntries: `/RoleMap << ${roleMap} >>` })
+      );
+      expect(children[1].role).withContext(roleMap).toEqual(role);
+    }
+  });
+
   it("parses form-local MCIDs with shared resources", async function () {
     const loadingTask = getDocument(
       buildGetDocumentParams("structure_form_xobject_mcid.pdf")
