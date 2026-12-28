@@ -1409,6 +1409,30 @@ describe("XFAFactory", function () {
     expect(empty.attributes.textContent).toBeUndefined();
   });
 
+  it("should not fail on an unexpected HTML content", async () => {
+    const xhtml = 'xmlns="http://www.w3.org/1999/xhtml"';
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      ${[
+        // The only child isn't a body.
+        `<html ${xhtml}><p>foo</p></html>`,
+        "",
+        "<![CDATA[<body]]>",
+        // No namespace.
+        "<![CDATA[<body><p>bar</p></body>]]>",
+      ]
+        .map(
+          html => `
+        <draw>
+          <value><exData contentType="text/html">${html}</exData></value>
+        </draw>`
+        )
+        .join("")}
+      ${createDraw("end")}`);
+
+    expect(await getLayout(factory)).toEqual(["a{foo end}"]);
+  });
+
   it("should show the fields embedded in a rich text", async () => {
     const factory = createFactory(
       `<pageSet>${createPageArea("a")}</pageSet>

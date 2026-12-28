@@ -2371,7 +2371,7 @@ class ExData extends ContentObject {
   [$onChild](child) {
     if (
       this.contentType === "text/html" &&
-      child[$namespaceId] === NamespaceIds.xhtml.id
+      child?.[$namespaceId] === NamespaceIds.xhtml.id
     ) {
       this[$content] = child;
       return true;
@@ -2382,6 +2382,8 @@ class ExData extends ContentObject {
       return true;
     }
 
+    // The parser has set it to null.
+    this[$content] ??= "";
     return false;
   }
 
