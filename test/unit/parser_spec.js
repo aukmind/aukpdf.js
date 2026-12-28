@@ -87,6 +87,18 @@ describe("parser", function () {
         }
       });
 
+      it("should use the DecodeParms of the only filter of an array", function () {
+        const data =
+          "\x78\x01\x01\x06\x00\xf9\xff\x02ab\x02\x01\x01\x00\x00\x00\x00";
+        expect(
+          parseStream(
+            `<</Length ${data.length} /Filter [/FlateDecode] ` +
+              "/DecodeParms <</Predictor 12 /Columns 2>>>>\n" +
+              `stream\n${data}\nendstream `
+          )
+        ).toEqual("abbc");
+      });
+
       it("should use DecodeParms given as an array with a Name filter", function () {
         // zlib header, one stored block with two rows using the Up predictor.
         const flate =

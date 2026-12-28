@@ -769,7 +769,9 @@ class Parser {
     let maybeLength = length;
     if (Array.isArray(filter)) {
       const filterArray = filter;
-      const paramsArray = params;
+      // With only one filter, its parameters don't have to be in an array.
+      const paramsArray =
+        filterArray.length === 1 && params instanceof Dict ? [params] : params;
       for (let i = 0, ii = filterArray.length; i < ii; ++i) {
         filter = this.#fetchIfRef(filterArray[i]);
         if (!(filter instanceof Name)) {
