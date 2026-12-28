@@ -3139,6 +3139,28 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    it("keeps the outline and the annotations when the attachments are broken", async function () {
+      const link =
+        "/Type /Annot /Subtype /Link /Rect [0 0 9 9] /Dest [3 0 R /Fit]";
+      for (const files of ["6 0 R", "<< /Names [(a) << /F 6 0 R >>] >>"]) {
+        const loadingTask = getDocument({
+          data: buildSinglePagePdf(
+            `/MediaBox [0 0 100 100] /Annots [<< ${link} >>]`,
+            ["<< /First 5 0 R >>", "<< /Title (One) >>", ")"],
+            `/Outlines 4 0 R /Names << /EmbeddedFiles ${files} >>`
+          ),
+        });
+        const pdfDoc = await loadingTask.promise;
+        const pdfPage = await pdfDoc.getPage(1);
+
+        expect(await pdfDoc.getAttachments()).toBeNull();
+        expect((await pdfDoc.getOutline()).length).toEqual(1);
+        expect((await pdfPage.getAnnotations()).length).toEqual(1);
+
+        await loadingTask.destroy();
+      }
+    });
+
     it("gets non-existent outline", async function () {
       const loadingTask = getDocument(tracemonkeyGetDocumentParams);
       const pdfDoc = await loadingTask.promise;
@@ -3479,6 +3501,53 @@ describe("api", function () {
       ]);
 
       await loadingTask.destroy();
+    });
+
+    it("gets outline, with a broken /Parent or action", async function () {
+      const loadingTask = getDocument({
+        data: buildSinglePagePdf(
+          "/MediaBox [0 0 100 100]",
+          [
+            "<< /First 5 0 R >>",
+            "<< /Title (One) /Dest [3 0 R /Fit] /Parent 7 0 R /Next 6 0 R >>",
+            "<< /Title (Two) /A 7 0 R >>",
+            ")",
+          ],
+          "/Outlines 4 0 R"
+        ),
+      });
+      const pdfDoc = await loadingTask.promise;
+      const outline = await pdfDoc.getOutline();
+      expect(outline.map(({ title, dest }) => [title, dest])).toEqual([
+        ["One", [{ num: 3, gen: 0 }, { name: "Fit" }]],
+        ["Two", null],
+      ]);
+      await loadingTask.destroy();
+    });
+
+    it("keeps layers hidden when another part of the configuration is broken", async function () {
+      // Object 5 can't be read, and object 6 doesn't exist.
+      for (const [groups, entries] of [
+        ["4 0 R 5 0 R 6 0 R", ""],
+        ["4 0 R", "/AS [5 0 R]"],
+        ["4 0 R", "/RBGroups [5 0 R]"],
+        ["4 0 R", "/Order [5 0 R]"],
+      ]) {
+        const loadingTask = getDocument({
+          data: buildSinglePagePdf(
+            "/MediaBox [0 0 100 100]",
+            ["<< /Type /OCG /Name (Hidden) >>", ")"],
+            `/OCProperties << /OCGs [${groups}] /D << /OFF [4 0 R] ${entries} >> >>`
+          ),
+        });
+        const pdfDoc = await loadingTask.promise;
+        const config = await pdfDoc.getOptionalContentConfig();
+        expect(Array.from(config, ([id, { visible }]) => [id, visible]))
+          .withContext(groups + entries)
+          .toEqual([["4R", false]]);
+
+        await loadingTask.destroy();
+      }
     });
 
     it("snapshots layer visibility for printing (bug 2099520)", async function () {
@@ -14050,6 +14119,21 @@ small scripts as well as for`);
     });
 
     describe("Optional content", function () {
+      it("extracts pages when /OCProperties is broken", async function () {
+        const loadingTask = getDocument({
+          data: buildSinglePagePdf(
+            "/MediaBox [0 0 100 100]",
+            [")"],
+            "/OCProperties 4 0 R"
+          ),
+        });
+        const pdfDoc = await loadingTask.promise;
+        const data = await pdfDoc.extractPages([{ document: null }]);
+        expect(data).toBeInstanceOf(Uint8Array);
+
+        await loadingTask.destroy();
+      });
+
       const getVisibility = async data => {
         const loadingTask = getDocument({ data });
         const pdfDoc = await loadingTask.promise;

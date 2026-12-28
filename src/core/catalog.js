@@ -363,6 +363,19 @@ class Catalog {
     return shadow(this, "toplevelPagesDict", pagesObj);
   }
 
+  // Don't let one broken part hide everything that is read with it.
+  #tryRead(name, read) {
+    try {
+      return read();
+    } catch (ex) {
+      if (ex instanceof MissingDataException) {
+        throw ex;
+      }
+      warn(`Unable to read ${name}: "${ex}".`);
+      return null;
+    }
+  }
+
   get documentOutline() {
     let obj = null;
     try {
@@ -405,12 +418,14 @@ class Catalog {
       }
 
       const data = { url: null, dest: null, action: null };
-      Catalog.parseDestDictionary({
-        destDict: outlineDict,
-        resultObj: data,
-        docBaseUrl: this.baseUrl,
-        docAttachments: this.attachments,
-      });
+      this.#tryRead("outline destination", () =>
+        Catalog.parseDestDictionary({
+          destDict: outlineDict,
+          resultObj: data,
+          docBaseUrl: this.baseUrl,
+          docAttachments: this.attachments,
+        })
+      );
       const title = outlineDict.get("Title");
       const flags = outlineDict.get("F") || 0;
       const color = outlineDict.getArray("C");
@@ -443,14 +458,13 @@ class Catalog {
         items: [],
       };
 
-      const { actions, _actions } = collectActions(
-        xref,
-        outlineDict,
-        /* eventType = */ {}
+      const scripts = this.#tryRead("outline actions", () =>
+        collectActions(xref, outlineDict, /* eventType = */ {})
       );
-      if (actions || _actions) {
+      const actions = scripts?._actions || scripts?.actions;
+      if (actions) {
         // Internal, only for the viewer.
-        outlineItem.actions = (_actions || actions).get("Action");
+        outlineItem.actions = actions.get("Action");
       }
 
       if (options.keepRawDict) {
@@ -524,7 +538,9 @@ class Catalog {
   }
 
   get rawOCProperties() {
-    const properties = this.#catDict.get("OCProperties");
+    const properties = this.#tryRead("optional content", () =>
+      this.#catDict.get("OCProperties")
+    );
     return shadow(
       this,
       "rawOCProperties",
@@ -553,7 +569,12 @@ class Catalog {
         if (!(groupRef instanceof Ref) || groupRefCache.has(groupRef)) {
           continue;
         }
-        groupRefCache.put(groupRef, this.#readOptionalContentGroup(groupRef));
+        const group = this.#tryRead("optional content group", () =>
+          this.#readOptionalContentGroup(groupRef)
+        );
+        if (group) {
+          groupRefCache.put(groupRef, group);
+        }
       }
       config = this.#readOptionalContentConfig(defaultConfig, groupRefCache);
     } catch (ex) {
@@ -755,8 +776,12 @@ class Catalog {
       parsedOrderRefs = new RefSet(),
       MAX_NESTED_LEVELS = 10;
 
-    parseRBGroups(config.get("RBGroups"));
-    parseAutoStates(config.get("AS"));
+    this.#tryRead("radio button groups", () =>
+      parseRBGroups(config.get("RBGroups"))
+    );
+    this.#tryRead("automatic layer states", () =>
+      parseAutoStates(config.get("AS"))
+    );
 
     return {
       name:
@@ -773,7 +798,9 @@ class Catalog {
           : null,
       on: parseOnOff(config.get("ON")),
       off: parseOnOff(config.get("OFF")),
-      order: parseOrder(config.get("Order")),
+      order: this.#tryRead("layer order", () =>
+        parseOrder(config.get("Order"))
+      ),
       groups: [...groupRefCache],
     };
   }
@@ -1183,16 +1210,18 @@ class Catalog {
    *   Attachments.
    */
   get attachments() {
-    const obj = this.#catDict.get("Names");
     /** @type {Map<string, CatalogAttachment> | null} */
     let attachments = null;
 
-    if (obj instanceof Dict && obj.has("EmbeddedFiles")) {
-      const nameTree = new NameTree(obj.getRaw("EmbeddedFiles"), this.xref);
-      for (const [key, value] of nameTree.getAll()) {
+    for (const [key, value] of this.#readEmbeddedFiles() || []) {
+      const attachment = this.#tryRead(
+        "attachment",
+        () => new FileSpec(value).serializable
+      );
+      if (attachment) {
         (attachments ??= new Map()).set(
           stringToPDFString(key, /* keepEscapeSequence = */ true),
-          new FileSpec(value).serializable
+          attachment
         );
       }
     }
@@ -1206,13 +1235,9 @@ class Catalog {
    *   Content, or `undefined` when no named attachment exists for the id.
    */
   #attachmentContentByName(id) {
-    const obj = this.#catDict.get("Names");
-    if (obj instanceof Dict && obj.has("EmbeddedFiles")) {
-      const nameTree = new NameTree(obj.getRaw("EmbeddedFiles"), this.xref);
-      for (const [key, value] of nameTree.getAll()) {
-        if (stringToPDFString(key, /* keepEscapeSequence = */ true) === id) {
-          return FileSpec.readContent(value);
-        }
+    for (const [key, value] of this.#readEmbeddedFiles() || []) {
+      if (stringToPDFString(key, /* keepEscapeSequence = */ true) === id) {
+        return FileSpec.readContent(value);
       }
     }
     return undefined;
@@ -1250,13 +1275,17 @@ class Catalog {
     return null;
   }
 
+  #readEmbeddedFiles(isRaw = false) {
+    return this.#tryRead("embedded files", () => {
+      const obj = this.#catDict.get("Names");
+      return obj instanceof Dict && obj.has("EmbeddedFiles")
+        ? new NameTree(obj.getRaw("EmbeddedFiles"), this.xref).getAll(isRaw)
+        : null;
+    });
+  }
+
   get rawEmbeddedFiles() {
-    const obj = this.#catDict.get("Names");
-    if (!(obj instanceof Dict) || !obj.has("EmbeddedFiles")) {
-      return null;
-    }
-    const nameTree = new NameTree(obj.getRaw("EmbeddedFiles"), this.xref);
-    return nameTree.getAll(/* isRaw = */ true);
+    return this.#readEmbeddedFiles(/* isRaw = */ true);
   }
 
   get xfaImages() {
