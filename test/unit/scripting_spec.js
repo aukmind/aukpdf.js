@@ -3035,6 +3035,45 @@ describe("Scripting", function () {
       expect(value).toEqual("app.language is read-only");
     });
 
+    it("shouldn't let the user pick an item of a disabled submenu", async () => {
+      const windowPrompt = window.prompt;
+      let menu;
+      window.prompt = question => {
+        menu = question;
+        return "1";
+      };
+      try {
+        const refId = createSandboxWithField({
+          Action: [
+            `event.target.value = app.popUpMenuEx(
+              {
+                cName: "A",
+                bEnabled: false,
+                oSubMenu: { cName: "B", oSubMenu: { cName: "C" } },
+              },
+              { cName: "D", oSubMenu: { cName: "E" } }
+            );`,
+          ],
+        });
+        await sandbox.dispatchEventInSandbox({
+          id: refId,
+          name: "Action",
+          allowDialog: true,
+        });
+        expect(menu.split("\n").map(line => line.trim())).toEqual([
+          "A",
+          "B",
+          "C",
+          "D",
+          "1. E",
+        ]);
+        expect(send_queue.get(refId).value).toEqual("E");
+        send_queue.delete(refId);
+      } finally {
+        window.prompt = windowPrompt;
+      }
+    });
+
     it("should test platform", async () => {
       let value = await myeval(`app.platform`);
       expect(value).toEqual("UNIX");

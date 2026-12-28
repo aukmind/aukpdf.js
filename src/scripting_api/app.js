@@ -617,23 +617,24 @@ class App {
   #pickItem(menu) {
     const lines = [];
     const values = [];
-    const addItems = (items, indent) => {
+    const addItems = (items, indent, isMenuEnabled) => {
       for (const item of [].concat(items)) {
         const { cName, cReturn, bEnabled = true, oSubMenu } = item ?? {};
         if (cName === "-") {
           lines.push("");
         } else if (oSubMenu) {
           lines.push(`${indent}${cName}`);
-          addItems(oSubMenu, `${indent}    `);
+          addItems(oSubMenu, `${indent}    `, isMenuEnabled && bEnabled);
         } else if (cName !== undefined) {
-          const isEnabled = bEnabled && values.push(cReturn ?? cName);
+          const isEnabled =
+            isMenuEnabled && bEnabled && values.push(cReturn ?? cName);
           lines.push(
             `${indent}${isEnabled ? `${values.length}. ` : ""}${cName}`
           );
         }
       }
     };
-    addItems(menu, "");
+    addItems(menu, "", /* isMenuEnabled = */ true);
     const choice = lines.length > 0 ? this.response(lines.join("\n")) : null;
     return values[parseInt(choice, 10) - 1] ?? null;
   }
