@@ -74,6 +74,14 @@ class DecodeStream extends BaseStream {
     return (this.buffer = buffer2);
   }
 
+  get bufferedBytes() {
+    return this.buffer;
+  }
+
+  get bufferedEnd() {
+    return this.bufferLength;
+  }
+
   getByte() {
     const pos = this.pos;
     while (this.bufferLength <= pos) {

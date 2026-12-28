@@ -60,6 +60,12 @@ class ChunkedStream extends Stream {
     return this.numChunksLoaded === this.numChunks;
   }
 
+  get bufferedEnd() {
+    return this.isDataLoaded
+      ? this.end
+      : Math.min(this.progressiveDataLength, this.end);
+  }
+
   onReceiveData(begin, chunk) {
     const chunkSize = this.chunkSize;
     if (begin % chunkSize !== 0) {

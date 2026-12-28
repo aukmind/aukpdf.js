@@ -223,6 +223,7 @@ describe("document", function () {
       xref.setStartXRef(0);
 
       // Miss the data once, while reading the last entry.
+      spyOnProperty(stream, "bufferedEnd").and.returnValue(0);
       const getByte = stream.getByte.bind(stream);
       let missing = true;
       spyOn(stream, "getByte").and.callFake(() => {

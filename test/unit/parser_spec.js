@@ -16,8 +16,10 @@
 // Modified in aukpdf.js, a fork of PDF.js: see README.md.
 
 import { Cmd, EOF, Name } from "../../src/core/primitives.js";
+import { FormatError, stringToBytes } from "../../src/shared/util.js";
 import { Lexer, Linearization, Parser } from "../../src/core/parser.js";
-import { FormatError } from "../../src/shared/util.js";
+import { DecodeStream } from "../../src/core/decode_stream.js";
+import { EvaluatorPreprocessor } from "../../src/core/evaluator.js";
 import { StringStream } from "../../src/core/stream.js";
 
 describe("parser", function () {
@@ -357,6 +359,92 @@ describe("parser", function () {
           const lexer = new Lexer(input);
           expect(lexer.getName()).toEqual(Name.get(expectedNames[i]));
         }
+      });
+    });
+
+    describe("buffered data", function () {
+      const getAll = stream => {
+        const lexer = new Lexer(stream, EvaluatorPreprocessor.opMap);
+        const objs = [];
+        let obj;
+        while ((obj = lexer.getObj()) !== EOF) {
+          objs.push(obj);
+        }
+        return objs;
+      };
+
+      it("should give the same tokens wherever the buffer ends", function () {
+        const data =
+          "q -1.50 .25 -.5 3. 0 0 cm /F1 12 Tf /F#31 9 Tf/Na\xefme gs q1 w\n" +
+          "1-2 0 l f*[1 -2]TJ true null BT ET BT ET Q Q /F1";
+        const expected = [
+          Cmd.get("q"),
+          -1.5,
+          0.25,
+          -0.5,
+          3,
+          0,
+          0,
+          Cmd.get("cm"),
+          Name.get("F1"),
+          12,
+          Cmd.get("Tf"),
+          Name.get("F1"),
+          9,
+          Cmd.get("Tf"),
+          Name.get("Na\xefme"),
+          Cmd.get("gs"),
+          Cmd.get("q"),
+          1,
+          Cmd.get("w"),
+          12,
+          0,
+          Cmd.get("l"),
+          Cmd.get("f*"),
+          Cmd.get("["),
+          1,
+          -2,
+          Cmd.get("]"),
+          Cmd.get("TJ"),
+          true,
+          null,
+          Cmd.get("BT"),
+          Cmd.get("ET"),
+          Cmd.get("BT"),
+          Cmd.get("ET"),
+          Cmd.get("Q"),
+          Cmd.get("Q"),
+          Name.get("F1"),
+        ];
+        expect(getAll(new StringStream(data))).toEqual(expected);
+
+        // Same data, which becomes available one block at a time.
+        for (let size = 1; size < 20; size++) {
+          const stream = new DecodeStream();
+          let pos = 0;
+          stream.readBlock = function () {
+            const chunk = stringToBytes(data.substring(pos, (pos += size)));
+            const length = this.bufferLength + chunk.length;
+            this.ensureBuffer(length).set(chunk, this.bufferLength);
+            this.bufferLength = length;
+            this.eof = pos >= data.length;
+          };
+          expect(getAll(stream)).toEqual(expected);
+        }
+      });
+
+      it("should tell apart the names with the same hash", function () {
+        // "Aa" and "BB" are a collision for a hash multiplied by 31.
+        const names = getAll(new StringStream("/Aa /BB /Aa /AaBB /BBAa /BB "));
+        expect(names.map(({ name }) => name)).toEqual([
+          "Aa",
+          "BB",
+          "Aa",
+          "AaBB",
+          "BBAa",
+          "BB",
+        ]);
+        expect(names[0]).toBe(Name.get("Aa"));
       });
     });
 

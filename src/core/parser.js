@@ -951,6 +951,9 @@ class Lexer {
     // other commands or literals as a prefix. The knowCommands is optional.
     this.knownCommands = knownCommands;
 
+    // The commands of at most three bytes already found, by their bytes.
+    this._shortCommands = null;
+
     this._hexStringNumWarn = 0;
     this.beginInlineImagePos = -1;
   }
@@ -963,7 +966,64 @@ class Lexer {
     return this.stream.peekByte();
   }
 
+  /**
+   * Read a number made of an optional minus sign, digits, and at most one
+   * decimal point, directly from the buffered data.
+   * @returns {number | null} `null`, without having moved, for anything else.
+   */
+  #getSimpleNumber() {
+    const { stream } = this;
+    const bytes = stream.bufferedBytes,
+      end = stream.bufferedEnd;
+    let pos = stream.pos;
+    let ch = this.currentChar;
+    const isNegative = ch === /* '-' = */ 0x2d;
+    if (isNegative) {
+      if (pos >= end) {
+        return null;
+      }
+      ch = bytes[pos++];
+    }
+    let value = 0,
+      divideBy = 0,
+      numDigits = 0;
+    while (true) {
+      if (ch >= /* '0' = */ 0x30 && ch <= /* '9' = */ 0x39) {
+        value = value * 10 + (ch - 0x30);
+        divideBy *= 10;
+        numDigits++;
+      } else if (ch === /* '.' = */ 0x2e && divideBy === 0) {
+        divideBy = 1;
+      } else {
+        break;
+      }
+      if (pos >= end) {
+        return null;
+      }
+      ch = bytes[pos++];
+    }
+    if (
+      numDigits === 0 ||
+      numDigits > 15 ||
+      ch === /* '-' = */ 0x2d ||
+      ch === /* '.' = */ 0x2e
+    ) {
+      return null;
+    }
+    this.currentChar = ch;
+    stream.pos = pos;
+
+    if (divideBy > 1) {
+      value /= divideBy;
+    }
+    return isNegative ? -value : value;
+  }
+
   getNumber() {
+    const number = this.#getSimpleNumber();
+    if (number !== null) {
+      return number;
+    }
     let ch = this.currentChar;
     let divideBy = 0; // Different from 0 if it's a floating point value.
     let sign = 1;
@@ -1146,7 +1206,36 @@ class Lexer {
     return strBuf.join("");
   }
 
+  /**
+   * Read a name without any escaped character directly from the buffered data.
+   * @returns {Name | null} `null`, without having moved, for anything else.
+   */
+  #getSimpleName() {
+    const { stream } = this;
+    const bytes = stream.bufferedBytes,
+      end = stream.bufferedEnd,
+      start = stream.pos;
+    let hash = 0;
+    for (let pos = start; pos < end; pos++) {
+      const ch = bytes[pos];
+      if (specialChars[ch] !== 0) {
+        this.currentChar = ch;
+        stream.pos = pos + 1;
+        return Name.fromBytes(bytes, start, pos, hash);
+      }
+      if (ch === /* '#' = */ 0x23) {
+        break;
+      }
+      hash = (Math.imul(hash, 31) + ch) | 0;
+    }
+    return null;
+  }
+
   getName() {
+    const name = this.#getSimpleName();
+    if (name !== null) {
+      return name;
+    }
     let ch, previousCh;
     const strBuf = this.strBuf;
     strBuf.length = 0;
@@ -1250,6 +1339,32 @@ class Lexer {
     return strBuf.join("");
   }
 
+  /**
+   * @param {number} ch - The first byte of the command.
+   * @returns {number} The bytes of the command, as an integer, or 0 if it's too
+   *   long, not in ASCII, or if its end isn't buffered.
+   */
+  #getShortCommandKey(ch) {
+    const { stream } = this;
+    const bytes = stream.bufferedBytes,
+      end = Math.min(stream.bufferedEnd, stream.pos + 3);
+    let key = ch;
+    if (ch < 0x20 || ch > 0x7f) {
+      return 0;
+    }
+    for (let pos = stream.pos; pos < end; pos++) {
+      ch = bytes[pos];
+      if (specialChars[ch] !== 0) {
+        return key;
+      }
+      if (ch < 0x20 || ch > 0x7f) {
+        return 0;
+      }
+      key = (key << 8) | ch;
+    }
+    return 0;
+  }
+
   getObj() {
     // Skip whitespace and comments.
     let comment = false;
@@ -1330,6 +1445,16 @@ class Lexer {
     }
 
     // Start reading a command.
+    const shortKey = this.#getShortCommandKey(ch);
+    if (shortKey !== 0) {
+      const cmd = this._shortCommands?.get(shortKey);
+      if (cmd) {
+        const { stream } = this;
+        stream.pos += cmd.cmd.length;
+        this.currentChar = stream.bufferedBytes[stream.pos - 1];
+        return cmd;
+      }
+    }
     let str = String.fromCharCode(ch);
     // A valid command cannot start with a non-visible ASCII character,
     // and the next character may be (the start of) a valid command.
@@ -1369,9 +1494,15 @@ class Lexer {
       // Keep track of the current stream position, since it's needed in order
       // to correctly cache inline images; see `Parser.makeInlineImage`.
       this.beginInlineImagePos = this.stream.pos;
+      return Cmd.get(str);
     }
 
-    return Cmd.get(str);
+    const cmd = Cmd.get(str);
+    // Ignore the commands which were only the beginning of the token.
+    if (shortKey !== 0 && specialChars[ch]) {
+      (this._shortCommands ||= new Map()).set(shortKey, cmd);
+    }
+    return cmd;
   }
 
   skipToNextLine() {

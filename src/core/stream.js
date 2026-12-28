@@ -41,6 +41,14 @@ class Stream extends BaseStream {
     return this.length === 0;
   }
 
+  get bufferedBytes() {
+    return this.bytes;
+  }
+
+  get bufferedEnd() {
+    return this.end;
+  }
+
   getByte() {
     return this.pos >= this.end ? -1 : this.bytes[this.pos++];
   }

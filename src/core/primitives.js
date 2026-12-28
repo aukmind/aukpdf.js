@@ -24,9 +24,14 @@ const CmdCache = new Map();
 const NameCache = new Map();
 const RefCache = new Map();
 
+// The most recent names read from bytes, indexed by their hash.
+const NAME_TABLE_SIZE = 1024; // Must be a power of two.
+const nameTable = new Array(NAME_TABLE_SIZE).fill(null);
+
 function clearPrimitiveCaches() {
   CmdCache.clear();
   NameCache.clear();
+  nameTable.fill(null);
   RefCache.clear();
 }
 
@@ -53,6 +58,34 @@ class Name {
       NameCache.set(name, n);
     }
     return n;
+  }
+
+  /**
+   * Same as `Name.get`, without creating a string for the names already seen.
+   * @param {Uint8Array} bytes
+   * @param {number} start
+   * @param {number} end
+   * @param {number} hash - An integer computed from the bytes of the name.
+   */
+  static fromBytes(bytes, start, end, hash) {
+    const index = hash & (NAME_TABLE_SIZE - 1);
+    const length = end - start;
+    const cached = nameTable[index];
+    if (cached !== null && cached.name.length === length) {
+      const { name } = cached;
+      let i = 0;
+      while (i < length && name.charCodeAt(i) === bytes[start + i]) {
+        i++;
+      }
+      if (i === length) {
+        return cached;
+      }
+    }
+    let str = "";
+    for (let i = start; i < end; i++) {
+      str += String.fromCharCode(bytes[i]);
+    }
+    return (nameTable[index] = Name.get(str));
   }
 }
 

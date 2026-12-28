@@ -54,6 +54,20 @@ class BaseStream {
   }
 
   /**
+   * The data which can be read directly, instead of through `getByte`: the byte
+   * at the position `pos` is `bufferedBytes[pos]`, when `pos < bufferedEnd`.
+   * Reading more data can replace the buffer, hence it must not be stored.
+   * @returns {Uint8Array | null}
+   */
+  get bufferedBytes() {
+    return null;
+  }
+
+  get bufferedEnd() {
+    return 0;
+  }
+
+  /**
    * @abstract
    * @param {number | undefined} [length]
    * @returns {Uint8Array}
