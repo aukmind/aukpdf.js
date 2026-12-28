@@ -198,7 +198,10 @@ class Binder {
       } else if (this._isConsumeData()) {
         warn(`XFA - Nodes haven't the same type.`);
       }
-    } else if (!data[$isDataValue]() || this._isMatchTemplate()) {
+    } else if (
+      data.isXFAObject &&
+      (!data[$isDataValue]() || this._isMatchTemplate())
+    ) {
       this._bindElement(formNode, data);
     } else {
       warn(`XFA - Nodes haven't the same type.`);
@@ -384,20 +387,8 @@ class Binder {
       return;
     }
 
-    for (const item of formNode.items.children) {
-      formNode[$removeChild](item);
-    }
-
-    formNode.items.clear();
-
     const labels = new Items({});
     const values = new Items({});
-
-    formNode[$appendChild](labels);
-    formNode.items.push(labels);
-
-    formNode[$appendChild](values);
-    formNode.items.push(values);
 
     for (const { ref, labelRef, valueRef, connection } of formNode.bindItems
       .children) {
@@ -472,6 +463,19 @@ class Binder {
         values[$appendChild](value);
         values.text.push(value);
       }
+    }
+
+    if (labels.text.isEmpty()) {
+      // Keep the choices of the template.
+      return;
+    }
+    for (const item of formNode.items.children) {
+      formNode[$removeChild](item);
+    }
+    formNode.items.clear();
+    for (const items of [labels, values]) {
+      formNode[$appendChild](items);
+      formNode.items.push(items);
     }
   }
 
@@ -662,21 +666,13 @@ class Binder {
         // The highest-level subform and the data node representing
         // the current record are special; they are always
         // bound even if their names don't match.
-        const dataChildren = dataNode[$getChildren]();
-        if (dataChildren.length > 0) {
-          this._bindOccurrences(child, [dataChildren[0]], null);
-        } else if (this.emptyMerge) {
-          const nsId =
-            dataNode[$namespaceId] === NS_DATASETS
-              ? -1
-              : dataNode[$namespaceId];
-          const dataChild = (child[$data] = new XmlObject(
-            nsId,
-            child.name || "root"
-          ));
-          dataNode[$appendChild](dataChild);
-          this._bindElement(child, dataChild);
+        let [record] = dataNode[$getChildren]();
+        if (!record) {
+          record = new XmlObject(-1, child.name || "root");
+          dataNode[$appendChild](record);
         }
+        child[$data] = record;
+        this._setAndBind(child, record);
         continue;
       }
 
@@ -777,7 +773,8 @@ class Binder {
               global
             );
 
-            if (!found) {
+            // The global data are found again once they're consumed.
+            if (!found || (found[$consumed] && matches.includes(found))) {
               break;
             }
             this._consume(found);

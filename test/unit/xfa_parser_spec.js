@@ -730,6 +730,42 @@ describe("XFAParser", function () {
       );
       expect(getValues("r.a")).toEqual(["1"]);
     });
+
+    it("should bind an empty record", function () {
+      const { getValues } = bind(getRows('min="0"'), getData("<r/>"));
+      expect(getValues("r.s")).toEqual([]);
+    });
+
+    it("should bind a subform to an attribute", function () {
+      const { getValues } = bind(
+        '<subform name="s"><bind match="dataRef" ref="$.k"/><field name="b"/></subform>',
+        getData('<r k="1"><y/></r>'),
+        matchTemplate
+      );
+      expect(getValues("r.s.b")).toEqual([""]);
+    });
+
+    it("should only use once some global data for a subform", function () {
+      const { getValues } = bind(
+        '<subform name="s"><occur min="0" max="-1"/><bind match="global"/><field name="b"/></subform>',
+        getData("<r><x><y><z><s><b>1</b></s></z></y></x></r>")
+      );
+      expect(getValues("r.s[*].b")).toEqual(["1"]);
+    });
+
+    it("should keep the choices of the template when there are no others", function () {
+      for (const attributes of [
+        'connection="x" ref="y"',
+        'ref="$.x[*]" labelRef="$" valueRef="$"',
+      ]) {
+        const { form } = bind(
+          `<field name="a"><ui><choiceList/></ui><items><text>1</text></items><bindItems ${attributes}/></field>`,
+          getData("<r><y/></r>")
+        );
+        const [{ items }] = searchNode(form, form, "r.a");
+        expect(items.children.map(item => item[$text]())).toEqual(["1"]);
+      }
+    });
   });
 
   describe("Search in XFA", function () {
