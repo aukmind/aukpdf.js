@@ -20,6 +20,7 @@ import {
   kbFocusNext,
   loadAndWait,
   PDI,
+  switchToEditor,
   waitForTextToBe,
   withPages,
 } from "./test_utils.mjs";
@@ -678,6 +679,54 @@ describe("find bar", () => {
           highlights = await page.$$(".textLayer .highlight");
           expect(highlights.length).withContext(`In ${browserName}`).toEqual(0);
         })
+      );
+    });
+  });
+
+  describe("Selection of the match (issue 7925)", () => {
+    const closeFindBar = async page => {
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("#findInput", { hidden: true });
+      await page.waitForFunction(() => !document.querySelector(".highlight"));
+      return page.evaluate(() => document.getSelection().toString());
+    };
+
+    it("must select the match when the find bar is closed", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          await search(page, "Recording and");
+          expect(await closeFindBar(page))
+            .withContext(`In ${browserName}`)
+            .toMatch(/^recording and$/i);
+
+          // It must not be selected again later.
+          await page.evaluate(() => document.getSelection().empty());
+          await page.evaluate(() => {
+            window.PDFViewerApplication.eventBus.dispatch(
+              "updatetextlayermatches",
+              { source: window, pageIndex: -1 }
+            );
+          });
+          expect(await page.evaluate(() => document.getSelection().toString()))
+            .withContext(`In ${browserName}`)
+            .toEqual("");
+        }
+      );
+    });
+
+    it("must not highlight the match while the highlight tool is on", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await switchToEditor("Highlight", page);
+          await search(page, "Languages");
+          expect(await closeFindBar(page))
+            .withContext(`In ${browserName}`)
+            .toEqual("");
+        }
       );
     });
   });

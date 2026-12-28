@@ -276,6 +276,30 @@ class TextHighlighter {
     }
   }
 
+  /**
+   * Select the last match once the search is over, as the browsers do.
+   */
+  #selectMatch(match) {
+    const { textDivs } = this;
+    const selection = document.getSelection();
+    if (
+      !match ||
+      !selection.isCollapsed ||
+      // Selecting some text highlights it in this mode.
+      textDivs[0].parentElement.closest(".highlighting")
+    ) {
+      return;
+    }
+    const getPosition = ({ divIdx, offset }) => {
+      const div = textDivs[divIdx];
+      return [div.firstChild || div, offset];
+    };
+    selection.setBaseAndExtent(
+      ...getPosition(match.begin),
+      ...getPosition(match.end)
+    );
+  }
+
   _updateMatches(reset = false) {
     if (!this.enabled && !reset) {
       return;
@@ -297,6 +321,10 @@ class TextHighlighter {
     }
 
     if (!findController?.highlightMatches || reset) {
+      if (!reset && findController?.selected.pageIdx === pageIdx) {
+        this.#selectMatch(matches[findController.selected.matchIdx]);
+      }
+      this.matches = [];
       return;
     }
     // Convert the matches on the `findController` into the match format
