@@ -2067,7 +2067,10 @@ class Font {
             }
 
             glyphId = offsetIndex < 0 ? j : offsets[offsetIndex + j - start];
-            glyphId = (glyphId + delta) & 0xffff;
+            // An entry of 0 in the glyph id array is a missing glyph.
+            if (offsetIndex < 0 || glyphId !== 0) {
+              glyphId = (glyphId + delta) & 0xffff;
+            }
             mappings.push({
               charCode: j,
               glyphId,
@@ -2325,8 +2328,10 @@ class Font {
         if (flag & 8) {
           const repeat = glyf[j++];
           if (repeat === 0) {
-            // The repeat count should be non-zero when the repeat flag is set.
-            glyf[j - 1] ^= 8;
+            // OTS rejects a repeat count of zero, so remove it with its flag.
+            glyf[j - 2] &= ~8;
+            glyf.copyWithin(j - 1, j);
+            j--;
           }
           i += repeat;
           coordinatesLength += repeat * xyLength;
@@ -2617,7 +2622,7 @@ class Font {
           const customNames = [];
           while (font.pos < end) {
             const strLen = font.getByte(),
-              str = font.getString(strLen);
+              str = strLen ? font.getString(strLen) : "";
             customNames.push(str);
           }
           glyphNames = [];
@@ -3081,6 +3086,11 @@ class Font {
       writeUint32(tables.maxp.data, 0, version);
     }
 
+    if (!tables.head) {
+      throw new FormatError('Required "head" table is not found');
+    }
+    sanitizeHead(tables.head, numGlyphs, isTrueType ? tables.loca.length : 0);
+
     const isGlyphLocationsLong = int16(
       tables.head.data[50],
       tables.head.data[51]
@@ -3097,8 +3107,8 @@ class Font {
           .filter(Boolean)
           .sort((a, b) => a.offset - b.offset);
         const locaIndex = sortedTables.indexOf(tables.loca);
-        const nextTable = sortedTables[locaIndex + 1] || null;
-        if (nextTable && tables.loca.offset + locaLength < nextTable.offset) {
+        const nextOffset = sortedTables[locaIndex + 1]?.offset ?? font.end;
+        if (tables.loca.offset + locaLength <= nextOffset) {
           const previousPos = font.pos;
           font.pos = font.start || 0;
           font.skip(tables.loca.offset);
@@ -3164,6 +3174,7 @@ class Font {
       delete tables["cvt "];
     }
 
+    tables.hmtx ??= { tag: "hmtx", data: new Uint8Array(0), length: 0 };
     // Ensure the hmtx table contains the advance width and
     // sidebearings information for numGlyphs in the maxp table
     sanitizeMetrics(
@@ -3174,12 +3185,6 @@ class Font {
       numGlyphsOut,
       dupFirstEntry
     );
-
-    if (!tables.head) {
-      throw new FormatError('Required "head" table is not found');
-    }
-
-    sanitizeHead(tables.head, numGlyphs, isTrueType ? tables.loca.length : 0);
 
     let missingGlyphs = null;
     if (isTrueType) {
@@ -3484,8 +3489,10 @@ class Font {
 
     // When `cssFontInfo` is set, the font is used to render text in the HTML
     // view (e.g. with Xfa) so nothing must be moved in the private use area.
-    if (!properties.cssFontInfo) {
-      // Converting glyphs and ids into font's cmap table
+    const { cssFontInfo } = properties;
+    let newCharCodeToGlyphId = charCodeToGlyphId,
+      toUnicodeExtraMap = null;
+    if (!cssFontInfo) {
       const newMapping = adjustMapping(
         charCodeToGlyphId,
         hasGlyph,
@@ -3493,25 +3500,28 @@ class Font {
         this.toUnicode
       );
       this.toFontChar = newMapping.toFontChar;
+      newCharCodeToGlyphId = newMapping.charCodeToGlyphId;
+      toUnicodeExtraMap = newMapping.toUnicodeExtraMap;
+    }
+    if (!cssFontInfo || !tables.cmap) {
+      // Converting glyphs and ids into font's cmap table
       tables.cmap = {
         tag: "cmap",
         data: createCmapTable(
-          newMapping.charCodeToGlyphId,
-          newMapping.toUnicodeExtraMap,
+          newCharCodeToGlyphId,
+          toUnicodeExtraMap,
           numGlyphsOut
         ),
       };
-
-      if (!tables["OS/2"] || !validateOS2Table(tables["OS/2"], font)) {
-        tables["OS/2"] = {
-          tag: "OS/2",
-          data: createOS2Table(
-            properties,
-            newMapping.charCodeToGlyphId,
-            metricsOverride
-          ),
-        };
-      }
+    }
+    if (
+      !tables["OS/2"] ||
+      (!cssFontInfo && !validateOS2Table(tables["OS/2"], font))
+    ) {
+      tables["OS/2"] = {
+        tag: "OS/2",
+        data: createOS2Table(properties, newCharCodeToGlyphId, metricsOverride),
+      };
     }
 
     // Use the original name table as a prototype when rebuilding it.

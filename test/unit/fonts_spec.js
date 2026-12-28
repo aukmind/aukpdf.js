@@ -717,6 +717,21 @@ describe("Font", () => {
       baseEncodingName: "WinAnsiEncoding",
     };
 
+    it("keeps glyph 0 for the empty entries of a format 4 cmap", () => {
+      const font = loadFont(
+        3,
+        format4(
+          [
+            [0x41, 0x42, 1, 4],
+            [0xffff, 0xffff, 1, 0],
+          ],
+          [0, 1]
+        ),
+        [emptyGlyph, pointGlyph, pointGlyph]
+      );
+      expect(getGlyphIds(font)).toEqual({ 0x42: 2 });
+    });
+
     it("bounds the total mappings of overlapping format 4 segments", () => {
       const segments = Array.from({ length: 40 }, () => [0, 0xf000, 0, 0]);
       segments.push([0xf100, 0xf100, 0x0f01, 0]);
@@ -780,10 +795,77 @@ describe("Font", () => {
         );
       }
 
+      it("keeps the glyph names after an empty one", () => {
+        const font = loadNamedFont(["foo", "", "bar"]);
+        expect(getGlyphIds(font)).toEqual({ 0x41: 3 });
+      });
+
       it("stops at the end of the file", () => {
         const font = loadNamedFont(["foo", "bar"], 40);
         expect(getGlyphIds(font)).toEqual({ 0x41: 2 });
       });
+    });
+
+    it("repairs an invalid indexToLocFormat", () => {
+      const font = loadFont(
+        2,
+        format12([[0x41, 0x41, 1]]),
+        [emptyGlyph, pointGlyph],
+        {
+          patchTables({ head }) {
+            head[50] = 1;
+          },
+        }
+      );
+      expect(getGlyphIds(font)).toEqual({ 0x41: 1 });
+    });
+
+    it("repairs the length of a loca table before another one", () => {
+      const glyphs = [emptyGlyph, ...new Array(4).fill(pointGlyph)];
+      const font = loadFont(5, format12([[0x41, 0x44, 1]]), glyphs, {
+        extraLengths: { loca: -4 },
+      });
+      expect(getGlyphIds(font)).toEqual({ 0x41: 1, 0x42: 2, 0x43: 3, 0x44: 4 });
+    });
+
+    it("loads a font without an hmtx table", () => {
+      const font = loadFont(
+        2,
+        format12([[0x41, 0x41, 1]]),
+        [emptyGlyph, pointGlyph],
+        {
+          patchTables(tables) {
+            delete tables.hmtx;
+          },
+        }
+      );
+      expect(font.missingFile).toBeFalse();
+      expect(new FontTestData(font.data).tables.get("hmtx").length).toEqual(8);
+    });
+
+    it("creates the missing tables of an XFA font", () => {
+      const glyphs = [emptyGlyph, pointGlyph, pointGlyph, pointGlyph];
+      // U+AA60 is outside of all the OS/2 ranges.
+      const subtable = format12([
+        [0, 0, 1],
+        [0x20, 0x20, 2],
+        [0xaa60, 0xaa60, 3],
+      ]);
+      const font = loadFont(4, subtable, glyphs, { cssFontInfo: {} });
+      expect(font.missingFile).toBeFalse();
+      const { tables, view } = new FontTestData(font.data);
+      const { offset } = tables.get("OS/2");
+      expect(view.getUint32(offset + 42)).toEqual(1); // ulUnicodeRange1
+      expect(view.getUint16(offset + 64)).toEqual(0); // usFirstCharIndex
+
+      const withoutCmap = loadFont(4, emptyGlyph, glyphs, {
+        cssFontInfo: {},
+        patchTables(t) {
+          delete t.cmap;
+        },
+      });
+      expect(withoutCmap.missingFile).toBeFalse();
+      expect(new FontTestData(withoutCmap.data).tables.has("cmap")).toBeTrue();
     });
 
     function getGlyphBBox(font, charCode = 0x41) {
@@ -849,6 +931,24 @@ describe("Font", () => {
       expect(bbox.map(v => Math.round(v * 1000))).toEqual([100, -50, 600, 700]);
       // The browser draws a glyph missing from the font with a fallback font.
       expect(font.renderer.getGlyphBBox("中")).toBeFalse();
+    });
+
+    it("should remove a repeat flag with a count of zero", () => {
+      // The three flags, after the 14 bytes of the header, are 9 (0), 1 and 1.
+      const glyph = concat([
+        triangle.subarray(0, 14),
+        new Uint8Array([9, 0, 1, 1]),
+        triangle.subarray(17, 29),
+      ]);
+      const font = loadFont(2, format12([[0x41, 0x41, 1]]), [
+        emptyGlyph,
+        glyph,
+      ]);
+      const { tables } = new FontTestData(font.data);
+      const { offset } = tables.get("glyf");
+      expect(font.data.subarray(offset, offset + 29)).toEqual(
+        triangle.subarray(0, 29)
+      );
     });
 
     it("should position composite glyph components with points", () => {
