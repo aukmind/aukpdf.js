@@ -31,7 +31,7 @@ const lengthDecode = new Int32Array([
   0x00003, 0x00004, 0x00005, 0x00006, 0x00007, 0x00008, 0x00009, 0x0000a,
   0x1000b, 0x1000d, 0x1000f, 0x10011, 0x20013, 0x20017, 0x2001b, 0x2001f,
   0x30023, 0x3002b, 0x30033, 0x3003b, 0x40043, 0x40053, 0x40063, 0x40073,
-  0x50083, 0x500a3, 0x500c3, 0x500e3, 0x00102, 0x00102, 0x00102,
+  0x50083, 0x500a3, 0x500c3, 0x500e3, 0x00102,
 ]);
 
 const distDecode = new Int32Array([
@@ -455,8 +455,8 @@ class FlateStream extends DecodeStream {
           code2 = this.getBits(code2);
         }
         const dist = (code1 & 0xffff) + code2;
-        if (!dist || dist > pos) {
-          throw new FormatError("Bad distance in flate stream");
+        if (!len || !dist || dist > pos) {
+          throw new FormatError("Bad length or distance in flate stream");
         }
         if (pos + len >= limit) {
           buffer = this.ensureBuffer(pos + len);
