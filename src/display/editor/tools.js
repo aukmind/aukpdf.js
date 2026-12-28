@@ -1481,12 +1481,19 @@ class AnnotationEditorUIManager {
   }
 
   /**
-   * @param {Node} node
+   * @param {HTMLElement} textLayer
+   * @param {Range} range
    * @returns {number} The rotation of the page which makes the text upright.
    */
-  #getTextRotation(node) {
-    const element =
-      node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+  #getTextRotation(textLayer, range) {
+    // The range starts in the text layer itself when the selection comes from
+    // the previous page.
+    const nodes = document.createNodeIterator(textLayer, NodeFilter.SHOW_TEXT);
+    let node;
+    do {
+      node = nodes.nextNode();
+    } while (node && !range.intersectsNode(node));
+    const element = node?.parentElement || textLayer;
     const { a, b } = new DOMMatrix(getComputedStyle(element).transform);
     const angle = Math.round(Math.atan2(b, a) / (Math.PI / 2)) * 90;
     // The line is on the right of the vertical texts.
@@ -1503,11 +1510,11 @@ class AnnotationEditorUIManager {
     // One highlight for each page.
     const parts = [];
     for (const textLayer of document.querySelectorAll(".textLayer")) {
-      const boxes = this.getSelectionBoxes(textLayer);
+      const ranges = this.#getSelectionRanges(textLayer);
+      const boxes = this.#getRangesBoxes(textLayer, ranges);
       if (!boxes) {
         continue;
       }
-      const ranges = this.#getSelectionRanges(textLayer);
       const { startContainer, startOffset } = ranges[0];
       const { endContainer, endOffset } = ranges.at(-1);
       parts.push([
@@ -1520,7 +1527,7 @@ class AnnotationEditorUIManager {
           focusNode: endContainer,
           focusOffset: endOffset,
           text: ranges.join(""),
-          textRotation: this.#getTextRotation(startContainer),
+          textRotation: this.#getTextRotation(textLayer, ranges[0]),
         },
       ]);
     }
@@ -3341,10 +3348,12 @@ class AnnotationEditorUIManager {
   }
 
   getSelectionBoxes(textLayer) {
-    if (!textLayer) {
-      return null;
-    }
-    const ranges = this.#getSelectionRanges(textLayer);
+    return !textLayer
+      ? null
+      : this.#getRangesBoxes(textLayer, this.#getSelectionRanges(textLayer));
+  }
+
+  #getRangesBoxes(textLayer, ranges) {
     if (ranges.length === 0) {
       return null;
     }

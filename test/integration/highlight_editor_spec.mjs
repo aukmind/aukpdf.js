@@ -3911,6 +3911,7 @@ describe("Highlight Editor", () => {
       );
     });
   });
+
   describe("Underline and strikeout (issue 18683)", () => {
     const styleSelector = "#editorHighlightStyle";
     const getStyles = page => getSerialized(page, ({ style }) => style);
@@ -4077,6 +4078,42 @@ describe("Highlight Editor", () => {
               .toBeTrue();
           }
         }
+      });
+    });
+
+    it("must be under the text of all the pages of a selection", async () => {
+      await withHighlight("tracemonkey.pdf", async (browserName, page) => {
+        await page.select(styleSelector, "underline");
+        await page.evaluate(() => {
+          const app = window.PDFViewerApplication;
+          app.pdfViewer.currentScaleValue = "25";
+          app.rotatePages(90);
+        });
+        for (const i of [1, 2]) {
+          await page.waitForSelector(
+            `.page[data-page-number="${i}"] .textLayer[data-main-rotation='90'] .endOfContent`
+          );
+        }
+        await page.evaluate(() => {
+          const [first, second] = [1, 2].map(i =>
+            Array.from(
+              document.querySelectorAll(
+                `.page[data-page-number="${i}"] .textLayer span[role="presentation"]`
+              )
+            )
+          );
+          document
+            .getSelection()
+            .setBaseAndExtent(
+              first.at(-1).firstChild,
+              0,
+              second[1].firstChild,
+              second[1].textContent.length
+            );
+        });
+        await waitForSerialized(page, 2);
+        const rotations = await getSerialized(page, ({ rotation }) => rotation);
+        expect(rotations).withContext(`In ${browserName}`).toEqual([0, 0]);
       });
     });
 
