@@ -11583,6 +11583,12 @@ have written that much by now. So, here’s to squashing bugs.`);
       "<< /FunctionType 2 /Domain [0 1] /N 1 /C0 [1 0 0] /C1 [1 0 0] >> " +
       "<< /FunctionType 2 /Domain [0 1] /N 1 /C0 [0 0 1] /C1 [0 0 1] >>] >>";
 
+    const WHITE_GROUP = streamObject(
+      "1 g 0 0 100 100 re f",
+      "/Type /XObject /Subtype /Form /BBox [0 0 100 100] " +
+        "/Group << /S /Transparency /CS /DeviceGray >>"
+    );
+
     it("strokes single points as dots, with round line caps only", async function () {
       const getPixel = await renderContent(
         "10 w 1 J 20 50 m 20 50 l S 40 50 m h S " +
@@ -11835,6 +11841,51 @@ have written that much by now. So, here’s to squashing bugs.`);
       );
       expect(canvases.length).toBeGreaterThan(1);
       expect(canvases.filter(({ width }) => width > 0)).toEqual([]);
+    });
+
+    it("applies the transfer functions once", async function () {
+      const image = streamObject(
+        "\xff\0\0",
+        "/Type /XObject /Subtype /Image /Width 1 /Height 1 " +
+          "/BitsPerComponent 8 /ColorSpace /DeviceRGB /SMask 8 0 R"
+      );
+      const inline = "cm BI /W 1 /H 1 /BPC 8 /CS /RGB /F /AHx ID FF0000> EI Q ";
+      const content =
+        "/TR gs " +
+        Array.from(
+          { length: 12 },
+          (_, i) => `q 5 0 0 5 ${5 * i} 10 ${inline}`
+        ).join("") +
+        "q 20 0 0 20 0 50 cm /I Do Q /SM gs 1 0 0 rg 40 50 20 20 re f";
+      for (const params of [
+        { disableWorkerRendering: true },
+        { disableWorkerRendering: true, isOffscreenCanvasSupported: false },
+      ]) {
+        const getPixel = await renderContent(
+          content,
+          "/ExtGState << /TR << /TR 5 0 R >> " +
+            "/SM << /SMask << /S /Luminosity /G 6 0 R >> >> >> " +
+            "/XObject << /I 7 0 R >>",
+          [
+            "<< /FunctionType 2 /Domain [0 1] /N 1 /C0 [1] /C1 [0] >>",
+            WHITE_GROUP,
+            image,
+            streamObject(
+              "\x80",
+              "/Type /XObject /Subtype /Image /Width 1 /Height 1 " +
+                "/BitsPerComponent 8 /ColorSpace /DeviceGray"
+            ),
+          ],
+          params
+        );
+        expect(getPixel(32, 87)).withContext("inline").toEqual([0, 255, 255]);
+        const [r, g, b] = getPixel(10, 40);
+        expect(Math.abs(r - 127))
+          .withContext("translucent")
+          .toBeLessThan(3);
+        expect([g, b]).withContext("translucent").toEqual([255, 255]);
+        expect(getPixel(50, 40)).withContext("mask").toEqual([0, 255, 255]);
+      }
     });
 
     it("draws filled lines with a width of one pixel in all directions", async function () {

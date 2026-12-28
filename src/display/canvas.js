@@ -1053,10 +1053,13 @@ class CanvasGraphics {
           : null;
         original?.context.drawImage(ctx.canvas, 0, 0);
 
-        const savedFilter = ctx.filter;
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.filter = hcmFilterId;
+        // Replace the translucent pixels rather than drawing over them.
+        ctx.globalCompositeOperation = "copy";
         ctx.drawImage(ctx.canvas, 0, 0);
-        ctx.filter = savedFilter;
+        ctx.restore();
 
         for (const [x0, y0, x1, y1] of pictures) {
           const w = x1 - x0,
@@ -2193,6 +2196,8 @@ class CanvasGraphics {
 
     ctx.save();
     ctx.globalAlpha = 1;
+    // The transfer function is already applied to the layer.
+    ctx.filter = "none";
     ctx.globalCompositeOperation = this.current.blendMode;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     // Blit only the dirty box -- the rest of the scratch canvas was
@@ -4249,7 +4254,9 @@ class CanvasGraphics {
   applyTransferMapsToCanvas(ctx) {
     if (this.current.transferMaps !== "none") {
       ctx.filter = this.current.transferMaps;
+      ctx.globalCompositeOperation = "copy";
       ctx.drawImage(ctx.canvas, 0, 0);
+      ctx.globalCompositeOperation = "source-over";
       ctx.filter = "none";
     } else {
       this.current.transferMapsFallback?.applyToCanvas(ctx);
@@ -4354,10 +4361,8 @@ class CanvasGraphics {
     const ctx = this.ctx;
     let imgToPaint;
     let inlineImgCanvas = null;
-    if (imgData.bitmap && !this.current.transferMapsFallback) {
-      imgToPaint = imgData.bitmap;
-    } else if (imgData.bitmap) {
-      // Apply the fallback once before drawing the repeated copies.
+    if (imgData.bitmap) {
+      // Apply the maps once before drawing the repeated copies.
       ({ img: imgToPaint, canvasEntry: inlineImgCanvas } =
         this.applyTransferMapsToBitmap(imgData));
     } else {
@@ -4372,6 +4377,7 @@ class CanvasGraphics {
 
     for (const entry of map) {
       ctx.save();
+      ctx.filter = "none";
       ctx.transform(...entry.transform);
       ctx.scale(1, -1);
       this.#recordPicture([0, -1, 1, 0]);
