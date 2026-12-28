@@ -214,18 +214,8 @@ class Type1Font {
       properties[key] = data.properties[key];
     }
 
-    const charstrings = data.charstrings;
-    const type2Charstrings = this.getType2Charstrings(charstrings);
-    const subrs = this.getType2Subrs(data.subrs);
-
-    this.charstrings = charstrings;
-    this.data = this.wrap(
-      name,
-      type2Charstrings,
-      this.charstrings,
-      subrs,
-      properties
-    );
+    this.charstrings = data.charstrings;
+    this.data = this.wrap(name, this.charstrings, properties);
     this.seacs = this.getSeacs(data.charstrings);
   }
 
@@ -349,40 +339,7 @@ class Type1Font {
     return seacs;
   }
 
-  getType2Charstrings(type1Charstrings) {
-    const type2Charstrings = [];
-    for (const type1Charstring of type1Charstrings) {
-      type2Charstrings.push(type1Charstring.charstring);
-    }
-    return type2Charstrings;
-  }
-
-  getType2Subrs(type1Subrs) {
-    let bias = 0;
-    const count = type1Subrs.length;
-    if (count < 1133) {
-      bias = 107;
-    } else if (count < 33769) {
-      bias = 1131;
-    } else {
-      bias = 32768;
-    }
-
-    // Add a bunch of empty subrs to deal with the Type2 bias
-    const type2Subrs = [];
-    let i;
-    for (i = 0; i < bias; i++) {
-      type2Subrs.push([0x0b]);
-    }
-
-    for (i = 0; i < count; i++) {
-      type2Subrs.push(type1Subrs[i]);
-    }
-
-    return type2Subrs;
-  }
-
-  wrap(name, glyphs, charstrings, subrs, properties) {
+  wrap(name, charstrings, properties) {
     const cff = new CFF(this.#rawFileLength);
     cff.header = new CFFHeader(1, 0, 4, 4);
 
@@ -414,10 +371,8 @@ class Type1Font {
 
     cff.globalSubrIndex = new CFFIndex();
 
-    const count = glyphs.length;
     const charsetArray = [".notdef"];
-    for (let i = 0; i < count; i++) {
-      const { glyphName } = charstrings[i];
+    for (const { glyphName } of charstrings) {
       const index = CFFStandardStrings.indexOf(glyphName);
       if (index === -1) {
         strings.add(glyphName);
@@ -428,13 +383,12 @@ class Type1Font {
 
     const charStringsIndex = new CFFIndex();
     charStringsIndex.add([0x8b, 0x0e]); // .notdef
-    for (let i = 0; i < count; i++) {
-      charStringsIndex.add(glyphs[i]);
+    for (const { charstring } of charstrings) {
+      charStringsIndex.add(charstring);
     }
     cff.charStrings = charStringsIndex;
 
     const privateDict = new CFFPrivateDict();
-    privateDict.setByName("Subrs", null); // placeholder
     const fields = [
       "BlueValues",
       "OtherBlues",
@@ -466,12 +420,6 @@ class Type1Font {
       privateDict.setByName(field, value);
     }
     cff.topDict.privateDict = privateDict;
-
-    const subrIndex = new CFFIndex();
-    for (const subr of subrs) {
-      subrIndex.add(subr);
-    }
-    privateDict.subrsIndex = subrIndex;
 
     const compiler = new CFFCompiler(cff);
     return compiler.compile();

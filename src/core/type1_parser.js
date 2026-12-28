@@ -606,7 +606,6 @@ class Type1Parser {
       charstrings = [];
     const privateData = new Map([["lenIV", 4]]);
     const program = {
-      subrs: [],
       charstrings: [],
       properties: {
         privateData,
@@ -800,7 +799,6 @@ class Type1Parser {
     const stream = this.stream;
     const privateData = new Map([["lenIV", 4]]);
     const program = {
-      subrs: [],
       charstrings: [],
       properties: { privateData },
     };
@@ -1069,7 +1067,6 @@ class Type1Parser {
       }
       prevOffset = nextOffset;
     }
-    program.subrs = subrs;
     program.charstrings = charstrings;
     return program;
   }

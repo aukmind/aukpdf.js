@@ -325,7 +325,6 @@ describe("Type1Parser", function () {
     const parser = new Type1Parser(stream, false, SEAC_ANALYSIS_ENABLED);
     const program = parser.extractCidKeyedFontProgram({});
 
-    expect(program.subrs.length).toEqual(0);
     expect(program.charstrings.map(({ glyphName }) => glyphName)).toEqual([
       ".notdef",
       "cid1",
@@ -441,7 +440,6 @@ describe("Type1Parser", function () {
     const parser = new Type1Parser(stream, false, SEAC_ANALYSIS_ENABLED);
     const program = parser.extractCidKeyedFontProgram({});
 
-    expect(program.subrs.length).toEqual(1);
     expect(program.charstrings[0].width).toEqual(500);
     expect(program.charstrings[1].width).toEqual(333);
   });
@@ -645,6 +643,14 @@ describe("Type1Parser", function () {
       // Delta-encoded.
       expect(privateDict.getByName("StemSnapV")).toEqual([80, 10]);
       expect(privateDict.hasName("BlueFuzz")).toBeFalse();
+    });
+
+    it("doesn't write the subroutines, which are inlined", function () {
+      const font = createFont(
+        [HEADER, "\n", encryptProgram()],
+        HEADER.length + 1
+      );
+      expect(parsePrivateDict(font).subrsIndex).toBeNull();
     });
   });
 });
