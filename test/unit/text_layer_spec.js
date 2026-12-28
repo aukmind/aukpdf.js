@@ -28,6 +28,7 @@ import {
 } from "./test_utils.js";
 import { DEFAULT_FONT_SIZE, TextLayer } from "../../src/display/text_layer.js";
 import { buildTextLayerFont } from "../../src/core/text_layer_font.js";
+import { DrawLayer } from "../../src/display/draw_layer.js";
 import { EventBus } from "../../web/event_utils.js";
 import { getDocument } from "../../src/display/api.js";
 import { OutputScale } from "../../src/display/output_scale.js";
@@ -1138,6 +1139,73 @@ describe("textLayer", function () {
         }
         await loadingTask.destroy();
       }
+    });
+  });
+
+  describe("selection in the draw layer", function () {
+    let host, textLayer, drawLayer, spans;
+
+    beforeEach(function () {
+      if (isNodeJS) {
+        pending("document.createElement is not supported in Node.js.");
+      }
+      host = document.createElement("div");
+      textLayer = createTextLayerContainer();
+      textLayer.style.width = textLayer.style.height = "500px";
+      const parent = document.createElement("div");
+      spans = ["Hello", "World", "outside"].map(text => {
+        const span = document.createElement("span");
+        span.textContent = text;
+        return span;
+      });
+      textLayer.append(spans[0], document.createElement("br"), spans[1]);
+      host.append(parent, textLayer, spans[2]);
+      document.body.append(host);
+      drawLayer = new DrawLayer({ pageIndex: 0, textLayer });
+      drawLayer.setParent(parent);
+    });
+
+    afterEach(function () {
+      document.getSelection?.().removeAllRanges();
+      drawLayer?.destroy();
+      host?.remove();
+    });
+
+    async function select(start, startOffset, end, endOffset) {
+      const { promise, resolve } = Promise.withResolvers();
+      document.addEventListener("selectionchange", resolve, { once: true });
+      document
+        .getSelection()
+        .setBaseAndExtent(
+          start.firstChild,
+          startOffset,
+          end.firstChild,
+          endOffset
+        );
+      await promise;
+      return host.querySelector(".selection path")?.getAttribute("d");
+    }
+
+    it("is removed when nothing visible is selected", async function () {
+      const [hello, world] = spans;
+      expect(await select(hello, 0, hello, 5)).toBeTruthy();
+      expect(await select(hello, 5, world, 0)).toBeUndefined();
+    });
+
+    it("is kept while the text layer is hidden", async function () {
+      const [hello] = spans;
+      const path = await select(hello, 0, hello, 5);
+      textLayer.hidden = true;
+      expect(await select(hello, 0, hello, 4)).toEqual(path);
+    });
+
+    it("follows the selection after a cancelled pointer", async function () {
+      const [hello, , outside] = spans;
+      document.dispatchEvent(new PointerEvent("pointerdown"));
+      const path = await select(hello, 0, hello, 2);
+      expect(path).toBeTruthy();
+      document.dispatchEvent(new PointerEvent("pointercancel"));
+      expect(await select(hello, 0, outside, 3)).not.toEqual(path);
     });
   });
 

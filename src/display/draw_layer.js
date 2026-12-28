@@ -292,22 +292,14 @@ class DrawLayer {
           },
           { signal }
         );
-        document.addEventListener(
-          "pointerup",
-          () => {
-            DrawLayer.#isSelecting = false;
-          },
-          { signal }
-        );
+        const stopSelecting = () => {
+          DrawLayer.#isSelecting = false;
+        };
+        document.addEventListener("pointerup", stopSelecting, { signal });
+        document.addEventListener("pointercancel", stopSelecting, { signal });
         // If the pointer is released outside the window, we may not get a
         // corresponding `pointerup` event.
-        window.addEventListener(
-          "blur",
-          () => {
-            DrawLayer.#isSelecting = false;
-          },
-          { signal }
-        );
+        window.addEventListener("blur", stopSelecting, { signal });
       }
     }
   }
@@ -595,6 +587,10 @@ class DrawLayer {
         }
       }
       if (boxes.length === 0) {
+        // A hidden text layer has no boxes, but its selection is still there.
+        if (clientRect.width > 0) {
+          drawLayer.#clearSelection();
+        }
         continue;
       }
       let overlay = drawLayer.#selection;
