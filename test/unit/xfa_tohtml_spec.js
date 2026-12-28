@@ -1362,4 +1362,30 @@ describe("XFAFactory", function () {
       searchHtmlNode(pages, "value", "1. April 2025 - 11:47")
     ).not.toBeNull();
   });
+
+  it("should show the rich text of the data made of div elements", async () => {
+    const field = name => `
+      <field name="${name}" w="400pt" minH="10pt">
+        <ui><textEdit multiLine="1"/></ui>
+        <value><exData contentType="text/html">
+          <body xmlns="http://www.w3.org/1999/xhtml"/>
+        </exData></value>
+      </field>`;
+    const factory = createFactory(
+      `<pageSet>${createPageArea("a")}</pageSet>
+      ${field("letter")}${field("empty")}`,
+      {
+        data: `<root><letter>
+          <div xmlns="http://www.w3.org/1999/xhtml"><div>Hello,</div><div><br/></div><div>Bye</div></div>
+        </letter></root>`,
+      }
+    );
+
+    const pages = await factory._createPagesHelper();
+    const [letter, empty] = [0, 1].map(nth =>
+      searchHtmlNode(pages, "name", "textarea", false, [nth])
+    );
+    expect(letter.attributes.textContent).toEqual("Hello,\n\nBye");
+    expect(empty.attributes.textContent).toBeUndefined();
+  });
 });

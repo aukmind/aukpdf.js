@@ -3038,7 +3038,7 @@ class Field extends XFAObject {
       } else if (!this.ui.button) {
         let value = "";
         if (this.value.exData) {
-          value = this.value.exData[$text]();
+          value = this.value[$text]();
         } else if (this.value.text) {
           value = this.value.text[$getExtra]();
         } else {

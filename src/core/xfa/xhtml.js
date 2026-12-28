@@ -414,6 +414,29 @@ class Br extends XhtmlObject {
   }
 }
 
+class Div extends XhtmlObject {
+  constructor(attributes) {
+    super(attributes, "div");
+  }
+
+  [$pushGlyphs](measure) {
+    super[$pushGlyphs](measure);
+    if (this.#isLeaf()) {
+      measure.addString("\n");
+    }
+  }
+
+  [$text]() {
+    const text = super[$text]();
+    // A line break at the end of a block doesn't add a line.
+    return this.#isLeaf() ? text.replace(/\n?$/, "\n") : text;
+  }
+
+  #isLeaf() {
+    return this[$getChildren]().every(child => !(child instanceof Div));
+  }
+}
+
 class Html extends XhtmlObject {
   constructor(attributes) {
     super(attributes, "html");
@@ -540,6 +563,10 @@ class XhtmlNamespace {
 
   static br(attributes) {
     return new Br(attributes);
+  }
+
+  static div(attributes) {
+    return new Div(attributes);
   }
 
   static html(attributes) {
