@@ -399,7 +399,7 @@ class MLManager {
   }
 
   async downloadModel(name) {
-    if (name !== "altText" || this.enableAltTextModelDownload) {
+    if (name !== "altText" || this.#enabled?.has(name)) {
       return null;
     }
     this.enableAltTextModelDownload = true;
@@ -471,6 +471,9 @@ class MLManager {
     }).then(ok => {
       if (ok) {
         this.#ready.add("altText");
+      } else {
+        // Let the user try again.
+        this.#enabled.delete("altText");
       }
       return ok;
     });
