@@ -1964,7 +1964,8 @@ class PDFViewer {
     let width = 0,
       height = 0,
       widthScale,
-      heightScale;
+      heightScale,
+      getRectScale = null;
     const { rotation, userUnit } = pageView.viewport;
     const changeOrientation = rotation % 180 !== 0;
     const unitScale = userUnit * PixelsPerInch.PDF_TO_CSS_UNITS;
@@ -2026,15 +2027,19 @@ class PDFViewer {
         const hPadding = SCROLLBAR_PADDING,
           vPadding = VERTICAL_PADDING;
 
-        widthScale =
-          (this.container.clientWidth - hPadding) /
-          (changeOrientation ? height : width) /
-          unitScale;
-        heightScale =
-          (this.container.clientHeight - vPadding) /
-          (changeOrientation ? width : height) /
-          unitScale;
-        scale = Math.min(Math.abs(widthScale), Math.abs(heightScale));
+        getRectScale = () => {
+          const { clientWidth, clientHeight } = this.container;
+          widthScale =
+            (clientWidth - hPadding) /
+            (changeOrientation ? height : width) /
+            unitScale;
+          heightScale =
+            (clientHeight - vPadding) /
+            (changeOrientation ? width : height) /
+            unitScale;
+          return Math.min(Math.abs(widthScale), Math.abs(heightScale));
+        };
+        scale = getRectScale();
         break;
       default:
         console.error(
@@ -2046,6 +2051,11 @@ class PDFViewer {
     if (!ignoreDestinationZoom) {
       if (scale && scale !== this._currentScale) {
         this.currentScaleValue = scale;
+        // The scrollbars which appeared mustn't cover the rectangle.
+        const rectScale = getRectScale?.();
+        if (rectScale < scale) {
+          this.currentScaleValue = rectScale;
+        }
       } else if (this._currentScale === UNKNOWN_SCALE) {
         this.currentScaleValue = DEFAULT_SCALE_VALUE;
       }

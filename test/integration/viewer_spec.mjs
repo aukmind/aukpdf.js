@@ -4072,6 +4072,14 @@ describe("PDF viewer", () => {
             expect(Math.min(position.width / 150, position.height / 100))
               .withContext(context)
               .toBeLessThan(1.2);
+
+            // Limited by the height, with a horizontal scrollbar.
+            await setHash(page, "page=2&viewrect=100,200,50,100");
+            position = await getPosition(page);
+            expect(position.height)
+              .withContext(context)
+              .toBeGreaterThanOrEqual(100);
+            expect(position.height).withContext(context).toBeLessThan(103);
           }
         }
       );
