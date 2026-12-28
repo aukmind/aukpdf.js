@@ -66,10 +66,15 @@ describe("Simple viewer", () => {
     it("must not change the color scheme of the host page (issue 19886)", async () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {
-          const colorScheme = await page.evaluate(
-            () => getComputedStyle(document.documentElement).colorScheme
+          const colorSchemes = await page.evaluate(() =>
+            [":root", ".pdfViewer"].map(
+              selector =>
+                getComputedStyle(document.querySelector(selector)).colorScheme
+            )
           );
-          expect(colorScheme).withContext(`In ${browserName}`).toBe("normal");
+          expect(colorSchemes)
+            .withContext(`In ${browserName}`)
+            .toEqual(["normal", "light dark"]);
         })
       );
     });

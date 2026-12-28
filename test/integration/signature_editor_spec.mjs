@@ -688,12 +688,13 @@ describe("Signature Editor", () => {
     it("must check that the signature has the correct color with the light theme", async () => {
       await Promise.all(
         pages.map(async ([_, page]) => {
-          const colorTheme = await page.evaluate(() => {
-            const html = document.querySelector("html");
-            const style = getComputedStyle(html);
-            return style.getPropertyValue("color-scheme");
-          });
-          expect(colorTheme).toEqual("light");
+          const colorThemes = await page.evaluate(() =>
+            ["html", ".pdfViewer"].map(
+              selector =>
+                getComputedStyle(document.querySelector(selector)).colorScheme
+            )
+          );
+          expect(colorThemes).toEqual(["light", "light"]);
 
           await switchToSignature(page);
           await page.click("#editorSignatureAddSignature");
@@ -744,12 +745,13 @@ describe("Signature Editor", () => {
     it("must check that the signature has the correct color with the dark theme", async () => {
       await Promise.all(
         pages.map(async ([_, page]) => {
-          const colorTheme = await page.evaluate(() => {
-            const html = document.querySelector("html");
-            const style = getComputedStyle(html);
-            return style.getPropertyValue("color-scheme");
-          });
-          expect(colorTheme).toEqual("dark");
+          const colorThemes = await page.evaluate(() =>
+            ["html", ".pdfViewer"].map(
+              selector =>
+                getComputedStyle(document.querySelector(selector)).colorScheme
+            )
+          );
+          expect(colorThemes).toEqual(["dark", "dark"]);
 
           await switchToSignature(page);
           await page.click("#editorSignatureAddSignature");

@@ -116,6 +116,9 @@
 }
 
 .pdfViewer {
+  /* Not in :root, which belongs to the page hosting the viewer. */
+  color-scheme: light dark;
+
   /* Define this variable here and not in :root to avoid to reflow all the UI
      when scaling (see #15929). */
   --scale-factor: 1;

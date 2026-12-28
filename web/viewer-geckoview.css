@@ -37,6 +37,11 @@
   --toolbarButton-download-icon: url(images/gv-toolbarButton-download.svg);
 }
 
+.pdfViewer {
+  /* Follow the theme, which is set on the root. */
+  color-scheme: inherit;
+}
+
 @media screen and (forced-colors: active) {
   :root {
     --field-border-color: ButtonText;
