@@ -355,8 +355,7 @@ class SignatureExtractor {
   }
 
   static #toUint8(buf) {
-    // We have a RGBA buffer, containing a grayscale image.
-    // We want to convert it into a basic G buffer.
+    // We want to convert a RGBA buffer into a basic G buffer.
     // Also, we want to normalize the values between 0 and 255 in order to
     // increase the contrast.
     const N = buf.length;
@@ -364,9 +363,12 @@ class SignatureExtractor {
     let max = -Infinity;
     let min = Infinity;
     for (let i = 0, ii = out.length; i < ii; i++) {
-      const pix = (out[i] = buf[i << 2]);
-      max = Math.max(max, pix);
-      min = Math.min(min, pix);
+      const j = i << 2;
+      // The coefficients are the ones of the grayscale filter, which isn't
+      // supported everywhere.
+      out[i] = 0.2126 * buf[j] + 0.7152 * buf[j + 1] + 0.0722 * buf[j + 2];
+      max = Math.max(max, out[i]);
+      min = Math.min(min, out[i]);
     }
     const ratio = 255 / (max - min);
     for (let i = 0, ii = out.length; i < ii; i++) {
@@ -457,27 +459,22 @@ class SignatureExtractor {
     }
     const offscreen = new OffscreenCanvas(newWidth, newHeight);
     const ctx = offscreen.getContext("2d", { willReadFrequently: true });
-    const getPixels = filter => {
-      ctx.filter = "none";
-      ctx.fillStyle = "white";
-      ctx.fillRect(0, 0, newWidth, newHeight);
-      ctx.filter = filter;
-      ctx.drawImage(
-        bitmap,
-        0,
-        0,
-        bitmap.width,
-        bitmap.height,
-        0,
-        0,
-        newWidth,
-        newHeight
-      );
-      return ctx.getImageData(0, 0, newWidth, newHeight).data;
-    };
-    const uint8Buf = this.#toUint8(getPixels("grayscale(1)"));
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, newWidth, newHeight);
+    ctx.drawImage(
+      bitmap,
+      0,
+      0,
+      bitmap.width,
+      bitmap.height,
+      0,
+      0,
+      newWidth,
+      newHeight
+    );
+    const pixels = ctx.getImageData(0, 0, newWidth, newHeight).data;
 
-    return [uint8Buf, newWidth, newHeight, getPixels("none")];
+    return [this.#toUint8(pixels), newWidth, newHeight, pixels];
   }
 
   /**
@@ -547,7 +544,6 @@ class SignatureExtractor {
     canvas = new OffscreenCanvas(canvasWidth, canvasHeight);
     ctx = canvas.getContext("2d", { alpha: true, willReadFrequently: true });
     ctx.font = font;
-    ctx.filter = "grayscale(1)";
     ctx.fillStyle = "white";
     ctx.fillRect(0, 0, canvasWidth, canvasHeight);
     ctx.fillStyle = "black";

@@ -368,6 +368,31 @@ describe("editor", function () {
   });
 
   describe("Signature Extractor", function () {
+    function draw(width, height, callback, paper = "white") {
+      const canvas = new OffscreenCanvas(width, height);
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = paper;
+      ctx.fillRect(0, 0, width, height);
+      callback(ctx);
+      return canvas.transferToImageBitmap();
+    }
+
+    function extract(bitmap) {
+      return SignatureExtractor.process(bitmap, 600, 800, 0, 0);
+    }
+
+    function drawInk(ink, paper) {
+      return draw(
+        120,
+        80,
+        ctx => {
+          ctx.fillStyle = ink;
+          ctx.fillRect(20, 30, 80, 12);
+        },
+        paper
+      );
+    }
+
     it("must draw a line up to its last point", function () {
       const getPath = points =>
         SignatureExtractor.processDrawnLines({
@@ -388,6 +413,29 @@ describe("editor", function () {
       expect(getPath([30, 30])).toEqual("M1000 1000Z");
       expect(getPath([30, 30, 150, 60])).toEqual("M1000 1000L5000 2000");
       expect(getPath([30, 30, 150, 60, 210, 90])).toMatch(/ 7000 3000$/);
+    });
+
+    it("must find a red ink without the canvas filters", function () {
+      const descriptor = Object.getOwnPropertyDescriptor(
+        OffscreenCanvasRenderingContext2D.prototype,
+        "filter"
+      );
+      Object.defineProperty(
+        OffscreenCanvasRenderingContext2D.prototype,
+        "filter",
+        { configurable: true, get: () => "none", set() {} }
+      );
+      try {
+        const data = extract(drawInk("#ff0000", "white"));
+        expect(data.newCurves.length).toEqual(1);
+        expect(data.color).toEqual("#ff0000");
+      } finally {
+        Object.defineProperty(
+          OffscreenCanvasRenderingContext2D.prototype,
+          "filter",
+          descriptor
+        );
+      }
     });
   });
 
