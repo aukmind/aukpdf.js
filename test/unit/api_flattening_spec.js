@@ -24,7 +24,9 @@ import {
 import {
   assemblePdf,
   buildGetDocumentParams,
+  buildSinglePagePdf,
   DefaultFileReaderFactory,
+  streamObject,
   TEST_PDFS_PATH,
 } from "./test_utils.js";
 import { getDocument } from "../../src/display/api.js";
@@ -1545,9 +1547,6 @@ describe("api flattening", function () {
 
     it("save the pdf flattened and check that the page content streams in a direct or an indirect array are kept", async function () {
       for (const indirect of [false, true]) {
-        const streamObject = (num, content, dict = "") =>
-          `${num} 0 obj\n<< ${dict}/Length ${content.length} >>\n` +
-          `stream\n${content}\nendstream\nendobj\n`;
         let loadingTask = getDocument({
           data: assemblePdf([
             "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
@@ -1558,16 +1557,17 @@ describe("api flattening", function () {
               "/Annots [7 0 R] >>\nendobj\n",
             "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\n" +
               "endobj\n",
-            streamObject(5, "BT /F1 10 Tf 100 100 Td (Page1) Tj ET"),
-            streamObject(6, "BT /F1 10 Tf 100 120 Td (Page2) Tj ET"),
+            `5 0 obj\n${streamObject("BT /F1 10 Tf 100 100 Td (Page1) Tj ET")}\nendobj\n`,
+            `6 0 obj\n${streamObject("BT /F1 10 Tf 100 120 Td (Page2) Tj ET")}\nendobj\n`,
             "7 0 obj\n<< /Type /Annot /Subtype /Stamp /F 4 " +
               "/Rect [10 10 60 60] /AP << /N 8 0 R >> >>\nendobj\n",
-            streamObject(
-              8,
-              "BT /F1 10 Tf (Hello) Tj ET",
-              "/Type /XObject /Subtype /Form /BBox [0 0 50 50] " +
-                "/Resources << /Font << /F1 4 0 R >> >> "
-            ),
+            "8 0 obj\n" +
+              streamObject(
+                "BT /F1 10 Tf (Hello) Tj ET",
+                "/Type /XObject /Subtype /Form /BBox [0 0 50 50] " +
+                  "/Resources << /Font << /F1 4 0 R >> >>"
+              ) +
+              "\nendobj\n",
             "9 0 obj\n[5 0 R 6 0 R]\nendobj\n",
           ]),
         });
@@ -2005,6 +2005,37 @@ describe("api flattening", function () {
           expect(items.map(({ str }) => str)).toEqual(["Yes"]);
         }
 
+        await loadingTask.destroy();
+      }
+    });
+
+    it("save the pdf flattened and check that a check mark without its font is still one", async function () {
+      for (const type of ["", "/Ff 32768"]) {
+        const formEntries = "/Type /XObject /Subtype /Form /BBox [0 0 20 20]";
+        let loadingTask = getDocument({
+          data: buildSinglePagePdf(
+            "/MediaBox [0 0 100 100] /Annots [4 0 R]",
+            [
+              `<< /Type /Annot /Subtype /Widget /FT /Btn ${type} /T (Check) ` +
+                "/V /Yes /AS /Yes /F 4 /Rect [0 0 20 20] " +
+                "/AP << /N << /Yes 5 0 R /Off 6 0 R >> >> >>",
+              streamObject("BT /ZaDb 12 Tf (4) Tj ET", formEntries),
+              streamObject("", formEntries),
+              "<< /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >>",
+            ],
+            "/AcroForm << /Fields [4 0 R] /DR << /Font << /ZaDb 7 0 R >> >> >>"
+          ),
+        });
+        let pdfDoc = await loadingTask.promise;
+        const data = await pdfDoc.saveDocument({ flatten: true });
+        await loadingTask.destroy();
+
+        loadingTask = getDocument({ data });
+        pdfDoc = await loadingTask.promise;
+        const page = await pdfDoc.getPage(1);
+        expect(await page.getAnnotations({ intent: "any" })).toEqual([]);
+        const { items } = await page.getTextContent();
+        expect(items.map(({ str }) => str)).toEqual(["\u2714"]);
         await loadingTask.destroy();
       }
     });

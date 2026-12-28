@@ -502,6 +502,13 @@ class PageAnnotationFlattener {
     if (!(appearance instanceof BaseStream) || !rect) {
       return null;
     }
+    const newAppearance = parsedAnnotation?._fallbackFontDict
+      ? this.#addMissingFonts(appearance)
+      : null;
+    if (newAppearance) {
+      appearance = newAppearance;
+      ref = null;
+    }
 
     // Match rendering's BBox fallback and translation for degenerate boxes.
     const size = [0, 0, rect[2] - rect[0], rect[3] - rect[1]];
@@ -545,6 +552,51 @@ class PageAnnotationFlattener {
       this.#changes.put(ref, { data: appearance });
     }
     return { ref, transform };
+  }
+
+  /**
+   * The missing fonts of the check marks fall back to ZapfDingbats only when
+   * rendering their annotation, hence add them for the page content.
+   * @returns {Stream | null} The new appearance, if a font was missing.
+   */
+  #addMissingFonts(appearance) {
+    const { xref } = this.#page;
+    const resources = appearance.dict?.get("Resources");
+    const fonts = resources instanceof Dict ? resources.get("Font") : null;
+    const newFonts = fonts instanceof Dict ? fonts.clone() : new Dict(xref);
+    const { size } = newFonts;
+
+    appearance.reset();
+    const preprocessor = new EvaluatorPreprocessor(appearance, xref);
+    const operation = { fn: 0, args: [] };
+    while (preprocessor.read(operation)) {
+      const [name] = operation.args;
+      if (
+        operation.fn === OPS.setFont &&
+        name instanceof Name &&
+        !newFonts.has(name.name)
+      ) {
+        const font = new Dict(xref);
+        font.setIfName("Type", "Font");
+        font.setIfName("Subtype", "Type1");
+        font.setIfName("BaseFont", "ZapfDingbats");
+        newFonts.set(name.name, font);
+      }
+      operation.args.length = 0;
+    }
+    appearance.reset();
+    if (newFonts.size === size) {
+      return null;
+    }
+
+    const newResources =
+      resources instanceof Dict ? resources.clone() : new Dict(xref);
+    newResources.set("Font", newFonts);
+    const dict = appearance.dict?.clone() ?? new Dict(xref);
+    dict.set("Resources", newResources);
+    const bytes = appearance.getBytes();
+    appearance.reset();
+    return new Stream(bytes, 0, bytes.length, dict);
   }
 
   /**
