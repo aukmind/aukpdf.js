@@ -1310,6 +1310,91 @@ describe("Font", () => {
       expect(renderer.compileGlyph(renderer.glyphs[1], 1).length).toEqual(0);
     });
 
+    describe("outlines", () => {
+      // The operands are integers in [-107, 107], the operators are strings.
+      const OPERATORS = {
+        rlineto: [5],
+        vlineto: [7],
+        endchar: [14],
+        rmoveto: [21],
+        and: [12, 3],
+        or: [12, 4],
+        not: [12, 5],
+        abs: [12, 9],
+        add: [12, 10],
+        sub: [12, 11],
+        div: [12, 12],
+        neg: [12, 14],
+        eq: [12, 15],
+        drop: [12, 18],
+        ifelse: [12, 22],
+        mul: [12, 24],
+        sqrt: [12, 26],
+        dup: [12, 27],
+        exch: [12, 28],
+        index: [12, 29],
+        roll: [12, 30],
+        flex1: [12, 37],
+      };
+
+      function getBBox(charString) {
+        const { renderer } = createFont([-168, -218, 1000, 898]);
+        renderer.glyphs[1] = Uint8Array.from(
+          charString
+            .split(" ")
+            .flatMap(op => OPERATORS[op] || (isNaN(op) ? [] : [+op + 139]))
+        );
+        renderer.cmap = [{ start: 0x41, end: 0x41, idDelta: 1 - 0x41 }];
+        const bbox = renderer.getGlyphBBox("A");
+        return bbox && bbox.map(v => Math.round(v * 1000));
+      }
+
+      it("should put flex1 back on its first coordinate", () => {
+        expect(
+          getBBox(
+            "0 0 rmoveto 10 0 10 -1 10 -2 10 0 10 0 10 flex1 50 vlineto endchar"
+          )
+        ).toEqual([0, -3, 60, 50]);
+        expect(
+          getBBox(
+            "0 0 rmoveto 0 10 -1 10 -2 10 0 10 0 10 10 flex1 50 0 rlineto endchar"
+          )
+        ).toEqual([-3, 0, 50, 60]);
+      });
+
+      it("should compute the arithmetic operators", () => {
+        for (const [operations, result] of [
+          ["2 3 and", 1],
+          ["0 2 or", 1],
+          ["0 not", 1],
+          ["-5 abs", 5],
+          ["3 4 add", 7],
+          ["9 4 sub", 5],
+          ["10 2 div", 5],
+          ["-5 neg", 5],
+          ["3 3 eq", 1],
+          ["7 8 drop", 7],
+          ["5 6 1 2 ifelse", 5],
+          ["5 6 2 1 ifelse", 6],
+          ["3 4 mul", 12],
+          ["16 sqrt", 4],
+          ["3 dup add", 6],
+          ["3 10 exch sub", 7],
+          ["5 6 7 2 index add add add", 23],
+          ["1 2 3 3 1 roll sub sub", 4],
+          ["10 2 3 3 -1 roll sub sub", 9],
+        ]) {
+          expect(getBBox(`0 0 rmoveto ${operations} 0 rlineto endchar`))
+            .withContext(operations)
+            .toEqual([0, 0, result, 0]);
+        }
+      });
+
+      it("should not know the bounds of an invalid glyph", () => {
+        expect(getBBox("0 0 rmoveto 10 20 30 rlineto endchar")).toBeFalse();
+      });
+    });
+
     it("should extend the horizontal extents with the font bbox", () => {
       // FontDescriptor bbox from bug 1888084.
       let font = createFont([-1044, -3060, 4087.9998, 3560]);

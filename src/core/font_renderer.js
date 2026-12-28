@@ -416,12 +416,12 @@ function compileCharString(charStringCode, cmds, font, glyphId) {
               ya = y + stack.shift();
               xb = xa + stack.shift();
               yb = ya + stack.shift();
-              x = xb;
-              y = yb;
-              if (Math.abs(x - x0) > Math.abs(y - y0)) {
-                x += stack.shift();
+              if (Math.abs(xb - x0) > Math.abs(yb - y0)) {
+                x = xb + stack.shift();
+                y = y0;
               } else {
-                y += stack.shift();
+                x = x0;
+                y = yb + stack.shift();
               }
               bezierCurveTo(xa, ya, xb, yb, x, y);
               break;
