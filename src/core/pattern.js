@@ -409,6 +409,9 @@ class FunctionBasedShading extends BaseShading {
 
   static SINGLE_AXIS_STEPS_PER_UNIT = 4;
 
+  // By grid, since scanning the function is slow.
+  #constantAxes = new Map();
+
   constructor(dict, cs, fn) {
     super();
     this.bbox = lookupNormalRect(dict.getArray("BBox"), null);
@@ -442,8 +445,11 @@ class FunctionBasedShading extends BaseShading {
       sizeY = Math.abs(y1 - y0) * Math.hypot(c, d);
     const grid = [steps(sizeX, MAX_STEP_COUNT), steps(sizeY, MAX_STEP_COUNT)];
 
-    const constantX = this.#isConstantAlong(0, grid);
-    if (constantX === this.#isConstantAlong(1, grid)) {
+    const [constantX, constantY] = this.#constantAxes.getOrInsertComputed(
+      grid.join(","),
+      () => [this.#isConstantAlong(0, grid), this.#isConstantAlong(1, grid)]
+    );
+    if (constantX === constantY) {
       return grid;
     }
     const fineSteps = size =>
@@ -458,14 +464,16 @@ class FunctionBasedShading extends BaseShading {
     const { cs, domain, fn } = this;
     const input = new Float32Array(2);
     const comps = new Float32Array(cs.numComps);
+    // The same positions as in `getIR`, the edges included.
     const setInput = (i, n) => {
       const start = domain[i * 2];
-      input[i] = start + ((domain[i * 2 + 1] - start) * (n + 0.5)) / grid[i];
+      const step = n === grid[i] ? n - 0.5 : n;
+      input[i] = start + ((domain[i * 2 + 1] - start) * step) / grid[i];
     };
-    for (let i = 0; i < grid[1 - axis]; i++) {
+    for (let i = 0; i <= grid[1 - axis]; i++) {
       setInput(1 - axis, i);
       let first = null;
-      for (let j = 0; j < grid[axis]; j++) {
+      for (let j = 0; j <= grid[axis]; j++) {
         setInput(axis, j);
         fn(input, 0, comps, 0);
         first ??= comps.slice();

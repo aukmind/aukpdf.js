@@ -187,6 +187,36 @@ describe("pattern", function () {
       expect(lines.size).toEqual(33);
     });
 
+    it("must not stretch a color that is only on an edge", async function () {
+      const shading = await createFunctionBasedShading({
+        colorSpace: "DeviceGray",
+        matrix: [200, 0, 0, 200, 0, 0],
+        fn(src, srcOffset, dest, destOffset) {
+          dest[destOffset] = src[srcOffset] === 0 ? 1 : src[srcOffset + 1];
+        },
+        numOutputs: 1,
+      });
+      expect(shading.getSamplingGrid(IDENTITY_MATRIX)).toEqual([200, 200]);
+    });
+
+    it("must scan the function once per grid", async function () {
+      let count = 0;
+      const shading = await createFunctionBasedShading({
+        colorSpace: "DeviceGray",
+        matrix: [20, 0, 0, 20, 0, 0],
+        fn(src, srcOffset, dest, destOffset) {
+          count++;
+          dest[destOffset] = src[srcOffset];
+        },
+        numOutputs: 1,
+      });
+      const grid = shading.getSamplingGrid(IDENTITY_MATRIX);
+      const scanCount = count;
+      expect(grid).toEqual([80, 1]);
+      expect(shading.getSamplingGrid(IDENTITY_MATRIX)).toEqual(grid);
+      expect(count).toEqual(scanCount);
+    });
+
     it("must ignore a function with the wrong dimensions", async function () {
       expect(
         (await createFunctionBasedShading({ numInputs: 1 })).getIR()
