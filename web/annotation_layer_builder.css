@@ -80,7 +80,6 @@
   pointer-events: none;
   transform-origin: 0 0;
   z-index: 1;
-  isolation: isolate;
 
   /* The popups must be above the editors and their drawings. */
   &:not(.disabled):has(.popupAnnotation:not([hidden])) {

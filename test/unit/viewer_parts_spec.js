@@ -13,7 +13,11 @@
  * limitations under the License.
  */
 
+import { AnnotationLayerBuilder } from "../../web/annotation_layer_builder.js";
+import { buildSinglePagePdf } from "./test_utils.js";
 import { EventBus } from "../../web/event_utils.js";
+import { getDocument } from "../../src/display/api.js";
+import { PDFLinkService } from "../../web/pdf_link_service.js";
 import { TextAccessibilityManager } from "../../web/text_accessibility.js";
 import { TextHighlighter } from "../../web/text_highlighter.js";
 
@@ -135,6 +139,71 @@ describe("Parts of the viewer", function () {
       addField("editor_10");
       addField("editor_1");
       expect(span.getAttribute("aria-owns")).toEqual("editor_10 editor_1");
+    });
+  });
+
+  describe("AnnotationLayerBuilder", function () {
+    const FIELD =
+      "<< /Type /Annot /Subtype /Widget /FT /Tx /F 4 /Rect [10 10 90 30] ";
+    let loadingTask;
+
+    afterEach(async function () {
+      await loadingTask.destroy();
+    });
+
+    async function createBuilder() {
+      loadingTask = getDocument({
+        data: buildSinglePagePdf(
+          "/MediaBox [0 0 100 100] /Annots [5 0 R]",
+          [
+            `${FIELD} /T (listed) >>`,
+            `${FIELD} /T (other) /AA << /K << /S /JavaScript /JS (1;) >> >> >>`,
+          ],
+          "/AcroForm << /Fields [4 0 R] >>"
+        ),
+      });
+      const pdfDocument = await loadingTask.promise;
+      const pdfPage = await pdfDocument.getPage(1);
+      const layers = [];
+      const builder = new AnnotationLayerBuilder({
+        pdfPage,
+        linkService: new PDFLinkService({ eventBus: new EventBus() }),
+        annotationStorage: pdfDocument.annotationStorage,
+        enableScripting: true,
+        hasJSActionsPromise: pdfDocument.hasJSActions(),
+        fieldObjectsPromise: pdfDocument.getFieldObjects(),
+        onAppend(div) {
+          layers.push(div);
+          container.append(div);
+        },
+      });
+      return { builder, layers, pdfPage };
+    }
+
+    it("lets the user type in a field which the sandbox doesn't know", async function () {
+      const { builder, pdfPage } = await createBuilder();
+      await builder.render({ viewport: pdfPage.getViewport({ scale: 1 }) });
+
+      const input = container.querySelector("input");
+      input.focus();
+      const event = new InputEvent("beforeinput", {
+        cancelable: true,
+        data: "a",
+        inputType: "insertText",
+      });
+      input.dispatchEvent(event);
+      expect(event.defaultPrevented).toBeFalse();
+    });
+
+    it("creates one layer when it's zoomed during the first rendering", async function () {
+      const { builder, layers, pdfPage } = await createBuilder();
+      await Promise.all(
+        [1, 2].map(scale =>
+          builder.render({ viewport: pdfPage.getViewport({ scale }) })
+        )
+      );
+      expect(layers.length).toEqual(1);
+      expect(builder.annotationLayer.viewport.scale).toEqual(2);
     });
   });
 });

@@ -78,6 +78,8 @@ class AnnotationLayerBuilder {
 
   #linksInjected = false;
 
+  #firstRender = null;
+
   /**
    * @param {AnnotationLayerBuilderOptions} options
    */
@@ -125,27 +127,38 @@ class AnnotationLayerBuilder {
    * @returns {Promise<void>} A promise that is resolved when rendering of the
    *   annotations is complete.
    */
-  async render({
+  async render(options) {
+    if (!this.div && !this.#firstRender) {
+      this.#firstRender = this.#render(options);
+      try {
+        await this.#firstRender;
+      } finally {
+        this.#firstRender = null;
+      }
+      return;
+    }
+    await this.#firstRender;
+
+    const { viewport, optionalContentConfigPromise = null } = options;
+    const optionalContentConfig = await optionalContentConfigPromise;
+
+    if (this._cancelled || !this.annotationLayer) {
+      return;
+    }
+    // If an annotationLayer already exists, refresh its children's
+    // transformation matrices.
+    this.annotationLayer.update({
+      viewport: viewport.clone({ dontFlip: true }),
+      optionalContentConfig,
+    });
+  }
+
+  async #render({
     viewport,
     intent = "display",
     structTreeLayer = null,
     optionalContentConfigPromise = null,
   }) {
-    if (this.div) {
-      const optionalContentConfig = await optionalContentConfigPromise;
-
-      if (this._cancelled || !this.annotationLayer) {
-        return;
-      }
-      // If an annotationLayer already exists, refresh its children's
-      // transformation matrices.
-      this.annotationLayer.update({
-        viewport: viewport.clone({ dontFlip: true }),
-        optionalContentConfig,
-      });
-      return;
-    }
-
     const [annotations, docHasJSActions, fieldObjects, optionalContentConfig] =
       await Promise.all([
         this.pdfPage.getAnnotations({ intent }),
@@ -157,15 +170,18 @@ class AnnotationLayerBuilder {
       return;
     }
 
-    // The document doesn't know the scripts of its links, nor the fields which
-    // are missing in its /AcroForm: start the scripting for them.
+    // The sandbox only searches the pages for fields if /AcroForm has none.
     const hasJSActions =
       docHasJSActions ||
-      annotations.some(
-        ({ actions, _actions, fieldType }) =>
-          actions || _actions || (fieldType && !fieldObjects)
-      );
-    if (hasJSActions && !docHasJSActions && this.enableScripting) {
+      (!fieldObjects && annotations.some(({ fieldType }) => fieldType));
+    // The document doesn't know the scripts of its links, nor the fields which
+    // are missing in its /AcroForm: start the scripting for them.
+    if (
+      this.enableScripting &&
+      !docHasJSActions &&
+      (hasJSActions ||
+        annotations.some(({ actions, _actions }) => actions || _actions))
+    ) {
       this._eventBus?.dispatch("scriptingneeded", { source: this });
     }
 
