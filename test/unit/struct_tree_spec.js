@@ -655,6 +655,36 @@ describe("struct tree", function () {
     }
   });
 
+  it("parses an element listed twice in its parent only once", async function () {
+    const levels = 12;
+    const objects = Array.from(
+      { length: levels },
+      (_, i) =>
+        `<< /Type /StructElem /S /Div /P ${i ? i + 5 : 4} 0 R /Pg 3 0 R ` +
+        `/K ${i === levels - 1 ? 0 : `[${i + 7} 0 R ${i + 7} 0 R]`} >>`
+    );
+    const tree = await getTree(
+      buildSinglePagePdf(
+        "/MediaBox [0 0 200 200] /StructParents 0",
+        [
+          "<< /Type /StructTreeRoot /K 6 0 R /ParentTree 5 0 R >>",
+          `<< /Nums [0 [${levels + 5} 0 R]] >>`,
+          ...objects,
+        ],
+        "/StructTreeRoot 4 0 R"
+      )
+    );
+    let node = tree,
+      depth = 0;
+    while (node.children) {
+      expect(node.children.length).toEqual(1);
+      node = node.children[0];
+      depth++;
+    }
+    expect(node.id).toEqual("p3R_mc0");
+    expect(depth).toEqual(levels + 1);
+  });
+
   it("parses form-local MCIDs with shared resources", async function () {
     const loadingTask = getDocument(
       buildGetDocumentParams("structure_form_xobject_mcid.pdf")

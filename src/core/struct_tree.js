@@ -1190,14 +1190,14 @@ class StructTreePage {
     if (!parentNode) {
       return element;
     }
-    let save = false;
-    for (const kid of parentNode.kids) {
-      if (kid.type === StructElementType.ELEMENT && kid.dict === dict) {
-        kid.parentNode = element;
-        save = true;
-      }
-    }
-    if (!save) {
+    // An element has only one position, even when it's listed several times.
+    const kid = parentNode.kids.find(
+      ({ type, dict: kidDict }) =>
+        type === StructElementType.ELEMENT && kidDict === dict
+    );
+    if (kid) {
+      kid.parentNode = element;
+    } else {
       map.delete(dict);
     }
     return element;
