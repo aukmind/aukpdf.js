@@ -16291,6 +16291,26 @@ small scripts as well as for`);
         await loadingTask.destroy();
       });
 
+      it("removes a deleted annotation which has a reply", async function () {
+        const data = await extract(
+          buildSinglePagePdf("/MediaBox [0 0 100 100] /Annots [5 0 R 4 0 R]", [
+            "<< /Type /Annot /Subtype /FreeText /Rect [0 0 20 10] " +
+              "/Contents (Secret) >>",
+            "<< /Type /Annot /Subtype /Text /Rect [0 0 20 10] " +
+              "/Contents (Reply) /IRT 4 0 R >>",
+          ]),
+          undefined,
+          [
+            [
+              "pdfjs_internal_editor_0",
+              { deleted: true, id: "4R", pageIndex: 0 },
+            ],
+          ]
+        );
+        expect(await countInflated(data, "Secret")).toEqual(0);
+        expect(await countInflated(data, "Reply")).toEqual(1);
+      });
+
       it("applies annotation edits when extracting pages, as when saving", async function () {
         const getAnnotations = async method => {
           let loadingTask = getDocument(

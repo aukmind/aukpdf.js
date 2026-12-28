@@ -1193,6 +1193,25 @@ class PDFEditor {
           pageData.newAnnotations = newAnnotationsByPage
             .get(page.pageIndex)
             ?.filter(({ copyLevel: level }) => (level ?? 0) === copyLevel);
+
+          // Nothing must refer to the deleted annotations.
+          const { oldRefMapping } = pageData.documentData;
+          for (const {
+            id,
+            deleted,
+            popup,
+            popupRef,
+          } of pageData.newAnnotations || []) {
+            if (!Ref.fromString(id)) {
+              continue;
+            }
+            if (deleted) {
+              oldRefMapping.put(id, null);
+            }
+            if (popupRef && (deleted || popup?.deleted)) {
+              oldRefMapping.put(popupRef, null);
+            }
+          }
         }
       }
     }
@@ -2728,30 +2747,13 @@ class PDFEditor {
       await this.#collectDependencies(resources, true, xref)
     );
 
-    const deletedAnnotations = new RefSet();
-    for (const { id, deleted, popup, popupRef } of newAnnotations || []) {
-      if (!Ref.fromString(id)) {
-        continue;
-      }
-      if (deleted) {
-        deletedAnnotations.put(id);
-      }
-      if (popupRef && (deleted || popup?.deleted)) {
-        deletedAnnotations.put(popupRef);
-      }
-    }
-
     let newAnnots = null;
 
     if (annotations) {
-      const keptAnnotations = await this.#collectDependencies(
-        annotations.filter(
-          annotation =>
-            !(annotation instanceof Ref && deletedAnnotations.has(annotation))
-        ),
-        true,
-        xref
-      );
+      // The removed ones are null.
+      const keptAnnotations = (
+        await this.#collectDependencies(annotations, true, xref)
+      ).filter(Boolean);
       this.#fixNamedDestinations(keptAnnotations, dedupNamedDestinations);
       if (Array.isArray(keptAnnotations) && keptAnnotations.length > 0) {
         newAnnots = keptAnnotations;
