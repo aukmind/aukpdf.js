@@ -623,6 +623,8 @@ function drawDownscaledImage(ctx, img, width, height, newWidth, newHeight) {
 }
 
 class CanvasGraphics {
+  #isDone = false;
+
   // The least recently used image comes first.
   #scaledImages = new Map();
 
@@ -929,6 +931,10 @@ class CanvasGraphics {
   }
 
   endDrawing(isCancelled = false) {
+    if (this.#isDone) {
+      return;
+    }
+    this.#isDone = true;
     if (isCancelled) {
       // Don't look for a scan in an incomplete page.
       this.#pictures = null;

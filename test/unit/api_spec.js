@@ -13806,6 +13806,26 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(kept.getColor(80, 210)).toEqual([0xe6, 0xe6, 0xe6]);
     });
 
+    it("applies the colors once when a finished rendering is cancelled", async function () {
+      const loadingTask = getDocument(
+        buildGetDocumentParams("empty.pdf", { disableWorkerRendering: true })
+      );
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+      const { canvas, context } = pdfDoc.canvasFactory.create(100, 100);
+      const renderTask = pdfPage.render({
+        canvas,
+        viewport: pdfPage.getViewport({ scale: 1 }),
+        pageColors: { background: "#000000", foreground: "#ffffff" },
+      });
+      await renderTask.promise;
+      renderTask.cancel();
+      expect(Array.from(context.getImageData(50, 50, 1, 1).data)).toEqual([
+        0, 0, 0, 255,
+      ]);
+      await loadingTask.destroy();
+    });
+
     it("changes the colors of a scan with `_keepImages`", async function () {
       const all = await renderPage("perf_images_scan_gray.pdf", pageColors);
       const kept = await renderPage("perf_images_scan_gray.pdf", {
