@@ -99,4 +99,29 @@ describe("Data serializer", function () {
     );
     expect(parse(saved).field[$text]()).toEqual("foo");
   });
+
+  it("should save the value of a field whose data node is missing", function () {
+    const parse = datasets => {
+      const root = new XFAParser().parse(`
+<?xml version="1.0"?>
+<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">
+  <template xmlns="http://www.xfa.org/schema/xfa-template/3.3">
+    <subform name="root">
+      <field name="A"><bind match="dataRef" ref="$.foo.bar"/><value><text/></value></field>
+    </subform>
+  </template>
+  ${datasets}
+</xdp:xdp>`);
+      const binder = new Binder(root);
+      const form = binder.bind();
+      return { root, binder, field: searchNode(form, form, "root.A")[0] };
+    };
+
+    const { root, binder, field } = parse("");
+    const saved = new DataHandler(root, binder.getData()).serialize(
+      new Map([[field[$data]?.[$uid], { value: "foo" }]])
+    );
+    expect(saved).toContain("<foo><bar>foo</bar></foo>");
+    expect(parse(saved).field[$text]()).toEqual("foo");
+  });
 });

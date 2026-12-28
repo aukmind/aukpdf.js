@@ -730,6 +730,7 @@ class Binder {
           }
 
           // Don't bind the value in newly created node because it's empty.
+          child[$data] = match;
           this._setAndBind(child, match);
           continue;
         } else {
