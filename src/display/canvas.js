@@ -971,15 +971,9 @@ class CanvasGraphics {
     this.cachedPatterns.clear();
 
     for (const cache of this._cachedBitmapsMap.values()) {
-      for (const canvas of cache.values()) {
-        if (
-          typeof HTMLCanvasElement !== "undefined" &&
-          canvas instanceof HTMLCanvasElement
-        ) {
-          canvas.width = canvas.height = 0;
-        }
+      for (const entry of cache.values()) {
+        this.canvasFactory.destroy(entry);
       }
-      cache.clear();
     }
     this._cachedBitmapsMap.clear();
     this.#drawFilter();
@@ -1242,23 +1236,15 @@ class CanvasGraphics {
       cache = this._cachedBitmapsMap.getOrInsertComputed(mainKey, makeMap);
       const cachedImage = cache.get(cacheKey);
       if (cachedImage && !isPatternFill) {
-        const offsetX = Math.round(
-          Math.min(currentTransform[0], currentTransform[2]) +
-            currentTransform[4]
-        );
-        const offsetY = Math.round(
-          Math.min(currentTransform[1], currentTransform[3]) +
-            currentTransform[5]
-        );
-
+        const [a, b, c, d, e, f] = currentTransform;
         return {
-          canvas: cachedImage,
-          offsetX,
-          offsetY,
+          canvas: cachedImage.canvas,
+          offsetX: Math.round(Math.min(a, 0) + Math.min(c, 0) + e),
+          offsetY: Math.round(Math.min(b, 0) + Math.min(d, 0) + f),
         };
       }
       if (cachedImage) {
-        ({ scaled, scaledWidth, scaledHeight } = cachedImage);
+        ({ canvas: scaled, scaledWidth, scaledHeight } = cachedImage);
       }
     }
 
@@ -1314,7 +1300,8 @@ class CanvasGraphics {
         maskCanvas = null;
       }
       if (cache && isPatternFill) {
-        cache.set(cacheKey, { scaled, scaledWidth, scaledHeight });
+        const entry = scaledEntry || maskCanvas;
+        cache.set(cacheKey, { ...entry, scaledWidth, scaledHeight });
         scaledEntry = null; // bitmap cache owns the canvas now
         maskCanvas = null; // bitmap cache may own maskCanvas.canvas (= scaled)
       }
@@ -1356,7 +1343,7 @@ class CanvasGraphics {
     if (cache && !isPatternFill) {
       // The fill canvas is put in the cache associated to the mask image
       // so it mustn't be used again.
-      cache.set(cacheKey, fillCanvas.canvas);
+      cache.set(cacheKey, fillCanvas);
     }
 
     // Round the offsets to avoid drawing fractional pixels.

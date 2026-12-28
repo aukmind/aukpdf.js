@@ -11575,6 +11575,14 @@ have written that much by now. So, here’s to squashing bugs.`);
           `/Height ${height} /BitsPerComponent 1`
       );
 
+    // Red on the left half of the page and blue on the right half.
+    const RED_THEN_BLUE =
+      "/ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0] " +
+      "/Function << /FunctionType 3 /Domain [0 1] /Bounds [0.5] " +
+      "/Encode [0 1 0 1] /Functions [" +
+      "<< /FunctionType 2 /Domain [0 1] /N 1 /C0 [1 0 0] /C1 [1 0 0] >> " +
+      "<< /FunctionType 2 /Domain [0 1] /N 1 /C0 [0 0 1] /C1 [0 0 1] >>] >>";
+
     it("strokes single points as dots, with round line caps only", async function () {
       const getPixel = await renderContent(
         "10 w 1 J 20 50 m 20 50 l S 40 50 m h S " +
@@ -11753,6 +11761,58 @@ have written that much by now. So, here’s to squashing bugs.`);
           .withContext(y)
           .toEqual([255, 255, 255]);
       }
+    });
+
+    it("places a rotated image mask that's used again", async function () {
+      const cos = 20 * Math.cos(Math.PI / 6);
+      const image = `${cos} 10 -10 ${cos}`;
+      const getPixel = await renderContent(
+        `q ${image} 30 10 cm /M Do Q q ${image} 70 60 cm /M Do Q`,
+        "/XObject << /M 5 0 R >>",
+        [imageMask(8, 8)]
+      );
+      for (const [x, y] of [
+        [30, 10],
+        [70, 60],
+      ]) {
+        // The bottom, the center and the top of the square.
+        expect(getPixel(x, 97 - y))
+          .withContext(x)
+          .toEqual([0, 0, 0]);
+        expect(getPixel(x + 3, 86 - y))
+          .withContext(x)
+          .toEqual([0, 0, 0]);
+        expect(getPixel(x + 7, 75 - y))
+          .withContext(x)
+          .toEqual([0, 0, 0]);
+        expect(getPixel(x + 7, 101 - y)[0] ?? 255).toEqual(255);
+      }
+    });
+
+    it("destroys the canvases of the image masks used several times", async function () {
+      const canvases = [];
+      const image = "q 40 0 0 40 10 10 cm /M Do Q ";
+      await renderContent(
+        `${image.repeat(3)} /Pattern cs /P scn ${image.repeat(3)}`,
+        "/XObject << /M 5 0 R >> /Pattern << /P 6 0 R >>",
+        [
+          imageMask(8, 8),
+          `<< /PatternType 2 /Shading << ${RED_THEN_BLUE} >> >>`,
+        ],
+        {
+          disableWorkerRendering: true,
+          onDocument({ canvasFactory }) {
+            const { create } = canvasFactory;
+            spyOn(canvasFactory, "create").and.callFake((...args) => {
+              const entry = create.apply(canvasFactory, args);
+              canvases.push(entry.canvas);
+              return entry;
+            });
+          },
+        }
+      );
+      expect(canvases.length).toBeGreaterThan(1);
+      expect(canvases.filter(({ width }) => width > 0)).toEqual([]);
     });
 
     const renderShading = (...objects) =>
