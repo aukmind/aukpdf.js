@@ -175,7 +175,7 @@ class XFAObject {
     if (this.id) {
       id = ` (id: ${this.id})`;
     } else if (this.name) {
-      id = ` (name: ${this.name} ${this.h.value})`;
+      id = ` (name: ${this.name})`;
     }
     warn(`XFA - node "${this[$nodeName]}"${id} has already enough "${name}"!`);
     return false;
@@ -516,7 +516,7 @@ class XFAObject {
     this.use = this.usehref = "";
     if (id) {
       proto = ids.get(id);
-    } else {
+    } else if (somExpression) {
       proto = searchNode(
         ids.get($root),
         this,
@@ -601,7 +601,7 @@ class XFAObject {
           i < ii;
           i++
         ) {
-          const child = proto[_children][i][$clone]();
+          const child = protoValue[_children][i][$clone]();
           if (value.push(child)) {
             child[_parent] = this;
             this[_children].push(child);
@@ -770,11 +770,7 @@ class XFAObject {
     }
 
     for (const child of this[_children]) {
-      if (child[$nodeName] === name) {
-        yield child;
-      }
-
-      if (child.name === name) {
+      if (child[$nodeName] === name || child.name === name) {
         yield child;
       }
 
@@ -805,7 +801,7 @@ class XFAObjectArray {
 
   push(child) {
     const len = this[_children].length;
-    if (len <= this[_max]) {
+    if (len < this[_max]) {
       this[_children].push(child);
       return true;
     }

@@ -24,6 +24,9 @@ import { makeArr, warn } from "../../shared/util.js";
 import { XFAObject, XmlObject } from "./xfa_object.js";
 import { UnknownNamespace } from "./unknown.js";
 
+// The namespaces are classes, which have some properties of their own.
+const CLASS_PROPERTIES = new Set(Object.getOwnPropertyNames(class {}));
+
 class Empty extends XFAObject {
   constructor() {
     super(-1, "", Object.create(null));
@@ -83,8 +86,11 @@ class Builder {
     }
 
     const namespaceToUse = this._getNamespaceToUse(nsPrefix);
+    const isClassProperty =
+      typeof namespaceToUse === "function" && CLASS_PROPERTIES.has(name);
     const node =
-      namespaceToUse?.[$buildXFAObject](name, attributes) ||
+      (!isClassProperty &&
+        namespaceToUse?.[$buildXFAObject](name, attributes)) ||
       // Everything in the datasets must be written back when saving.
       (isData ? new XmlObject(-1, name, attributes) : new Empty());
 

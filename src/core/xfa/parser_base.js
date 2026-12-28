@@ -200,7 +200,9 @@ class XFAParserBase extends XMLParserBase {
       parser._globalData = this._globalData;
       const root = parser.parse(node[$content]);
       node[$content] = null;
-      node[$onChild](root);
+      if (root) {
+        node[$onChild](root);
+      }
     }
 
     this._current = this._stack.pop();

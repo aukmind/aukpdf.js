@@ -523,6 +523,16 @@ describe("XFAParser", function () {
       return searchNode(form, form, "r.a")[0][$text]();
     };
 
+    it("should ignore the elements named like a property of a class", function () {
+      const root = parse(
+        "<subform><name/><length/><prototype/><field/></subform>",
+        `<form xmlns="${FORM_NS}"><length/></form>`
+      );
+      expect(root.template.subform.children[0].field.children.length).toEqual(
+        1
+      );
+    });
+
     it("should not take the ids of the saved state for prototypes", function () {
       const root = parse(
         '<subform><field id="P" x="3in"/><field use="#P"/></subform>',
@@ -531,6 +541,56 @@ describe("XFAParser", function () {
       expect(root.template.subform.children[0].field.children[1].x).toEqual(
         216
       );
+    });
+
+    it("should inherit the repeated children of a prototype", function () {
+      const root = parse(
+        '<subform><field id="P"><ui/><items><text>1</text></items><items><text>2</text></items></field><field use="#P"/></subform>'
+      );
+      const { items } = root.template.subform.children[0].field.children[1];
+      expect(items.children.map(item => item[$text]())).toEqual(["1", "2"]);
+    });
+
+    it("should ignore the prototypes which are not in the document", function () {
+      const root = parse(
+        '<subform><field usehref="other.xdp#id"/><field use="#"/></subform>'
+      );
+      expect(root.template.subform.children[0].field.children.length).toEqual(
+        2
+      );
+    });
+
+    it("should ignore the children after the maximum", function () {
+      const root = parse(
+        "<subform><field><items/><items/><items/></field></subform>"
+      );
+      const [field] = root.template.subform.children[0].field.children;
+      expect(field.items.children.length).toEqual(2);
+
+      const { localeSet } = parse(
+        "<subform/>",
+        `<localeSet xmlns="http://www.xfa.org/schema/xfa-locale-set/2.7/"><locale><calendarSymbols name="g"><dayNames/><dayNames/><dayNames/></calendarSymbols></locale></localeSet>`
+      );
+      expect(
+        localeSet.locale.children[0].calendarSymbols.dayNames.children.length
+      ).toEqual(2);
+    });
+
+    it("should ignore a CDATA section without any element", function () {
+      for (const content of ["plain", "<p"]) {
+        const root = parse(
+          `<subform><draw><value><exData contentType="text/html"><![CDATA[${content}]]></exData></value></draw></subform>`
+        );
+        const [draw] = root.template.subform.children[0].draw.children;
+        expect(draw.value.exData[$text]()).toBeNull();
+      }
+    });
+
+    it("should find once a node whose name is its tag", function () {
+      const { template } = parse(
+        '<subform name="r"><subform name="subform"/></subform>'
+      );
+      expect(searchNode(template, template, "r.subform[*]").length).toEqual(1);
     });
 
     it("should bind the data with a mixed content", function () {
