@@ -11057,6 +11057,44 @@ have written that much by now. So, here’s to squashing bugs.`);
       }
     });
 
+    it("records the images of a group at their place on the page", async function () {
+      const group = "/Type /XObject /Subtype /Form /Group << /S /Transparency";
+      const image = "cm BI /W 1 /H 1 /BPC 8 /CS /G /F /AHx ID 80> EI";
+      const loadingTask = getDocument({
+        data: buildSinglePagePdf(
+          "/MediaBox [0 0 100 100] /Contents 4 0 R /Resources << " +
+            "/XObject << /F 5 0 R >> /ExtGState << /G << /ca 0.5 >> " +
+            "/SM << /SMask << /S /Luminosity /G 6 0 R >> >> >> >>",
+          [
+            streamObject("/SM gs /G gs /F Do"),
+            streamObject(
+              `20 0 0 20 35 45 ${image}`,
+              `${group} >> /BBox [30 40 60 70]`
+            ),
+            streamObject(
+              `90 0 0 90 5 5 ${image}`,
+              `${group} /CS /DeviceGray >> /BBox [5 5 95 95]`
+            ),
+          ]
+        ),
+      });
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+      const { canvasFactory } = pdfDoc;
+      const canvasAndCtx = canvasFactory.create(100, 100);
+      await pdfPage.render({
+        canvas: canvasAndCtx.canvas,
+        viewport: pdfPage.getViewport({ scale: 1 }),
+        recordImages: true,
+      }).promise;
+      expect(
+        Array.from(pdfPage.imageCoordinates, x => Math.round(x * 100))
+      ).toEqual([35, 35, 35, 55, 55, 35]);
+
+      canvasFactory.destroy(canvasAndCtx);
+      await loadingTask.destroy();
+    });
+
     it("renders a page renumbered while its operator list was pending", async function () {
       const loadingTask = getDocument(buildGetDocumentParams(basicApiFileName));
       const pdfDoc = await loadingTask.promise;

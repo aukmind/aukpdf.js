@@ -985,6 +985,22 @@ class CanvasGraphics {
     this.#drawFilter();
   }
 
+  #recordImage(width, height) {
+    const groups = this.#groupStackMeta.filter(meta => meta);
+    if (this.annotationCanvas || groups.some(({ isSMask }) => isSMask)) {
+      return;
+    }
+    // The canvas of a group only covers a part of the page.
+    let x = 0,
+      y = 0;
+    for (const { offsetX, offsetY } of groups) {
+      x += offsetX;
+      y += offsetY;
+    }
+    const { pdfClipBox } = this.current;
+    this.imagesTracker?.record(this.ctx, width, height, pdfClipBox, x, y);
+  }
+
   /**
    * @param {Array<number>} rect - The picture, in the current user space.
    */
@@ -4337,7 +4353,7 @@ class CanvasGraphics {
       this.pixelRatio
     );
 
-    this.imagesTracker?.record(ctx, width, height, this.current.pdfClipBox);
+    this.#recordImage(width, height);
     this.#recordPicture([0, -height, width, 0]);
 
     drawImageAtIntegerCoords(

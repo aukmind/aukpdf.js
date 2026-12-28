@@ -47,7 +47,7 @@ class CanvasImagesTracker {
     this.#canvasHeight = canvas.height;
   }
 
-  record(ctx, width, height, clipBox) {
+  record(ctx, width, height, clipBox, offsetX = 0, offsetY = 0) {
     const transform = getCurrentTransform(ctx);
 
     let coords;
@@ -118,8 +118,8 @@ class CanvasImagesTracker {
       Util.applyTransform(coords, transform, 4);
     }
     for (let i = 0; i < 6; i += 2) {
-      coords[i] /= this.#canvasWidth;
-      coords[i + 1] /= this.#canvasHeight;
+      coords[i] = (coords[i] + offsetX) / this.#canvasWidth;
+      coords[i + 1] = (coords[i + 1] + offsetY) / this.#canvasHeight;
     }
     if (this.#count === this.#capacity) {
       this.#capacity *= 2;
