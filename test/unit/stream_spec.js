@@ -110,6 +110,12 @@ describe("stream", function () {
     ];
     const expected = "Hello, hello, hello, hello!";
 
+    it("should accept extra bytes after the end of the data", function () {
+      const bytes = new Uint8Array([...input, 0x0d, 0x0a]);
+      const stream = new BrotliStream(new Stream(bytes));
+      expect(stream.getString()).toEqual(expected);
+    });
+
     it("should be readable again after an async read", async function () {
       // Not all browsers support "brotli" here.
       const bytes = stringToBytes(expected);

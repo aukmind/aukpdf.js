@@ -1283,7 +1283,15 @@ gulp.task("release-brotli", async function () {
   if (enableLargeWindowSource === patchedSource) {
     throw new Error("Cannot patch `enableLargeWindow` into decode.js.");
   }
-  fs.writeFileSync(outputPath, enableLargeWindowSource);
+  // Accept extra bytes after the end of the data.
+  const trailingBytesSource = enableLargeWindowSource.replace(
+    /\n *if \(\(endOfStream !== 0\) && \(byteOffset !== s\.tailBytes\)\) \{\n.*\n *\}/,
+    ""
+  );
+  if (trailingBytesSource === enableLargeWindowSource) {
+    throw new Error("Cannot patch the trailing bytes check in decode.js.");
+  }
+  fs.writeFileSync(outputPath, trailingBytesSource);
 
   console.log(`Brotli js file saved to: ${outputPath}`);
 });

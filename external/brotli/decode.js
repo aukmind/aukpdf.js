@@ -1884,9 +1884,6 @@ let makeBrotliDecode = () => {
     if (byteOffset > s.tailBytes) {
       return makeError(s, -13);
     }
-    if ((endOfStream !== 0) && (byteOffset !== s.tailBytes)) {
-      return makeError(s, -17);
-    }
     return 0;
   }
   /**
