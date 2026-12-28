@@ -12,7 +12,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
   "../../build/webpack/pdf.worker.bundle.js";
 
 // Loading a document.
-const loadingTask = pdfjsLib.getDocument(pdfPath);
+const loadingTask = pdfjsLib.getDocument({ url: pdfPath });
 const pdfDocument = await loadingTask.promise;
 // Request a first page
 const pdfPage = await pdfDocument.getPage(1);

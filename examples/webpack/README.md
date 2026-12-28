@@ -14,7 +14,7 @@ Install the example dependencies and build the project:
 You can observe the build results by running `gulp server` and navigating to
 http://localhost:8888/examples/webpack/index.html.
 
-Refer to the `main.js` and `webpack.config.js` files for the source code.
+Refer to the `main.mjs` and `webpack.config.js` files for the source code.
 Note that PDF.js packaging requires packaging of the main application and
 the worker code, and the `workerSrc` path shall be set to the latter file.
 
