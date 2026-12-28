@@ -565,14 +565,14 @@ describe("find bar", () => {
     it("must find search results in the XFA layer", async () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {
-          await search(page, "preferences");
+          await search(page, "nickname");
 
           await waitForTextToBe(
             page,
             "#findResultsCount",
             `${FSI}1${PDI} of ${FSI}1${PDI} match`
           );
-          await waitForTextToBe(page, ".highlight.selected", "Preferences");
+          await waitForTextToBe(page, ".highlight.selected", "Nickname");
         })
       );
     });
