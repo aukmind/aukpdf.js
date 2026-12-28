@@ -478,5 +478,27 @@ describe("AnnotationLayer", function () {
       getElement("4R").click();
       expect(getElement("5R").checked).toBeTrue();
     });
+
+    it("doesn't open a popup whose comment was deleted", async function () {
+      const data = await openPage([
+        getHighlight([10, 10, 30, 30], "/Popup 5 0 R"),
+        "<< /Type /Annot /Subtype /Popup /Rect [70 70 90 90] /Parent 4 0 R " +
+          "/Open true >>",
+      ]);
+      const commentManager = {
+        makeCommentColor: () => null,
+        openPopup: jasmine.createSpy("openPopup"),
+      };
+      const params = { commentManager, enableComment: true };
+      await renderLayer(data, params);
+      expect(commentManager.openPopup).toHaveBeenCalledTimes(1);
+
+      const annotationStorage = new AnnotationStorage();
+      annotationStorage.setValue(`${AnnotationEditorPrefix}4R`, {
+        popup: { deleted: true },
+      });
+      await renderLayer(data, { ...params, annotationStorage });
+      expect(commentManager.openPopup).toHaveBeenCalledTimes(1);
+    });
   });
 });

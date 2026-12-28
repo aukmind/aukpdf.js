@@ -5199,7 +5199,9 @@ class AnnotationLayer {
     }
     this.div.append(fragment);
     if (this._commentManager) {
-      const element = this.#elements.find(e => e.popup?.open);
+      const element = this.#elements.find(
+        e => e.popup?.open && e.hasCommentButton
+      );
       if (element) {
         this._commentManager.openPopup?.(element.popup);
       }
