@@ -24,6 +24,7 @@ import { InkDrawOutline, InkDrawOutliner } from "./drawers/inkdraw.js";
 import { AnnotationEditor } from "./editor.js";
 import { BasicColorPicker } from "./color_picker.js";
 import { InkAnnotationElement } from "../annotation_layer.js";
+import { InternalParamsType } from "../../shared/internal_params.js";
 
 class InkDrawingOptions extends DrawingOptions {
   constructor(viewerParameters) {
@@ -38,10 +39,14 @@ class InkDrawingOptions extends DrawingOptions {
       "stroke-linecap": "round",
       "stroke-linejoin": "round",
       "stroke-miterlimit": 10,
+      shape: "freehand",
     });
   }
 
   updateSVGProperty(name, value) {
+    if (name === "shape") {
+      return;
+    }
     if (name === "stroke-width") {
       value ??= this["stroke-width"];
       value *= this._viewParameters.realScale;
@@ -108,6 +113,7 @@ class InkEditor extends DrawingEditor {
         [AnnotationEditorParamsType.INK_THICKNESS, "stroke-width"],
         [AnnotationEditorParamsType.INK_COLOR, "stroke"],
         [AnnotationEditorParamsType.INK_OPACITY, "stroke-opacity"],
+        [InternalParamsType.INK_SHAPE, "shape"],
       ])
     );
   }
@@ -118,6 +124,7 @@ class InkEditor extends DrawingEditor {
     y,
     box: [, , width, height],
     rotation,
+    parent,
     timeStamp,
   }) {
     return new InkDrawOutliner(
@@ -127,7 +134,22 @@ class InkEditor extends DrawingEditor {
       height,
       rotation,
       this._defaultDrawingOptions["stroke-width"],
-      timeStamp
+      timeStamp,
+      this._shape,
+      parent.scale
+    );
+  }
+
+  /** @inheritdoc */
+  static get _shape() {
+    return this._defaultDrawingOptions.shape;
+  }
+
+  /** @inheritdoc */
+  get propertiesToUpdate() {
+    // The shape is only for the next drawings.
+    return super.propertiesToUpdate.filter(
+      ([type]) => type !== InternalParamsType.INK_SHAPE
     );
   }
 

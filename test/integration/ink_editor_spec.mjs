@@ -3032,3 +3032,187 @@ describe("Escape leaves the tool (issue 22088)", () => {
     );
   });
 });
+
+describe("Shapes (issues 20146 and 15588)", () => {
+  const shapeSelector = "#editorInkShape";
+  const getPaths = page =>
+    page.evaluate(() => {
+      const [{ paths }] =
+        window.PDFViewerApplication.pdfDocument.annotationStorage.serializable.map.values();
+      return {
+        points: paths.points.map(points => Array.from(points)),
+        // The extremities of the curves, i.e. without the control points.
+        ends: paths.lines.map(line =>
+          Array.from(line).filter((_, n) => n % 6 >= 4)
+        ),
+      };
+    });
+  const getBox = points => {
+    const xs = points.filter((_, i) => i % 2 === 0);
+    const ys = points.filter((_, i) => i % 2 === 1);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  };
+  const withInk = (file, callback) =>
+    withPages(file, ".annotationEditorLayer", async (browserName, page) => {
+      await switchToInk(page);
+      await callback(browserName, page);
+    });
+  const hidePanel = page =>
+    page.$eval("#editorInkParamsToolbar", el => el.classList.add("hidden"));
+
+  it("must draw rectangles whatever the rotation is", async () => {
+    await withInk("empty.pdf", async (browserName, page) => {
+      await page.select(shapeSelector, "rectangle");
+      await hidePanel(page);
+      for (const [i, rotation] of [0, 90, 180, 270].entries()) {
+        if (i > 0) {
+          await page.evaluate(() => {
+            window.PDFViewerApplication.rotatePages(90);
+          });
+          await page.waitForSelector(
+            `.annotationEditorLayer[data-main-rotation='${rotation}']`
+          );
+        }
+        const { x, y } = await getRect(page, ".annotationEditorLayer");
+        await drawLine(page, x + 100, y + 100, x + 200, y + 150);
+        await commit(page);
+        await waitForSerialized(page, 1);
+        const {
+          points: [points],
+          ends: [ends],
+        } = await getPaths(page);
+        const [x0, y0, x1, y1] = getBox(points);
+        for (let j = 0; j < points.length; j += 2) {
+          expect([x0, x1])
+            .withContext(`In ${browserName}`)
+            .toContain(points[j]);
+          expect([y0, y1])
+            .withContext(`In ${browserName}`)
+            .toContain(points[j + 1]);
+        }
+        const [width, height] =
+          rotation % 180 === 0 ? [x1 - x0, y1 - y0] : [y1 - y0, x1 - x0];
+        expect(Math.abs(width / height - 2))
+          .withContext(`In ${browserName}, ${rotation}`)
+          .toBeLessThan(0.05);
+        // The corners aren't smoothed.
+        expect(getBox(ends).map(Math.round))
+          .withContext(`In ${browserName}, ${rotation}`)
+          .toEqual([x0, y0, x1, y1].map(Math.round));
+        await clearAll(page);
+      }
+    });
+  });
+
+  it("must draw several shapes in one drawing, undo and redo", async () => {
+    await withInk("empty.pdf", async (browserName, page) => {
+      await page.select(shapeSelector, "rectangle");
+      const { x, y } = await getRect(page, ".annotationEditorLayer");
+      await drawLine(page, x + 50, y + 200, x + 150, y + 250);
+      await page.select(shapeSelector, "arrow");
+      await drawLine(page, x + 50, y + 300, x + 150, y + 300);
+      await kbUndo(page);
+      await kbRedo(page);
+      await page.select(shapeSelector, "freehand");
+      await commit(page);
+      await waitForSerialized(page, 1);
+      const {
+        points: [rectangle, arrow],
+      } = await getPaths(page);
+      expect(rectangle.length).withContext(`In ${browserName}`).toEqual(16);
+      // The head of the arrow is symmetric and at the end.
+      const [x0, y0, x1, y1] = arrow;
+      expect(x1).withContext(`In ${browserName}`).toBeGreaterThan(x0);
+      expect(Math.abs(y1 - y0))
+        .withContext(`In ${browserName}`)
+        .toBeLessThan(1);
+      const [bx0, by0, bx1, by1] = getBox(arrow);
+      expect(bx0).withContext(`In ${browserName}`).toBeCloseTo(x0, 1);
+      expect(bx1).withContext(`In ${browserName}`).toBeCloseTo(x1, 1);
+      expect(by1 - y0)
+        .withContext(`In ${browserName}`)
+        .toBeCloseTo(y0 - by0, 1);
+      expect(by1 - by0)
+        .withContext(`In ${browserName}`)
+        .toBeGreaterThan(5);
+
+      await page.focus("#viewerContainer");
+      await kbUndo(page);
+      await waitForSerialized(page, 0);
+      await kbRedo(page);
+      await waitForSerialized(page, 1);
+    });
+  });
+
+  it("must keep the corners after a save", async () => {
+    await withInk("empty.pdf", async (browserName, page) => {
+      await page.select(shapeSelector, "rectangle");
+      const { x, y } = await getRect(page, ".annotationEditorLayer");
+      await drawLine(page, x + 100, y + 200, x + 200, y + 250);
+      await commit(page);
+      // The choice is for the next drawing, not for the selected one.
+      await page.select(shapeSelector, "arrow");
+      await waitForSerialized(page, 1);
+      const before = await getPaths(page);
+
+      await page.evaluate(async () => {
+        const app = window.PDFViewerApplication;
+        const data = await app.pdfDocument.saveDocument();
+        const { promise, resolve } = Promise.withResolvers();
+        app.eventBus.on("annotationeditorlayerrendered", resolve, {
+          once: true,
+        });
+        await app.open({ data });
+        await promise;
+      });
+      await switchToInk(page);
+      await page.waitForSelector(".inkEditor");
+      await selectEditor(page, ".inkEditor");
+      await page.$eval("#editorInkThickness", el => {
+        el.value = 3;
+        el.dispatchEvent(new Event("input"));
+      });
+      await waitForSerialized(page, 1);
+      const after = await getPaths(page);
+      for (const [[a], [b]] of [
+        [before.points, after.points],
+        [before.ends, after.ends],
+      ]) {
+        expect(a.length).withContext(`In ${browserName}`).toEqual(b.length);
+        expect(Math.max(...a.map((v, i) => Math.abs(v - b[i]))))
+          .withContext(`In ${browserName}`)
+          .toBeLessThan(0.1);
+      }
+    });
+  });
+
+  it("must draw straight arrows with the shift key and remember the shape", async () => {
+    await withInk("empty.pdf", async (browserName, page) => {
+      await page.select(shapeSelector, "arrow");
+      await page.reload();
+      await page.waitForSelector(".annotationEditorLayer");
+      await switchToInk(page);
+      await page.waitForFunction(
+        sel => document.querySelector(sel).value === "arrow",
+        {},
+        shapeSelector
+      );
+      const { x, y } = await getRect(page, ".annotationEditorLayer");
+      await page.mouse.move(x + 100, y + 200);
+      await page.mouse.down();
+      await page.mouse.move(x + 150, y + 220);
+      await page.keyboard.down("Shift");
+      await page.mouse.move(x + 200, y + 230);
+      await page.mouse.up();
+      await page.keyboard.up("Shift");
+      await commit(page);
+      await waitForSerialized(page, 1);
+      const {
+        points: [[, y0, , y1]],
+      } = await getPaths(page);
+      expect(Math.abs(y1 - y0))
+        .withContext(`In ${browserName}`)
+        .toBeLessThan(0.1);
+    });
+  });
+});

@@ -341,6 +341,7 @@ function getViewerConfiguration() {
       editorEraserThickness: document.getElementById("editorEraserThickness"),
       editorFreeTextFontSize: document.getElementById("editorFreeTextFontSize"),
       editorFreeTextColor: document.getElementById("editorFreeTextColor"),
+      editorInkShape: document.getElementById("editorInkShape"),
       editorInkColor: document.getElementById("editorInkColor"),
       editorInkThickness: document.getElementById("editorInkThickness"),
       editorInkOpacity: document.getElementById("editorInkOpacity"),

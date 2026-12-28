@@ -380,6 +380,10 @@ pdfjs-editor-remove-signature-button =
 # Editor Parameters
 pdfjs-editor-free-text-color-input = Color
 pdfjs-editor-free-text-size-input = Size
+pdfjs-editor-ink-shape-input = Shape
+pdfjs-editor-ink-shape-freehand = Freehand
+pdfjs-editor-ink-shape-rectangle = Rectangle
+pdfjs-editor-ink-shape-arrow = Arrow
 pdfjs-editor-ink-color-input = Color
 pdfjs-editor-ink-thickness-input = Thickness
 pdfjs-editor-ink-opacity-input = Opacity

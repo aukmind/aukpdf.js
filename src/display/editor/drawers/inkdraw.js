@@ -48,6 +48,53 @@ function lineToSVGPath(line) {
   return buffer.join("");
 }
 
+/**
+ * Build a line from its points.
+ * @param {Array<number>|Float32Array} points
+ * @returns {Float32Array}
+ */
+function pointsToLine(points) {
+  const len = points.length;
+  if (len <= 4) {
+    const line = new Float32Array(3 * len).fill(NaN);
+    for (let i = 0; i < len; i += 2) {
+      line[3 * i + 4] = points[i];
+      line[3 * i + 5] = points[i + 1];
+    }
+    return line;
+  }
+  const line = new Float32Array(3 * len);
+  let [x1, y1, x2, y2] = points;
+  line.set([NaN, NaN, NaN, NaN, x1, y1], 0);
+  for (let i = 4; i <= len; i += 2) {
+    // Repeat the last point so the final curve reaches it.
+    const j = Math.min(i, len - 2);
+    const x = points[j];
+    const y = points[j + 1];
+    line.set(Outline.createBezierPoints(x1, y1, x2, y2, x, y), (i - 2) * 3);
+    [x1, y1, x2, y2] = [x2, y2, x, y];
+  }
+  return line;
+}
+
+// The corners of the shapes drawn from (x0, y0) to (x1, y1), in pixels.
+const SHAPES = new Map([
+  ["rectangle", (x0, y0, x1, y1) => [x0, y0, x1, y0, x1, y1, x0, y1, x0, y0]],
+  [
+    "arrow",
+    (x0, y0, x1, y1, headLength) => {
+      const angle = Math.atan2(y1 - y0, x1 - x0);
+      const length = Math.min(headLength, Math.hypot(x1 - x0, y1 - y0));
+      const getSide = side => [
+        x1 - length * Math.cos(angle + side),
+        y1 - length * Math.sin(angle + side),
+      ];
+      const side = Math.PI / 6;
+      return [x0, y0, x1, y1, ...getSide(-side), x1, y1, ...getSide(side)];
+    },
+  ],
+]);
+
 class InkDrawOutliner {
   // The last 3 points of the line.
   #last = new Float64Array(6);
@@ -60,6 +107,14 @@ class InkDrawOutliner {
   #lines;
 
   #rotation;
+
+  #shape;
+
+  // The number of pixels per unit is this ratio times the parent width.
+  #scaleRatio;
+
+  // Get the corners of the shape being drawn, null for a freehand line.
+  #getCorners = null;
 
   #smoother = null;
 
@@ -83,16 +138,29 @@ class InkDrawOutliner {
 
   #parentHeight;
 
-  constructor(x, y, parentWidth, parentHeight, rotation, thickness, timeStamp) {
+  constructor(
+    x,
+    y,
+    parentWidth,
+    parentHeight,
+    rotation,
+    thickness,
+    timeStamp,
+    shape = null,
+    scale = 1
+  ) {
     this.#parentWidth = parentWidth;
     this.#parentHeight = parentHeight;
     this.#rotation = rotation;
     this.#thickness = thickness;
+    this.#shape = shape;
+    this.#scaleRatio = scale / parentWidth;
     this.#lines = [];
     this.#startLine(x, y, timeStamp);
   }
 
   #startLine(x, y, timeStamp) {
+    this.#getCorners = SHAPES.get(this.#shape)?.bind(null, x, y) || null;
     [x, y] = this.#normalizeToTip(x, y);
 
     const line = (this.#line = [NaN, NaN, NaN, NaN, x, y]);
@@ -103,12 +171,16 @@ class InkDrawOutliner {
     this.#inputCount = 1;
     this.#lastInput.set(this.#tip);
     this.#smoother =
-      timeStamp === undefined ? null : new InputSmoother(x, y, timeStamp);
+      timeStamp === undefined || this.#getCorners
+        ? null
+        : new InputSmoother(x, y, timeStamp);
   }
 
   updateProperty(name, value) {
     if (name === "stroke-width") {
       this.#thickness = value;
+    } else if (name === "shape") {
+      this.#shape = value;
     }
   }
 
@@ -154,7 +226,29 @@ class InkDrawOutliner {
     };
   }
 
+  #updateShape(x, y) {
+    const corners = this.#getCorners(
+      x,
+      y,
+      (8 + 3 * this.#thickness) * this.#scaleRatio * this.#parentWidth
+    );
+    const points = (this.#points = []);
+    for (let i = 0, ii = corners.length; i < ii; i += 2) {
+      const point = this.#normalizeToTip(corners[i], corners[i + 1]);
+      points.push(...point);
+      if (i > 0 && i < ii - 2) {
+        // Repeat the corners, else they'd be smoothed.
+        points.push(...point);
+      }
+    }
+    this.#line = pointsToLine(points);
+    Object.assign(this.#lines.at(-1), { line: this.#line, points });
+  }
+
   #addSample(x, y, timeStamp) {
+    if (this.#getCorners) {
+      this.#updateShape(x, y);
+    }
     [x, y] = this.#normalizeToTip(x, y);
     const [lastX, lastY] = this.#lastInput;
     if (!this.#isTooClose(x, y, lastX, lastY)) {
@@ -163,7 +257,7 @@ class InkDrawOutliner {
     }
     if (this.#smoother) {
       this.#addSmoothedPoints(this.#smoother.add(x, y, timeStamp));
-    } else {
+    } else if (!this.#getCorners) {
       this.#addPoint(x, y);
     }
   }
@@ -231,7 +325,7 @@ class InkDrawOutliner {
       this.#addSmoothedPoints(this.#smoother.end());
       this.#smoother = null;
     }
-    if (this.#points.length < 6) {
+    if (this.#getCorners || this.#points.length < 6) {
       this.#lastSVGPath += lineToSVGPath(this.#line);
     } else {
       // Repeat the last accepted point so the final curve reaches it.
@@ -310,6 +404,9 @@ class InkDrawOutliner {
    * @returns {string} the SVG path to display while drawing.
    */
   #toSVGPathWithTip() {
+    if (this.#getCorners) {
+      return this.#lastSVGPath + lineToSVGPath(this.#line);
+    }
     this.#updatePath();
     const buffer = [this.#lastSVGPath];
     if (this.#lastIndex === 0) {
@@ -562,52 +659,7 @@ class InkDrawOutline extends Outline {
         break;
     }
 
-    if (!lines) {
-      lines = [];
-      for (const point of points) {
-        const len = point.length;
-        if (len === 2) {
-          lines.push(
-            new Float32Array([NaN, NaN, NaN, NaN, point[0], point[1]])
-          );
-          continue;
-        }
-        if (len === 4) {
-          lines.push(
-            new Float32Array([
-              NaN,
-              NaN,
-              NaN,
-              NaN,
-              point[0],
-              point[1],
-              NaN,
-              NaN,
-              NaN,
-              NaN,
-              point[2],
-              point[3],
-            ])
-          );
-          continue;
-        }
-        const line = new Float32Array(3 * len);
-        lines.push(line);
-        let [x1, y1, x2, y2] = point.subarray(0, 4);
-        line.set([NaN, NaN, NaN, NaN, x1, y1], 0);
-        for (let i = 4; i <= len; i += 2) {
-          // Repeat the last point so the final curve reaches it.
-          const j = Math.min(i, len - 2);
-          const x = point[j];
-          const y = point[j + 1];
-          line.set(
-            Outline.createBezierPoints(x1, y1, x2, y2, x, y),
-            (i - 2) * 3
-          );
-          [x1, y1, x2, y2] = [x2, y2, x, y];
-        }
-      }
-    }
+    lines ||= points.map(pointsToLine);
 
     for (let i = 0, ii = lines.length; i < ii; i++) {
       newLines.push({

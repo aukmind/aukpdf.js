@@ -28,6 +28,7 @@ import { InternalParamsType } from "./internal_params.js";
  * @typedef {object} AnnotationEditorParamsOptions
  * @property {HTMLInputElement} editorFreeTextFontSize
  * @property {HTMLInputElement} editorFreeTextColor
+ * @property {HTMLSelectElement} [editorInkShape]
  * @property {HTMLInputElement} editorInkColor
  * @property {HTMLInputElement} editorInkThickness
  * @property {HTMLInputElement} editorInkOpacity
@@ -116,6 +117,7 @@ class AnnotationEditorParams {
   #bindListeners({
     editorFreeTextFontSize,
     editorFreeTextColor,
+    editorInkShape,
     editorInkColor,
     editorInkThickness,
     editorInkOpacity,
@@ -198,6 +200,9 @@ class AnnotationEditorParams {
       };
     }
 
+    editorInkShape?.addEventListener("change", function () {
+      dispatchEvent("INK_SHAPE", this.value);
+    });
     editorInkThickness.addEventListener("input", function () {
       dispatchEvent("INK_THICKNESS", this.valueAsNumber);
     });
@@ -242,6 +247,11 @@ class AnnotationEditorParams {
               break;
             case AnnotationEditorParamsType.INK_COLOR:
               updateInkColor(value);
+              break;
+            case InternalParamsType.INK_SHAPE:
+              if (editorInkShape) {
+                editorInkShape.value = value;
+              }
               break;
             case AnnotationEditorParamsType.INK_THICKNESS:
               editorInkThickness.value = value;

@@ -659,6 +659,16 @@ See https://github.com/adobe-type-tools/cmap-resources
                     <div class="editorParamsToolbar hidden doorHangerRight" id="editorInkParamsToolbar">
                       <div class="editorParamsToolbarContainer">
                         <div class="editorParamsSetter">
+                          <label for="editorInkShape" class="editorParamsLabel" data-l10n-id="pdfjs-editor-ink-shape-input"></label>
+                          <span class="dropdownToolbarButton">
+                            <select id="editorInkShape" tabindex="0">
+                              <option value="freehand" data-l10n-id="pdfjs-editor-ink-shape-freehand"></option>
+                              <option value="rectangle" data-l10n-id="pdfjs-editor-ink-shape-rectangle"></option>
+                              <option value="arrow" data-l10n-id="pdfjs-editor-ink-shape-arrow"></option>
+                            </select>
+                          </span>
+                        </div>
+                        <div class="editorParamsSetter">
                           <label for="editorInkColor" class="editorParamsLabel" data-l10n-id="pdfjs-editor-ink-color-input"></label>
                           <input type="color" id="editorInkColor" class="editorParamsColor" tabindex="0" />
                         </div>

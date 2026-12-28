@@ -19,6 +19,7 @@
 
 const InternalParamsType = Object.freeze({
   HIGHLIGHT_STYLE: "highlightStyle",
+  INK_SHAPE: "inkShape",
 });
 
 export { InternalParamsType };

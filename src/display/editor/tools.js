@@ -36,6 +36,7 @@ import { fetchData, getColorValues, stopEvent } from "../dom_utils.js";
 import { getRGB, PixelsPerInch } from "../display_utils.js";
 import { FloatingToolbar } from "./toolbar.js";
 import { internalOpt } from "../../shared/internal_evt.js";
+import { InternalParamsType } from "../../shared/internal_params.js";
 
 function bindEvents(obj, element, names) {
   for (const name of names) {
@@ -2453,7 +2454,7 @@ class AnnotationEditorUIManager {
         break;
     }
 
-    if (this.hasSelection) {
+    if (this.hasSelection && type !== InternalParamsType.INK_SHAPE) {
       for (const editor of this.#selectedEditors) {
         editor.updateParams(type, value);
       }

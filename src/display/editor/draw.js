@@ -1179,15 +1179,30 @@ class DrawingEditor extends AnnotationEditor {
   }
 
   /**
+   * @returns {string} "freehand", "rectangle" or "arrow".
+   */
+  static get _shape() {
+    return "freehand";
+  }
+
+  /**
    * Keep the line horizontal or vertical while the shift key is pressed.
    * @param {PointerEvent} event
    * @param {Array<number>} point
+   * @param {string} shape
    * @returns {Array<number>}
    */
-  static #straighten({ shiftKey }, point) {
-    if (!shiftKey) {
-      DrawingEditor.#lineStart = point;
+  static #straighten({ shiftKey }, point, shape) {
+    if (shape === "rectangle") {
+      return point;
+    }
+    if (!shiftKey || shape === "arrow") {
       DrawingEditor.#lockedAxis = -1;
+    }
+    if (!shiftKey) {
+      if (shape !== "arrow") {
+        DrawingEditor.#lineStart = point;
+      }
       return point;
     }
     const start = DrawingEditor.#lineStart;
@@ -1230,7 +1245,8 @@ class DrawingEditor extends AnnotationEditor {
         points.push(
           ...DrawingEditor.#straighten(
             event,
-            this._getPointerCoords(sample, event)
+            this._getPointerCoords(sample, event),
+            this._shape
           )
         );
         timeStamps.push(sample.timeStamp);
@@ -1238,7 +1254,11 @@ class DrawingEditor extends AnnotationEditor {
       properties = DrawingEditor.#currentDraw.addPoints(points, timeStamps);
     } else {
       properties = DrawingEditor.#currentDraw.add(
-        ...DrawingEditor.#straighten(event, this._getPointerCoords(event)),
+        ...DrawingEditor.#straighten(
+          event,
+          this._getPointerCoords(event),
+          this._shape
+        ),
         event.timeStamp
       );
     }
@@ -1283,7 +1303,11 @@ class DrawingEditor extends AnnotationEditor {
       this._currentDrawId,
       event?.target === parent.div
         ? DrawingEditor.#currentDraw.end(
-            ...DrawingEditor.#straighten(event, this._getPointerCoords(event)),
+            ...DrawingEditor.#straighten(
+              event,
+              this._getPointerCoords(event),
+              this._shape
+            ),
             event.timeStamp
           )
         : DrawingEditor.#currentDraw.end()
