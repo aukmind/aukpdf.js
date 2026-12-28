@@ -311,6 +311,8 @@ describe("Stamp Editor", () => {
 
     beforeEach(async () => {
       pages = await loadAndWait("empty.pdf", ".annotationEditorLayer", 50);
+        },
+      });
     });
 
     afterEach(async () => {
@@ -1291,6 +1293,87 @@ describe("Stamp Editor", () => {
           });
       }
     });
+
+    it("must not mix the guessed alt texts of two images", async () => {
+      // Run sequentially to avoid clipboard issues.
+      for (const [browserName, page] of pages) {
+        await page.evaluate(() => {
+          window.guesses = [];
+          window.PDFViewerApplication.mlManager.guess = () =>
+            new Promise(resolve => {
+              window.guesses.push(output => resolve({ output }));
+            });
+        });
+        await switchToStamp(page);
+        const textareaSelector = "#newAltTextDescriptionTextarea";
+        const addImage = async (id, guessCount) => {
+          const editorSelector = getEditorSelector(id);
+          await copyImage(page, "../images/firefox_logo.png", editorSelector);
+          await page.waitForSelector("#newAltTextDialog", { visible: true });
+          await page.waitForFunction(
+            n => window.guesses.length === n,
+            {},
+            guessCount
+          );
+        };
+        const closeWith = async selector => {
+          await page.click(selector);
+          await page.waitForSelector("#newAltTextDialog", { hidden: true });
+        };
+
+        // The guess for the first image comes when the second one is edited.
+        await addImage(0, 1);
+        await closeWith("#newAltTextNotNow");
+        await addImage(1, 2);
+        await page.evaluate(() => window.guesses[0]("First"));
+        await waitForBrowserTrip(page);
+        expect(await page.$eval(textareaSelector, el => el.value))
+          .withContext(`In ${browserName}`)
+          .toEqual("");
+        await page.evaluate(() => window.guesses[1]("Second"));
+        await page.waitForFunction(
+          sel => document.querySelector(sel).value === "Second",
+          {},
+          textareaSelector
+        );
+        await clearInput(
+          page,
+          textareaSelector,
+          /* waitForInputEvent = */ true
+        );
+        await page.type(textareaSelector, "Mine");
+        await closeWith("#newAltTextSave");
+
+        await addImage(2, 3);
+        await page.evaluate(() => window.guesses[2]("The third image"));
+        await page.waitForFunction(
+          sel => document.querySelector(sel).value === "The third image",
+          {},
+          textareaSelector
+        );
+        await closeWith("#newAltTextSave");
+
+        // The second image is compared with its own guess.
+        const editorSelector = getEditorSelector(1);
+        // The third image is above.
+        await page.$eval(`${editorSelector} button.altText.new`, el =>
+          el.click()
+        );
+        await page.waitForSelector("#newAltTextDialog", { visible: true });
+        await page.evaluate(() => {
+          window.telemetry = [];
+        });
+        await closeWith("#newAltTextSave");
+        const { data } = await page.evaluate(() =>
+          window.telemetry.find(
+            details => details.data.action === "pdfjs.image.alt_text.user_edit"
+          )
+        );
+        expect(data.data)
+          .withContext(`In ${browserName}`)
+          .toEqual({ total_words: 1, words_removed: 1, words_added: 1 });
+      }
+    });
   });
 
   describe("New alt-text flow (bug 1920515)", () => {
@@ -1354,6 +1437,31 @@ describe("Stamp Editor", () => {
         await page.waitForSelector("#newAltTextCreateAutomatically", {
           hidden: true,
         });
+      }
+    });
+
+    it("must have the title for an empty alt text after having edited another one", async () => {
+      // Run sequentially to avoid clipboard issues.
+      for (const [, page] of pages) {
+        await switchToStamp(page);
+        const waitForTitle = title =>
+          page.waitForSelector(
+            `#newAltTextTitle[data-l10n-id="pdfjs-editor-new-alt-text-dialog-${title}-label"]`
+          );
+
+        for (let i = 0; i < 2; i++) {
+          await copyImage(
+            page,
+            "../images/firefox_logo.png",
+            getEditorSelector(i)
+          );
+          await page.waitForSelector("#newAltTextDialog", { visible: true });
+          await waitForTitle("add");
+          await page.type("#newAltTextDescriptionTextarea", "Hello");
+          await waitForTitle("edit");
+          await page.click("#newAltTextSave");
+          await page.waitForSelector("#newAltTextDialog", { hidden: true });
+        }
       }
     });
   });

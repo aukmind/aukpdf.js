@@ -289,25 +289,30 @@ class NewAltTextManager {
     this.#toggleLoading(true);
     this.#toggleTitleAndDisclaimer();
 
-    let hasError = false;
+    const editor = this.#currentEditor;
+    let altText,
+      hasError = false;
     try {
       // When calling #mlGuessAltText we don't wait for it, so we must take care
       // that the alt text dialog can have been closed before the response is.
 
-      const altText = await this.#currentEditor.mlGuessAltText(
+      altText = await editor.mlGuessAltText(
         this.#imageData,
         /* updateAltTextData = */ false
       );
-      if (altText) {
-        this.#guessedAltText = altText;
-        this.#wasAILoading = this.#isAILoading;
-        if (this.#isAILoading) {
-          this.#addAltText(altText);
-        }
-      }
     } catch (e) {
       console.error(e);
       hasError = true;
+    }
+    if (editor !== this.#currentEditor) {
+      return;
+    }
+    if (altText) {
+      this.#guessedAltText = altText;
+      this.#wasAILoading = this.#isAILoading;
+      if (this.#isAILoading) {
+        this.#addAltText(altText);
+      }
     }
 
     this.#toggleLoading(false);
@@ -382,7 +387,6 @@ class NewAltTextManager {
     this.#firstTime = firstTime;
     const { mlManager } = uiManager;
     const hasAI = !!mlManager;
-    this.#toggleTitleAndDisclaimer();
 
     if (mlManager && !mlManager.isReady("altText")) {
       if (mlManager.hasProgress) {
@@ -402,6 +406,8 @@ class NewAltTextManager {
 
     ({ altText: this.#previousAltText } = editor.altTextData);
     this.#textarea.value = this.#previousAltText ?? "";
+    this.#guessedAltText = editor.guessedAltText;
+    this.#toggleTitleAndDisclaimer();
 
     // TODO: get this value from Firefox
     //   (https://bugzilla.mozilla.org/show_bug.cgi?id=1908184)
@@ -508,7 +514,6 @@ class NewAltTextManager {
       altText,
       decorative: false,
     };
-    this.#currentEditor.altTextData.guessedAltText = this.#guessedAltText;
 
     if (this.#guessedAltText && this.#guessedAltText !== altText) {
       const guessedWords = this.#extractWords(this.#guessedAltText);
