@@ -479,7 +479,7 @@ class XRef {
       return skipped;
     }
     const gEndobjRegExp =
-      /\b(endobj(?=\d)|(?:endobj|\d+\s+\d+\s+obj|xref|trailer\s*<<)\b)/g;
+      /\b(endobj(?=\d)|trailer\s*<<|(?:endobj|\d+\s+\d+\s+obj|xref)\b)/g;
     const gTrailerRegExp = /trailer|\b\d+\s+\d+\s+obj\b/g;
     const gStartxrefRegExp = /\b(startxref|\d+\s+\d+\s+obj)\b/g;
     const objRegExp = /(\d+)\s+(\d+)\s+obj\b/y;

@@ -168,6 +168,21 @@ describe("document", function () {
         data.indexOf(`${count} 0 obj`)
       );
     });
+
+    it("finds a trailer after an object without endobj", function () {
+      for (const trailer of ["trailer <<", "trailer\n<<\n", "trailer<<"]) {
+        const data =
+          "%PDF-1.4\n" +
+          "1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n" +
+          "2 0 obj\n<</Type/Pages/Count 0/Kids[]>>\n" +
+          `${trailer}/Size 3/Root 1 0 R>>\n`;
+        const xref = new XRef(new StringStream(data), {});
+
+        expect(xref.indexObjects().getRaw("Root"))
+          .withContext(trailer)
+          .toEqual(Ref.get(1, 0));
+      }
+    });
   });
 
   describe("PDFDocument", function () {
