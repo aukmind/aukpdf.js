@@ -82,24 +82,40 @@ class AnnotationEditorParams {
             value,
           });
           // Show them in the toolbar.
+          const details =
+            type === INK_BOTH
+              ? [
+                  [INK_COLOR, value.color],
+                  [INK_OPACITY, value.opacity],
+                ]
+              : [[type, value]];
+          const isInternal = typeof type === "string";
           eventBus.dispatch("annotationeditorparamschanged", {
             source: this,
-            details:
-              type === INK_BOTH
-                ? [
-                    [INK_COLOR, value.color],
-                    [INK_OPACITY, value.opacity],
-                  ]
-                : [[type, value]],
+            details: isInternal ? [] : details,
+            _details: isInternal ? details : [],
           });
         }
       },
       { once: true, ...internalOpt }
     );
+
+    let uiManager = null;
     eventBus.on(
-      "annotationeditordefaultchanged",
+      "annotationeditoruimanager",
+      evt => (uiManager = evt.uiManager),
+      internalOpt
+    );
+    eventBus.on(
+      "switchannotationeditorparams",
       ({ type, value }) => {
-        if (type === AnnotationEditorParamsType.HIGHLIGHT_SHOW_ALL) {
+        if (
+          !uiManager ||
+          type === AnnotationEditorParamsType.CREATE ||
+          type === AnnotationEditorParamsType.HIGHLIGHT_SHOW_ALL ||
+          // Only the selected editors are changed, except for the ink shape.
+          (uiManager.hasSelection && type !== InternalParamsType.INK_SHAPE)
+        ) {
           return;
         }
         defaults[type] = value;
@@ -236,8 +252,8 @@ class AnnotationEditorParams {
 
     eventBus.on(
       "annotationeditorparamschanged",
-      evt => {
-        for (const [type, value] of evt.details) {
+      ({ details, _details = [] }) => {
+        for (const [type, value] of [...details, ..._details]) {
           switch (type) {
             case AnnotationEditorParamsType.FREETEXT_SIZE:
               editorFreeTextFontSize.value = value;

@@ -14,6 +14,10 @@
  */
 
 import {
+  AnnotationEditorParamsType,
+  AnnotationEditorType,
+} from "../../src/shared/util.js";
+import {
   awaitPromise,
   clearEditors,
   closePages,
@@ -53,7 +57,6 @@ import {
   waitForTimeout,
   withPages,
 } from "./test_utils.mjs";
-import { AnnotationEditorType } from "../../src/shared/util.js";
 import { ERASER_MODE } from "../../src/shared/internal_params.js";
 import fs from "fs";
 import nodePath from "path";
@@ -2888,6 +2891,82 @@ describe("Straight lines with the shift key (issue 19931)", () => {
 });
 
 describe("Settings of the tools (issue 20025)", () => {
+  it("must only send the types of the public API to the listeners", async () => {
+    const pages = await loadAndWait(
+      "empty.pdf",
+      ".annotationEditorLayer",
+      null,
+      {
+        eventBusSetup: eventBus => {
+          window.receivedTypes = [];
+          eventBus.on("annotationeditorparamschanged", ({ details }) => {
+            window.receivedTypes.push(...details.map(([type]) => type));
+          });
+          eventBus.on("annotationeditordefaultchanged", () => {
+            window.receivedTypes.push("default");
+          });
+        },
+      }
+    );
+    try {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await switchToEditor("Ink", page);
+          await page.select("#editorInkShape", "arrow");
+          const types = await page.evaluate(() => window.receivedTypes);
+          expect(types)
+            .withContext(`In ${browserName}`)
+            .toContain(AnnotationEditorParamsType.INK_THICKNESS);
+          expect(types.filter(type => typeof type !== "number"))
+            .withContext(`In ${browserName}`)
+            .toEqual([]);
+        })
+      );
+    } finally {
+      await closePages(pages);
+    }
+  });
+
+  it("must not be changed by the settings of a selected editor", async () => {
+    await withPages(
+      "empty.pdf",
+      ".annotationEditorLayer",
+      async (browserName, page) => {
+        const setThickness = value =>
+          page.$eval(
+            "#editorInkThickness",
+            (el, val) => {
+              el.value = val;
+              el.dispatchEvent(new Event("input"));
+            },
+            value
+          );
+        const getStored = () =>
+          page.evaluate(
+            type =>
+              JSON.parse(localStorage.getItem("pdfjs.editorParams"))?.[type],
+            AnnotationEditorParamsType.INK_THICKNESS
+          );
+        await switchToEditor("Ink", page);
+        await setThickness(7);
+        const { x, y } = await getRect(page, ".annotationEditorLayer");
+        await page.mouse.move(x + 100, y + 100);
+        await page.mouse.down();
+        await page.mouse.move(x + 200, y + 200);
+        await page.mouse.up();
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".inkEditor.selectedEditor");
+        await setThickness(12);
+        await waitForSerialized(page, 1);
+        const { thickness } = await getFirstSerialized(page);
+        expect(thickness).withContext(`In ${browserName}`).toEqual(12);
+        expect(await getStored())
+          .withContext(`In ${browserName}`)
+          .toEqual(7);
+      }
+    );
+  });
+
   it("must be kept after a reload", async () => {
     await withPages(
       "empty.pdf",

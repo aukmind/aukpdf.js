@@ -2123,10 +2123,17 @@ class AnnotationEditorUIManager {
     }
   }
 
-  #dispatchUpdateUI(details) {
+  #dispatchUpdateUI(allDetails) {
+    const details = [];
+    const _details = [];
+    for (const detail of allDetails) {
+      // The types of `InternalParamsType` are strings.
+      (typeof detail[0] === "string" ? _details : details).push(detail);
+    }
     this._eventBus.dispatch("annotationeditorparamschanged", {
       source: this,
       details,
+      _details, // Only for our viewer, pdf.js doesn't have these types.
     });
   }
 
@@ -2462,11 +2469,6 @@ class AnnotationEditorUIManager {
       for (const editorType of this.#editorTypes) {
         editorType.updateDefaultParams(type, value);
       }
-      this._eventBus.dispatch("annotationeditordefaultchanged", {
-        source: this,
-        type,
-        value,
-      });
     }
   }
 
