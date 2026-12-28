@@ -2829,6 +2829,8 @@ class PartialEvaluator {
               }
               textLayerFonts?.addGlyph(font, space ? " " : unicode, extent);
             }
+          } else {
+            textExtraction.skippedGlyphCount++;
           }
         }
         advanceTextMatrix((advance * fontSize) / 1000 + spacing, vertical);
@@ -3111,7 +3113,7 @@ class PartialEvaluator {
 
                 // Collect the preceding text before parsing the /Form XObject.
                 collectTextContent();
-                const { chunkCount } = textExtraction;
+                const { chunkCount, skippedGlyphCount } = textExtraction;
 
                 self
                   .getTextContent({
@@ -3138,7 +3140,11 @@ class PartialEvaluator {
                     structActualTexts,
                   })
                   .then(function () {
-                    if (textExtraction.chunkCount === chunkCount) {
+                    // Glyphs outside the page can be visible in another use.
+                    if (
+                      textExtraction.chunkCount === chunkCount &&
+                      textExtraction.skippedGlyphCount === skippedGlyphCount
+                    ) {
                       emptyXObjectCache.set(name, dict.objId, true);
                     }
                     resolveXObject();

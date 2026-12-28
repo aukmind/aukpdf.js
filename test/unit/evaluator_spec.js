@@ -547,6 +547,29 @@ describe("evaluator", function () {
       return markers;
     }
 
+    it("should find a form whose first use is outside the page", async function () {
+      const loadingTask = getDocument({
+        data: buildTextPdf(
+          "q 1 0 0 1 -5000 0 cm /Label Do Q /Label Do /Label Do",
+          {
+            resources: "/XObject << /Label 6 0 R >>",
+            objects: [
+              streamObject(
+                "BT /F1 10 Tf 20 20 Td (Label) Tj ET",
+                "/Type /XObject /Subtype /Form /BBox [0 0 200 200] " +
+                  "/Resources << /Font << /F1 5 0 R >> >>"
+              ),
+            ],
+          }
+        ),
+        standardFontDataUrl: STANDARD_FONT_DATA_URL,
+      });
+      const page = await (await loadingTask.promise).getPage(1);
+      const { items } = await page.getTextContent();
+      expect(items.map(({ str }) => str).join("")).toEqual("LabelLabel");
+      await loadingTask.destroy();
+    });
+
     const end = "endMarkedContent";
     const nestedMarkers = ["Artifact", "Inner", end, end];
 

@@ -3186,6 +3186,9 @@ class TextExtraction {
   // The number of chunks collected during evaluation.
   chunkCount = 0;
 
+  // The number of glyphs without text, e.g. since they're outside of the page.
+  skippedGlyphCount = 0;
+
   /**
    * @param {object | null} sink - Receives the text content, if any.
    * @param {object} [options]
