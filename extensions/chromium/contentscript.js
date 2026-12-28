@@ -53,7 +53,11 @@ function isBlocked(url) {
 }
 
 document.addEventListener("animationstart", onAnimationStart, true);
-if (document.contentType === "application/pdf") {
+if (
+  document.contentType === "application/pdf" &&
+  // Let Chrome display the PDF, with its button to save the file.
+  !document.URL.includes("pdfjs.action=download")
+) {
   isAutomaticPdfOpeningEnabled().then(enabled => {
     if (enabled) {
       chrome.runtime.sendMessage(
