@@ -217,6 +217,31 @@ describe("PDFPresentationMode", () => {
       );
     });
 
+    it("must prevent the browser gestures when swiping", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await enterPresentationMode(page);
+
+          const prevented = await page.$eval(".page", el => {
+            const touch = type => {
+              const event = new Event(type, {
+                bubbles: true,
+                cancelable: true,
+              });
+              event.touches = [{ pageX: 100, pageY: 100 }];
+              el.dispatchEvent(event);
+              return event.defaultPrevented;
+            };
+            touch("touchstart");
+            return touch("touchmove");
+          });
+          expect(prevented).withContext(`In ${browserName}`).toBeTrue();
+
+          await exitPresentationMode(page, browserName);
+        })
+      );
+    });
+
     it("check that clicking on internal links work in presentation mode", async () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {

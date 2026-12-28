@@ -383,7 +383,10 @@ class PDFPresentationMode {
       signal,
     });
     window.addEventListener("touchstart", touchSwipeBind, { signal });
-    window.addEventListener("touchmove", touchSwipeBind, { signal });
+    window.addEventListener("touchmove", touchSwipeBind, {
+      passive: false,
+      signal,
+    });
     window.addEventListener("touchend", touchSwipeBind, { signal });
   }
 
