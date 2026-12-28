@@ -2472,25 +2472,21 @@ describe("Reorganize Pages View", () => {
   });
 
   describe("Print the selected pages (issue 21958)", () => {
-    let pages;
-
-    beforeEach(async () => {
-      pages = await loadAndWait(
-        "page_with_number.pdf",
-        `.page[data-page-number = "1"] .endOfContent`,
-        "page-fit",
-        {
+    const withPrinting = (file, selector, callback) =>
+      withPages(file, selector, callback, {
+        zoom: "page-fit",
+        setups: {
           earlySetup: () => {
-            window.print = () => {};
+            window.print = () => {
+              window.printedTexts = Array.from(
+                document.querySelectorAll("#printContainer .xfaPrintedPage"),
+                el => el.textContent
+              );
+            };
           },
         },
-        { enableSplitMerge: true }
-      );
-    });
-
-    afterEach(async () => {
-      await closePages(pages);
-    });
+        options: { enableSplitMerge: true },
+      });
 
     async function print(page, action) {
       const printed = await createPromise(page, resolve => {
@@ -2539,8 +2535,10 @@ describe("Reorganize Pages View", () => {
     }
 
     it("must print these pages only, then all of them", async () => {
-      await Promise.all(
-        pages.map(async ([browserName, page]) => {
+      await withPrinting(
+        "page_with_number.pdf",
+        `.page[data-page-number = "1"] .endOfContent`,
+        async (browserName, page) => {
           await waitForThumbnailVisible(page, 1);
           await page.waitForFunction(
             () => window.PDFViewerApplication.pdfViewer.pageViewsReady
@@ -2573,30 +2571,15 @@ describe("Reorganize Pages View", () => {
           expect(await print(page, () => printSelected(page)))
             .withContext(`In ${browserName}`)
             .toEqual({ refs: [allRefs[3]], count: 1 });
-        })
+        }
       );
     });
 
     it("must print these pages of a XFA form only", async () => {
-      await closePages(pages);
-      pages = await loadAndWait(
+      await withPrinting(
         "xfa_filled_imm1344e.pdf",
         ".xfaLayer",
-        "page-fit",
-        {
-          earlySetup: () => {
-            window.print = () => {
-              window.printedTexts = Array.from(
-                document.querySelectorAll("#printContainer .xfaPrintedPage"),
-                el => el.textContent
-              );
-            };
-          },
-        },
-        { enableSplitMerge: true }
-      );
-      await Promise.all(
-        pages.map(async ([browserName, page]) => {
+        async (browserName, page) => {
           await waitForThumbnailVisible(page, 1);
           await print(page, () => waitAndClick(page, "#printButton"));
           const all = await page.evaluate(() => window.printedTexts);
@@ -2606,7 +2589,7 @@ describe("Reorganize Pages View", () => {
           expect(await page.evaluate(() => window.printedTexts))
             .withContext(`In ${browserName}`)
             .toEqual([all[1]]);
-        })
+        }
       );
     });
   });
