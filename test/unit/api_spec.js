@@ -11037,6 +11037,21 @@ have written that much by now. So, here’s to squashing bugs.`);
       canvasFactory.destroy(canvasAndCtx);
     });
 
+    it("rejects without a viewport, and can still be cleaned up", async function () {
+      const loadingTask = getDocument(basicApiGetDocumentParams);
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+      const { canvasFactory } = pdfDoc;
+      const canvasAndCtx = canvasFactory.create(10, 10);
+
+      const renderTask = pdfPage.render({ canvas: canvasAndCtx.canvas });
+      await expectAsync(renderTask.promise).toBeRejected();
+      expect(() => pdfPage.cleanup()).not.toThrow();
+
+      canvasFactory.destroy(canvasAndCtx);
+      await expectAsync(loadingTask.destroy()).toBeResolved();
+    });
+
     it("rejects when a Type3 glyph throws while recording", async function () {
       if (isNodeJS) {
         pending("CanvasRenderingContext2D is not supported in Node.js.");

@@ -1683,6 +1683,7 @@ class PDFPageProxy {
     const intentPrint = !!(renderingIntent & RenderingIntentFlag.PRINT);
     const imageScale =
       (!intentPrint &&
+        _imageOutputScale &&
         viewport.scale * viewport.userUnit * _imageOutputScale) ||
       Infinity;
     if (!(imageScale <= intentState.imageScale)) {
