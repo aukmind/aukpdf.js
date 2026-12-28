@@ -1759,7 +1759,16 @@ class PartialEvaluator {
   }
 
   async parseMarkedContentProps(contentProperties, resources) {
-    return parseMarkedContentProps(this.xref, contentProperties, resources);
+    try {
+      return parseMarkedContentProps(this.xref, contentProperties, resources);
+    } catch (reason) {
+      if (this.options.ignoreErrors) {
+        // Keep the content visible.
+        warn(`parseMarkedContentProps - ignoring errors: "${reason}".`);
+        return null;
+      }
+      throw reason;
+    }
   }
 
   async getOperatorList({
@@ -2401,30 +2410,9 @@ class PartialEvaluator {
             }
             if (args[0].name === "OC") {
               next(
-                self
-                  .parseMarkedContentProps(args[1], resources)
-                  .then(data => {
-                    operatorList.addOp(OPS.beginMarkedContentProps, [
-                      "OC",
-                      data,
-                    ]);
-                  })
-                  .catch(reason => {
-                    if (reason instanceof AbortException) {
-                      return;
-                    }
-                    if (self.options.ignoreErrors) {
-                      warn(
-                        `getOperatorList - ignoring beginMarkedContentProps: "${reason}".`
-                      );
-                      operatorList.addOp(OPS.beginMarkedContentProps, [
-                        "OC",
-                        null,
-                      ]);
-                      return;
-                    }
-                    throw reason;
-                  })
+                self.parseMarkedContentProps(args[1], resources).then(data => {
+                  operatorList.addOp(OPS.beginMarkedContentProps, ["OC", data]);
+                })
               );
               return;
             }

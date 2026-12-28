@@ -99,7 +99,12 @@ function parseMarkedContentProps(xref, contentProperties, resources) {
       const groupIds = [];
       if (Array.isArray(optionalContentGroups)) {
         for (const ocg of optionalContentGroups) {
-          groupIds.push(ocg.toString());
+          if (ocg instanceof Ref) {
+            groupIds.push(ocg.toString());
+          }
+        }
+        if (groupIds.length === 0) {
+          return null; // Without groups the dictionary has no effect.
         }
       } else {
         // Dictionary, just use the obj id.

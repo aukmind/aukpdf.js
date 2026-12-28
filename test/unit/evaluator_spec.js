@@ -388,6 +388,46 @@ describe("evaluator", function () {
       ]);
     });
 
+    it("should draw a form and an image with invalid optional content", async function () {
+      const OC = Name.get("Missing");
+      const image = new Stream([0]);
+      image.dict = makeDict({
+        Subtype: Name.get("Image"),
+        Width: 1,
+        Height: 1,
+        OC,
+      });
+      const { fnArray } = await runTolerantCheck("/F Do /Im Do", {
+        XObject: makeDict({ F: makeForm("3 w", { OC }), Im: image }),
+      });
+      expect(fnArray).toEqual([
+        OPS.beginMarkedContentProps,
+        OPS.paintFormXObjectBegin,
+        OPS.setLineWidth,
+        OPS.paintFormXObjectEnd,
+        OPS.endMarkedContent,
+        OPS.dependency,
+        OPS.beginMarkedContentProps,
+        OPS.paintImageXObject,
+        OPS.endMarkedContent,
+      ]);
+    });
+
+    it("should ignore a membership dictionary without groups", async function () {
+      const group = Ref.get(5, 0);
+      const getProps = async OCGs => {
+        const { argsArray } = await runTolerantCheck("/OC /M BDC EMC", {
+          Properties: makeDict({
+            M: makeDict({ Type: Name.get("OCMD"), OCGs }),
+          }),
+        });
+        return argsArray[0][1];
+      };
+      expect(await getProps([])).toBeNull();
+      expect(await getProps([null])).toBeNull();
+      expect((await getProps([null, group])).ids).toEqual(["5R"]);
+    });
+
   });
 
   describe("thread control", function () {
