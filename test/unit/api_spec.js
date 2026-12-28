@@ -15120,6 +15120,7 @@ small scripts as well as for`);
       await expectAsync(
         pdfDoc.extractPages([{ document: null, includePages: () => null.x }])
       ).toBeRejected();
+      expect(await pdfDoc.extractPages(null)).toBeNull();
       expect(onResetModified).not.toHaveBeenCalled();
 
       await pdfDoc.extractPages([{ document: null, includePages: [0] }]);

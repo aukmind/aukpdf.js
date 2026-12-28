@@ -3103,7 +3103,9 @@ class WorkerTransport {
     return this.messageHandler
       .sendWithPromise(action, data, transfer)
       .then(result => {
-        this.annotationStorage.resetModified();
+        if (result) {
+          this.annotationStorage.resetModified();
+        }
         return result;
       })
       .finally(() => {

@@ -2943,10 +2943,9 @@ const PDFViewerApplication = {
       }
     }
     if (!modifiedPdfBytes) {
-      console.error(
+      throw new Error(
         "Something wrong happened when saving the edited PDF.\nPlease file a bug."
       );
-      return;
     }
     this.downloadManager.download(
       modifiedPdfBytes,
