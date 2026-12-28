@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-import { closePages, FSI, loadAndWait, PDI } from "./test_utils.mjs";
+import { closePages, FSI, loadAndWait, PDI, withPages } from "./test_utils.mjs";
 import fs from "fs/promises";
 
 const FIELDS = [
@@ -284,6 +284,34 @@ describe("PDFDocumentProperties", () => {
 
           await closeDocumentProperties(page);
         })
+      );
+    });
+  });
+
+  describe("Document replaced while the dialog is loading", () => {
+    it("must not show the properties of the previous document", async () => {
+      await withPages(
+        "basicapi.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const author = await page.evaluate(async () => {
+            const app = window.PDFViewerApplication;
+            const { pdfDocument, pdfDocumentProperties } = app;
+            const metadata = await pdfDocument.getMetadata();
+            const { promise, resolve } = Promise.withResolvers();
+            pdfDocument.getMetadata = () => promise;
+
+            const opened = pdfDocumentProperties.open();
+            await new Promise(r => {
+              setTimeout(r, 100);
+            });
+            await app.open({ url: "/test/pdfs/empty.pdf" });
+            resolve(metadata);
+            await opened;
+            return document.getElementById("authorField").textContent;
+          });
+          expect(author).withContext(`In ${browserName}`).toEqual("-");
+        }
       );
     });
   });

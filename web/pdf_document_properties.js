@@ -114,6 +114,10 @@ class PDFDocumentProperties {
       this.overlayManager.open(this.dialog),
       this._dataAvailableCapability.promise,
     ]);
+    const { pdfDocument } = this;
+    if (!pdfDocument) {
+      return; // The document was closed while the dialog opened.
+    }
     const currentPageNumber = this._currentPageNumber;
     const pagesRotation = this._pagesRotation;
 
@@ -136,8 +140,8 @@ class PDFDocumentProperties {
       { info, metadata, /* contentDispositionFilename, */ contentLength },
       pageSize,
     ] = await Promise.all([
-      this.pdfDocument.getMetadata(),
-      this.pdfDocument.getPage(currentPageNumber).then(
+      pdfDocument.getMetadata(),
+      pdfDocument.getPage(currentPageNumber).then(
         pdfPage => this.#parsePageSize(pdfPage, pagesRotation),
         reason => {
           console.error(
@@ -148,6 +152,9 @@ class PDFDocumentProperties {
         }
       ),
     ]);
+    if (pdfDocument !== this.pdfDocument) {
+      return; // The document was closed while the properties resolved.
+    }
 
     this.#fieldData = Object.freeze({
       fileName: this._fileNameLookup(),
@@ -177,8 +184,8 @@ class PDFDocumentProperties {
 
     // Get the correct fileSize, since it may not have been available
     // or could potentially be wrong.
-    const { length } = await this.pdfDocument.getDownloadInfo();
-    if (contentLength === length) {
+    const { length } = await pdfDocument.getDownloadInfo();
+    if (contentLength === length || pdfDocument !== this.pdfDocument) {
       return; // The fileSize has already been correctly set.
     }
     const data = Object.assign(Object.create(null), this.#fieldData);
