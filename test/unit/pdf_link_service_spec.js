@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { EventBus } from "../../web/event_utils.js";
 import { isNodeJS } from "../../src/shared/util.js";
 import { PDFLinkService } from "../../web/pdf_link_service.js";

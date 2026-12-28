@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { createIdFactory } from "./test_utils.js";
 import { getFontSubstitution } from "../../src/core/font_substitutions.js";
 

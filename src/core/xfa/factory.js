@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { $globalData, $toPages } from "./symbol_utils.js";
 import { getGroupChoices, serializeForm } from "./form.js";
 import { Binder } from "./bind.js";

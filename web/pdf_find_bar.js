@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { FindState } from "./pdf_find_controller.js";
 import { toggleExpandedBtn } from "./ui_utils.js";
 

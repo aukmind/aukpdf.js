@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 /* eslint-disable no-console */
 
 import { TEST_PASSED, TEST_UNEXPECTED_FAIL } from "../color_utils.mjs";

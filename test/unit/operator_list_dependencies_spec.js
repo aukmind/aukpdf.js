@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { getDocument, PDFPageProxy } from "../../src/display/api.js";
 import { buildGetDocumentParams } from "./test_utils.js";
 import { PixelsPerInch } from "../../src/display/display_utils.js";

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { AbortException, RenderingIntentFlag } from "../../src/shared/util.js";
 import { getDocument, PDFWorker } from "../../src/display/api.js";
 import { buildGetDocumentParams } from "./test_utils.js";

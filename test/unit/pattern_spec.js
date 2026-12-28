@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { Dict, Name } from "../../src/core/primitives.js";
 import { getTilingPatternIR, Pattern } from "../../src/core/pattern.js";
 import {

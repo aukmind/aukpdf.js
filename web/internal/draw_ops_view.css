@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+/* Modified in aukpdf.js, a fork of PDF.js: see README.md. */
+
 /* Hidden color-picker input reused by all color swatches. */
 .color-picker-input {
   position: fixed;

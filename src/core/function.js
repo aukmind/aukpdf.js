@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { bytesToString, FormatError, info, shadow } from "../shared/util.js";
 import { Dict, Ref } from "./primitives.js";
 import { BaseStream } from "./base_stream.js";

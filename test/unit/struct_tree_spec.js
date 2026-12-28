@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { AnnotationEditorType, bytesToString } from "../../src/shared/util.js";
 import {
   assemblePdf,

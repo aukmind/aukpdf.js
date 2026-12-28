@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 /**
  * NOTE: The L10n-implementations should use lowercase language-codes
  *       internally.

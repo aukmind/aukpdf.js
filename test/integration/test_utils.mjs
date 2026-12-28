@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import fs from "fs";
 import { mergeCoverageIntoGlobal } from "../coverage_utils.js";

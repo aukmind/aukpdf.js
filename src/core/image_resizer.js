@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { FeatureTest, ImageKind, shadow, warn } from "../shared/util.js";
 import { convertToRGBA } from "../shared/image_utils.js";
 import { MAX_INT_32 } from "./core_utils.js";

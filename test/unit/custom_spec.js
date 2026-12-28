@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { buildGetDocumentParams } from "./test_utils.js";
 import { FontLoader } from "../../src/display/font_loader.js";
 import { getDocument } from "../../src/display/api.js";

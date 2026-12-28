@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { noContextMenu, stopEvent } from "../dom_utils.js";
 
 // Must be in sync with --editor-toolbar-vert-offset.

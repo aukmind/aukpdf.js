@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { isNodeJS, stringToBytes } from "../../src/shared/util.js";
 import { Stream, StringStream } from "../../src/core/stream.js";
 import { Ascii85Stream } from "../../src/core/ascii_85_stream.js";

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { Name } from "./primitives.js";
 import { stringToBytes } from "../shared/util.js";
 

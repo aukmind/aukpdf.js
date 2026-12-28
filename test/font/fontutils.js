@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 async function postFont(path, data) {
   const response = await fetch(path, {
     method: "POST",

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { Dict, Name, Ref } from "../../src/core/primitives.js";
 import { BoundedXRefMock } from "./test_utils.js";
 import { Catalog } from "../../src/core/catalog.js";

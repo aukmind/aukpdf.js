@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { Dict, Ref } from "../../src/core/primitives.js";
 import { NameTree, NumberTree } from "../../src/core/name_number_tree.js";
 import { FormatError } from "../../src/shared/util.js";

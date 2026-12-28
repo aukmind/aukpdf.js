@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { $buildXFAObject, NamespaceIds } from "./namespaces.js";
 import { $namespaceId, $nodeName, $onChildCheck } from "./symbol_utils.js";
 import { XFAObject, XFAObjectArray } from "./xfa_object.js";

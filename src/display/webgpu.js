@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { FeatureTest } from "../shared/util.js";
 
 // WGSL shader for Gouraud-shaded triangle mesh rasterization.

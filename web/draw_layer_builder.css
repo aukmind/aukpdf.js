@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+/* Modified in aukpdf.js, a fork of PDF.js: see README.md. */
+
 /* A rotated editor layer is a stacking context, so the drawings can't be stacked
  * with its editors: keep them below. */
 .page:has(

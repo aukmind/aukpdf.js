@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { AnnotationEditorType, AnnotationPrefix } from "../../shared/util.js";
 import { ColorScheme, SupportedImageMimeTypes } from "../dom_utils.js";
 import { AnnotationEditor } from "./editor.js";

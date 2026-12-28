@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { InkDrawOutline, pointsToLine } from "./inkdraw.js";
 import { noopFn, Util, warn } from "../../../shared/util.js";
 import { ContourDrawOutline } from "./contour.js";

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { DefaultBinaryDataFactory, WASM_URL, XRefMock } from "./test_utils.js";
 import { Dict, Name } from "../../src/core/primitives.js";
 import {

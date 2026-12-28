@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { ImageKind, OPS } from "pdfjs-lib";
 import { makePathFromDrawOPS } from "pdfjs/display/display_utils.js";
 import { MultilineView } from "./multiline_view.js";

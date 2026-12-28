@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 if (typeof PDFJSDev === "undefined" || PDFJSDev.test("GENERIC")) {
   var compatParams = new Map(); // eslint-disable-line no-var
   const { maxTouchPoints, platform, userAgent } = navigator;

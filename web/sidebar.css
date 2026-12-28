@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+/* Modified in aukpdf.js, a fork of PDF.js: see README.md. */
+
 .sidebar {
   --sidebar-bg-color: var(--background-color-box, light-dark(#fff, #23222b));
   --sidebar-border-color: light-dark(

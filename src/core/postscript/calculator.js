@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { buildPostScriptJsFunction } from "./js_evaluator.js";
 import { buildPostScriptWasmFunction } from "./wasm_compiler.js";
 import { warn } from "../../shared/util.js";

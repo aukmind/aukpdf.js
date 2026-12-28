@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+/* Modified in aukpdf.js, a fork of PDF.js: see README.md. */
+
 @import url(pdf_viewer.css);
 @import url(annotation_editor_layer_builder-geckoview.css);
 

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { BaseDownloadManager } from "./base_download_manager.js";
 import { createValidAbsoluteUrl } from "pdfjs-lib";
 

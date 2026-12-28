@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { F32_BBOX_INIT, Util } from "../../../shared/util.js";
 import { InputSmoother } from "./input_smoother.js";
 import { MathClamp } from "../../../shared/proposals.js";

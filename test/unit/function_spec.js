@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { FunctionType, PDFFunctionFactory } from "../../src/core/function.js";
 import { Stream, StringStream } from "../../src/core/stream.js";
 import { Dict } from "../../src/core/primitives.js";

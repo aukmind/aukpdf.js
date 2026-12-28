@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 // Used to compare floats: there is no exact equality due to rounding errors.
 const PRECISION = 1e-1;
 

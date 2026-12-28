@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { CMap, CMapFactory, IdentityCMap } from "../../src/core/cmap.js";
 import {
   CMAP_URL,

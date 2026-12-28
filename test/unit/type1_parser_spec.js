@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { bytesToString, stringToBytes } from "../../src/shared/util.js";
 import { Stream, StringStream } from "../../src/core/stream.js";
 import { CFFParser } from "../../src/core/cff_parser.js";

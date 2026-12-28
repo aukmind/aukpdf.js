@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { computeLuminance, getRGB, getRGBA } from "./display_utils.js";
 import {
   FeatureTest,

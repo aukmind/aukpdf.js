@@ -12,6 +12,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
 /* Copyright 1996-2003 Glyph & Cog, LLC
  *
  * The flate stream implementation contained in this file is a JavaScript port

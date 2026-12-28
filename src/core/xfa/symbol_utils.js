@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 // We use these symbols to avoid name conflict between tags
 // and properties/methods names.
 const $acceptWhitespace = Symbol();

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { stringToBytes, Util, warn } from "../shared/util.js";
 
 function isAscii(str) {

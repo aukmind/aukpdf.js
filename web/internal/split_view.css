@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+/* Modified in aukpdf.js, a fork of PDF.js: see README.md. */
+
 /* Hide the resizer automatically when the adjacent panel is not visible. */
 .spc-container > .spc-resizer:has(+ [hidden]),
 .spc-container > [hidden] + .spc-resizer {

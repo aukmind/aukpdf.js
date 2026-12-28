@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 /**
  * PLEASE NOTE: This file is currently imported in both the `../display/` and
  *              `../scripting_api/` folders, hence be EXTREMELY careful about

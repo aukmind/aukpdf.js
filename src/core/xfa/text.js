@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { selectFont } from "./fonts.js";
 
 const WIDTH_FACTOR = 1.02;

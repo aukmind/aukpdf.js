@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+/* Modified in aukpdf.js, a fork of PDF.js: see README.md. */
+
 .textLayer {
   --layer-zoom: var(--total-scale-factor, 1);
   /* Keep highlight decorations and debug borders independent of PDF zoom. */

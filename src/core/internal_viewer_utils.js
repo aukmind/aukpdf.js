@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { Cmd, Dict, EOF, Name, Ref } from "./primitives.js";
 import { Lexer, Parser } from "./parser.js";
 import { OPS, shadow } from "../shared/util.js";

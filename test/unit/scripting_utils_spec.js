@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { ColorConverters } from "../../src/shared/scripting_utils.js";
 
 describe("scripting_utils", function () {

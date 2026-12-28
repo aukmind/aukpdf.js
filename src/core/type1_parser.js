@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { Util, warn } from "../shared/util.js";
 import { getEncoding } from "./encodings.js";
 import { isWhiteSpace } from "./core_utils.js";

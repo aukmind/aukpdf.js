@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { DateFormats, TimeFormats } from "../shared/scripting_utils.js";
 import { NumberSeparators, Util } from "./util.js";
 import { GlobalConstants } from "./constants.js";

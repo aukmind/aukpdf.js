@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { $globalData, $toPages } from "../../src/core/xfa/symbol_utils.js";
 import { FontFinder, getMetrics } from "../../src/core/xfa/fonts.js";
 import { getMeasurement, getRelevant } from "../../src/core/xfa/utils.js";

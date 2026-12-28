@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { BaseException, shadow } from "../shared/util.js";
 import { WasmImage } from "./wasm_image.js";
 

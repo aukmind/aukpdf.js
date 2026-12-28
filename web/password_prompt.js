@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 /** @typedef {import("./overlay_manager.js").OverlayManager} OverlayManager */
 
 import { createPromiseCapability, PasswordResponses } from "pdfjs-lib";

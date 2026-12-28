@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { AnnotationEditorType, isNodeJS } from "../../src/shared/util.js";
 import { PDFPageViewBuffer, PDFViewer } from "../../web/pdf_viewer.js";
 import { ScrollMode, SpreadMode } from "../../web/ui_utils.js";

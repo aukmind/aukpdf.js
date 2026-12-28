@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { addPublicFunctions, makeArr, serializeError } from "./app_utils.js";
 import { createMap, FieldType, getFieldType } from "./common.js";
 import { getOptionIndices } from "../shared/scripting_utils.js";

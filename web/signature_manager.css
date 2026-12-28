@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+/* Modified in aukpdf.js, a fork of PDF.js: see README.md. */
+
 :root {
   --clear-signature-button-icon: url(images/editor-toolbar-delete.svg);
   /* The signature wells are boxes nested in the dialog, i.e. Firefox's

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { isNodeJS, stringToBytes } from "../../src/shared/util.js";
 import { Dict } from "../../src/core/primitives.js";
 import { getJpegImageInfo } from "../../src/core/jpeg_utils.js";

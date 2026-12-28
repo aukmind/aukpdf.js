@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { getDocument, GlobalWorkerOptions, PasswordResponses } from "pdfjs-lib";
 import { PageView } from "./page_view.js";
 import { TreeView } from "./tree_view.js";

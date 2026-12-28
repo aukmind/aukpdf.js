@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+/* Modified in aukpdf.js, a fork of PDF.js: see README.md. */
+
 @import url(toggle_button.css);
 @import url(signature_manager.css);
 @import url(comment_manager.css);

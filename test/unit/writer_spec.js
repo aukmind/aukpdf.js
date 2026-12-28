@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { bytesToString, utf8StringToString } from "../../src/shared/util.js";
 import { Dict, Name, Ref, RefMap } from "../../src/core/primitives.js";
 import {

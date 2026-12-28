@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { ConfigNamespace } from "./config.js";
 import { ConnectionSetNamespace } from "./connection_set.js";
 import { DatasetsNamespace } from "./datasets.js";

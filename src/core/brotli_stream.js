@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { DecodeStream } from "./decode_stream.js";
 import { makeBrotliDecode } from "../../external/brotli/decode.js";
 

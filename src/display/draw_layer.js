@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { makeArr, shadow } from "../shared/util.js";
 import { DOMSVGFactory } from "./svg_factory.js";
 import { getAndDelete } from "../shared/proposals.js";

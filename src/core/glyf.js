@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { FormatError, makeSet, Util } from "../shared/util.js";
 
 const X_SHORT_VECTOR = 1 << 1;

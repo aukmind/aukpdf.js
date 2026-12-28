@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { rotateFraction } from "./dom_utils.js";
 import { Util } from "../shared/util.js";
 

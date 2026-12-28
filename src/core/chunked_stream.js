@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { arrayBuffersToBytes, MissingDataException } from "./core_utils.js";
 import { assert, createPromiseCapability } from "../shared/util.js";
 import { getAndDelete, MathClamp } from "../shared/proposals.js";

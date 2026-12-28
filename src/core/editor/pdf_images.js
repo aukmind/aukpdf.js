@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { Dict, Name } from "../primitives.js";
 import { FeatureTest, noopFn, warn } from "../../shared/util.js";
 import { Stream } from "../stream.js";

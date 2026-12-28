@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { AppOptions, OptionKind } from "../../web/app_options.js";
 import { BasePreferences } from "../../web/preferences.js";
 

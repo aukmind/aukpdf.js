@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { exposeObject, makeArr, makeMap, serializeError } from "./app_utils.js";
 import { createMap } from "./common.js";
 import { FieldInternals } from "./field.js";

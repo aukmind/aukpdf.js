@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { getSoundFormat, soundStreamToWav } from "../../src/core/sound.js";
 import { createSoundDict } from "./test_utils.js";
 import { StringStream } from "../../src/core/stream.js";

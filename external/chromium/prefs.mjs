@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 const prefsMetadata = {
   annotationEditorMode: {
     enum: [-1, 0, 3, 15],

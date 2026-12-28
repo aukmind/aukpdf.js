@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { stopEvent } from "pdfjs-lib";
 
 // Class name of element which can be grabbed.

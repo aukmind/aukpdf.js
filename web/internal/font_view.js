@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 const FONT_HIGHLIGHT_COLOR_KEY = "debugger.fontHighlightColor";
 const DEFAULT_FONT_HIGHLIGHT_COLOR = "#0070c1";
 

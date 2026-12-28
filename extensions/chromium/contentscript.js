@@ -14,6 +14,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 /* globals getAutomaticPdfOpening, onAutomaticPdfOpeningChanged */ // From pdf-opening-preference.js
 
 "use strict";

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { MultilineView } from "./multiline_view.js";
 
 const ARROW_COLLAPSED = "▶";

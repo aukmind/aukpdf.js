@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { FontFaceObject, FontLoader } from "../../src/display/font_loader.js";
 import { buildTextLayerFont } from "../../src/core/text_layer_font.js";
 import { isNodeJS } from "../../src/shared/util.js";

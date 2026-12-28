@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { AnnotationEditor } from "../../src/display/editor/editor.js";
 import { AnnotationStorage } from "../../src/display/annotation_storage.js";
 

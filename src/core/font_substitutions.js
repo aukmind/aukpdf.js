@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { FontFlags, normalizeFontName } from "./fonts_utils.js";
 import { validateFontName } from "./core_utils.js";
 import { warn } from "../shared/util.js";

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 const sandboxBundleSrc = "../../build/generic/build/pdf.sandbox.mjs";
 
 describe("Scripting", function () {

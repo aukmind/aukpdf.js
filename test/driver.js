@@ -12,6 +12,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
 /* globals pdfjsLib, _pdfjsTestingUtils, pdfjsViewer */
 
 import { fetchAndMergeWorkerCoverage } from "./coverage_utils.js";

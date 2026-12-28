@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { benchmark } from "./bench_utils.js";
 import { describe } from "vitest";
 import { openPage } from "./render_utils.js";

@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { BaseException, warn } from "../shared/util.js";
 import { convertRGBToRGBA, grayToRGBA } from "../shared/image_utils.js";
 import { findNextFileMarker, JpegError, readDataBlock } from "./jpeg_utils.js";

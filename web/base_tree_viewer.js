@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { removeNullCharacters } from "./ui_utils.js";
 import { stopEvent } from "pdfjs-lib";
 

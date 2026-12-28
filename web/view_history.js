@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 const DEFAULT_VIEW_HISTORY_CACHE_SIZE = 20;
 
 /**

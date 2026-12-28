@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { shadow, stripPath, warn } from "../shared/util.js";
 import { getRGB } from "./display_utils.js";
 import { PageViewport } from "./page_viewport.js";

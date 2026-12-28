@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+// Modified in aukpdf.js, a fork of PDF.js: see README.md.
+
 import { RenderableView, RenderingStates } from "./renderable_view.js";
 import { RenderingCancelledException, shadow } from "pdfjs-lib";
 
