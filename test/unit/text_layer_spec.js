@@ -895,6 +895,69 @@ describe("textLayer", function () {
     );
   });
 
+  describe("minimum font size", function () {
+    // The browser is measured once, so use a new copy of the module.
+    async function render(TextLayerCopy) {
+      const container = createTextLayerContainer();
+      const textLayer = new TextLayerCopy({
+        textContentSource: {
+          items: [
+            {
+              str: "A",
+              dir: "ltr",
+              width: 12,
+              height: 12,
+              transform: [12, 0, 0, 12, 50, 700],
+              fontName: "f1",
+              hasEOL: false,
+            },
+          ],
+          styles: { f1: { fontFamily: "sans-serif", vertical: false } },
+          lang: null,
+        },
+        container,
+        viewport: createViewport(),
+      });
+      await textLayer.render();
+      const [span] = textLayer.textDivs;
+      const size =
+        parseFloat(getComputedStyle(span).fontSize) * getTextMatrix(span).d;
+      container.remove();
+      return size;
+    }
+
+    afterEach(function () {
+      if (!isNodeJS) {
+        document.body.removeAttribute("style");
+      }
+    });
+
+    it("ignores the zoom and the scale of the page", async function () {
+      for (const [i, style] of [
+        "zoom: 1.5",
+        "transform: scale(1.5)",
+      ].entries()) {
+        // eslint-disable-next-line no-unsanitized/method
+        const { TextLayer: TextLayerCopy } = await import(
+          `../../src/display/text_layer.js?scaled${i}`
+        );
+        document.body.style.cssText = style;
+        expect(await render(TextLayerCopy))
+          .withContext(style)
+          .toBeCloseTo(12, 3);
+      }
+    });
+
+    it("is measured again once the page is displayed", async function () {
+      const { TextLayer: TextLayerCopy } =
+        await import("../../src/display/text_layer.js?hidden");
+      document.body.style.display = "none";
+      expect(await render(TextLayerCopy)).toBeCloseTo(12, 3);
+      document.body.style.display = "";
+      expect(await render(TextLayerCopy)).toBeCloseTo(12, 3);
+    });
+  });
+
   it("positions the text precisely", async function () {
     const viewport = createViewport();
     const { pageWidth, pageX } = viewport.rawDims;

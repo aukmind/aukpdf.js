@@ -468,7 +468,7 @@ class TextLayer {
         : Math.round(fontHeight * 100) / 100;
     // Increase the CSS font size to compensate for the browser minimum and
     // undo the multiplier in the span transform.
-    const fontSizeScale = TextLayer.#minFontSize;
+    const fontSizeScale = TextLayer.#minFontSize ?? 1;
     divStyle.fontSize = `${(fontSize * fontSizeScale) / TextLayer.#textZoom}px`;
     divStyle.fontFamily = fontFamily;
     if (hasTextLayerFont && geom.textLayerLigature) {
@@ -684,15 +684,21 @@ class TextLayer {
     div.style.lineHeight = 1;
     div.style.fontSize = "1px";
     div.style.position = "absolute";
+    // Compare with a fixed width, to ignore a CSS zoom or scale of the page.
+    div.style.width = "100px";
     div.textContent = "X";
     document.body.append(div);
     // In `display:block` elements contain a single line of text,
     // the height matches the line height (which, when set to 1,
     // matches the actual font size).
-    this.#minFontSize = div.getBoundingClientRect().height;
-    // The browser can also enlarge all text, e.g. to follow the OS setting.
-    div.style.fontSize = "100px";
-    this.#textZoom = div.getBoundingClientRect().height / 100;
+    const { width, height } = div.getBoundingClientRect();
+    // Measure again with the next text layer when the page isn't displayed.
+    if (width > 0 && height > 0) {
+      this.#minFontSize = (100 * height) / width;
+      // The browser can also enlarge all text, e.g. to follow the OS setting.
+      div.style.fontSize = "100px";
+      this.#textZoom = div.getBoundingClientRect().height / width;
+    }
     div.remove();
   }
 
