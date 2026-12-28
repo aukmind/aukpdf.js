@@ -845,6 +845,9 @@ class StampEditor extends AnnotationEditor {
       isSvg: this.#isSvg,
     });
     this.addComment(serialized);
+    const { decorative, altText } = this.serializeAltText(false) || {};
+    const figure =
+      !decorative && altText ? { type: "Figure", alt: altText } : null;
 
     if (isForCopying) {
       // We don't know what's the final destination (this pdf or another one)
@@ -853,12 +856,18 @@ class StampEditor extends AnnotationEditor {
       serialized.bitmapUrl = this.#serializeBitmap(/* toUrl = */ true);
       serialized.accessibilityData = this.serializeAltText(true);
       serialized.isCopy = true;
+      if (context) {
+        // The copy can be saved before being displayed.
+        serialized.bitmap = this.#serializeBitmap(/* toUrl = */ false);
+        if (figure) {
+          Object.assign(serialized.accessibilityData, figure);
+        }
+      }
       return serialized;
     }
 
-    const { decorative, altText } = this.serializeAltText(false);
-    if (!decorative && altText) {
-      serialized.accessibilityData = { type: "Figure", alt: altText };
+    if (figure) {
+      serialized.accessibilityData = figure;
     }
     if (this.annotationElementId) {
       const changes = this.#hasElementChanged(serialized);

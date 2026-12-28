@@ -288,7 +288,10 @@ class AnnotationEditorLayer {
         // The element must be hidden whatever its state is.
         editable.hide();
         if (
-          this.#uiManager.isDeletedAnnotationElement(editable.data.id) ||
+          this.#uiManager.isDeletedAnnotationElement(
+            editable.data.id,
+            this.pageIndex
+          ) ||
           annotationElementIds.has(editable.data.id)
         ) {
           continue;
@@ -399,7 +402,7 @@ class AnnotationEditorLayer {
       // Show the annotations that were hidden in enable().
       for (const editable of annotationLayer.getEditableAnnotations()) {
         const { id } = editable.data;
-        if (this.#uiManager.isDeletedAnnotationElement(id)) {
+        if (this.#uiManager.isDeletedAnnotationElement(id, this.pageIndex)) {
           editable.updateEdited({ deleted: true });
           continue;
         }

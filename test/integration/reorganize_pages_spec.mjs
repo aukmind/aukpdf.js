@@ -3661,6 +3661,73 @@ describe("Reorganize Pages View", () => {
       });
     });
 
+    it("must copy the existing annotations only once", async () => {
+      for (const change of ["none", "move", "delete"]) {
+        await withPages(
+          "comments.pdf",
+          ".annotationEditorLayer",
+          async (browserName, page) => {
+            const rendered = await createPromise(page, resolve => {
+              window.PDFViewerApplication.eventBus.on(
+                "editorsrendered",
+                resolve,
+                { once: true }
+              );
+            });
+            await switchToEditor("Stamp", page);
+            await awaitPromise(rendered);
+            const count = await page.evaluate(async type => {
+              const { pdfViewer } = window.PDFViewerApplication;
+              const { annotationEditorUIManager: uiManager } =
+                pdfViewer._layerProperties;
+              const editors = Array.from(uiManager.getEditors(0));
+              if (type !== "none") {
+                uiManager.setSelected(
+                  editors.find(e => e.editorType === "stamp")
+                );
+                if (type === "move") {
+                  uiManager.translateSelectedEditors(20, 20, true);
+                } else {
+                  uiManager.delete();
+                }
+              }
+              return editors.length;
+            }, change);
+            await editPages(page, "duplicate", [1], 1);
+            const pages = await page.evaluate(async () => {
+              const { pdfDocument } = window.PDFViewerApplication;
+              const { pageInfos, copyLevels } =
+                pdfDocument.pagesMapper.getPageMappingForSaving();
+              const data = await pdfDocument.extractPages(
+                pageInfos,
+                copyLevels
+              );
+              const loadingTask = window.pdfjsLib.getDocument({ data });
+              const pdf = await loadingTask.promise;
+              const result = [];
+              for (let i = 1; i <= 2; i++) {
+                const annotations = await (
+                  await pdf.getPage(i)
+                ).getAnnotations();
+                const drawings = annotations.filter(a => a.subtype !== "Popup");
+                result.push([
+                  drawings.length,
+                  drawings.filter(a => a.contentsObj?.str).length,
+                ]);
+              }
+              await loadingTask.destroy();
+              return result;
+            });
+            const context = `In ${browserName}, ${change}`;
+            expect(pages[0][0])
+              .withContext(context)
+              .toEqual(change === "delete" ? count - 1 : count);
+            expect(pages[1]).withContext(context).toEqual(pages[0]);
+          }
+        );
+      }
+    });
+
     it("must keep a highlight on a pasted page which is rendered again", async () => {
       await withPages(
         "tracemonkey.pdf",

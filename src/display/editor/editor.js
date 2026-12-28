@@ -1487,12 +1487,9 @@ class AnnotationEditor {
     this.#comment.setSelectedButton(selected);
   }
 
-  addComment(serialized) {
+  addComment(serialized, isNew = !this.annotationElementId) {
     // An annotation moved to another page is a new one.
-    if (
-      this.hasEditedComment ||
-      (this.hasComment && !this.annotationElementId)
-    ) {
+    if (this.hasEditedComment || (this.hasComment && isNew)) {
       const DEFAULT_POPUP_WIDTH = 180;
       const DEFAULT_POPUP_HEIGHT = 100;
       const [, , , trY] = serialized.rect;

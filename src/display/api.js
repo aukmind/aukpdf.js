@@ -3185,7 +3185,7 @@ class WorkerTransport {
       // Multiple viewer pages can share a source page. The copy level routes
       // each editor annotation to the corresponding extracted copy.
       const mapping = this.pagesMapper.getMapping();
-      if (mapping) {
+      if (mapping && map) {
         const remapped = new Map();
         for (const [k, v] of map) {
           if (

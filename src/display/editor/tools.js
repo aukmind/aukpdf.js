@@ -2108,12 +2108,33 @@ class AnnotationEditorUIManager {
   }
 
   clonePage(pageIndex, newPageIndex) {
+    // The existing annotations are copied with the page.
+    const removeAnnotation = editor => {
+      this.#annotationStorage.setValue(this.getId(), {
+        ...(editor.serializeDeleted?.() ?? editor),
+        pageIndex: newPageIndex,
+      });
+    };
     for (const editor of this.#savedEditorsByPage.get(pageIndex) || []) {
+      if (editor.deleted) {
+        removeAnnotation(editor);
+        continue;
+      }
+      if (editor.annotationElementId) {
+        if (!editor.serialize()) {
+          continue;
+        }
+        removeAnnotation(editor);
+      }
       let serialized = null;
       if (this.#allEditors.has(editor.id)) {
         serialized = editor.serialize(
-          editor.mode !== AnnotationEditorType.HIGHLIGHT
+          editor.mode !== AnnotationEditorType.HIGHLIGHT,
+          /* context = */ {}
         );
+        if (serialized) {
+          editor.addComment(serialized, /* isNew = */ true);
+        }
       } else if (editor.isClone) {
         // The page hasn't been displayed since it was pasted.
         serialized = structuredClone(editor);
@@ -2139,6 +2160,8 @@ class AnnotationEditorUIManager {
         !this.#allEditors.has(id)
       ) {
         this.#annotationStorage.remove(id);
+        // Only used for saving.
+        delete editor.bitmap;
         promises.push(
           layer.deserialize(editor).then(deserializedEditor => {
             if (deserializedEditor) {
@@ -2774,10 +2797,24 @@ class AnnotationEditorUIManager {
   /**
    * Check if the annotation element with the given id has been deleted.
    * @param {string} annotationElementId
+   * @param {number} [pageIndex] - To also check the annotations which have been
+   *   replaced or deleted on this page only, see `clonePage`.
    * @returns {boolean}
    */
-  isDeletedAnnotationElement(annotationElementId) {
-    return this.#deletedAnnotationsElementIds.has(annotationElementId);
+  isDeletedAnnotationElement(annotationElementId, pageIndex = -1) {
+    if (this.#deletedAnnotationsElementIds.has(annotationElementId)) {
+      return true;
+    }
+    for (const [, value] of this.#annotationStorage || []) {
+      if (
+        value.deleted &&
+        value.id === annotationElementId &&
+        value.pageIndex === pageIndex
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
