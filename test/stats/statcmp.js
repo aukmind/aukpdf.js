@@ -13,7 +13,11 @@ function parseOptions() {
     },
   });
 
-  if (positionals.length < 2) {
+  const groupBy = values.groupBy.split(/[;, ]+/);
+  if (
+    positionals.length < 2 ||
+    !groupBy.every(field => VALID_GROUP_BYS.includes(field))
+  ) {
     console.error(
       "Compare the results of two stats files.\n" +
         "Usage:\n  statcmp.js <BASELINE> <CURRENT> [--groupBy=<fields>]\n\n" +
@@ -25,12 +29,12 @@ function parseOptions() {
   return {
     baseline: positionals[0],
     current: positionals[1],
-    groupBy: values.groupBy.split(/[;, ]+/),
+    groupBy,
   };
 }
 
 function group(stats, groupBy) {
-  const vals = [];
+  const vals = Object.create(null);
   for (const curStat of stats) {
     const keyArr = [];
     for (const entry of groupBy) {
@@ -72,15 +76,9 @@ function compareRow(a, b) {
   a = a.split(",");
   b = b.split(",");
   for (let i = 0; i < Math.min(a.length, b.length); i++) {
-    const intA = parseInt(a[i], 10);
-    const intB = parseInt(b[i], 10);
-    const ai = isNaN(intA) ? a[i] : intA;
-    const bi = isNaN(intB) ? b[i] : intB;
-    if (ai < bi) {
-      return -1;
-    }
-    if (ai > bi) {
-      return 1;
+    const order = a[i].localeCompare(b[i], "en", { numeric: true });
+    if (order !== 0) {
+      return order;
     }
   }
   return 0;
@@ -93,7 +91,7 @@ function stat(baseline, current) {
   const baselineGroup = group(baseline, options.groupBy);
   const currentGroup = group(current, options.groupBy);
 
-  const keys = Object.keys(baselineGroup);
+  const keys = Object.keys({ ...baselineGroup, ...currentGroup });
   keys.sort(compareRow);
 
   const labels = options.groupBy.slice(0);
@@ -110,21 +108,27 @@ function stat(baseline, current) {
   const width = labels.map(s => s.length);
   rows.push(labels);
   for (const key of keys) {
-    const baselineMean = mean(baselineGroup[key]);
-    const currentMean = mean(currentGroup[key]);
+    const baselineTimes = baselineGroup[key] || [];
+    const currentTimes = currentGroup[key] || [];
+    const baselineMean = mean(baselineTimes);
+    const currentMean = mean(currentTimes);
+    const percent = (100 * (currentMean - baselineMean)) / baselineMean;
+    const format = value => (isNaN(value) ? "n/a" : "" + Math.round(value));
     const row = key.split(",");
     row.push(
-      "" + baselineGroup[key].length,
-      "" + Math.round(baselineMean),
-      "" + Math.round(currentMean),
-      "" + Math.round(currentMean - baselineMean),
-      ((100 * (currentMean - baselineMean)) / baselineMean).toFixed(2)
+      `${baselineTimes.length}/${currentTimes.length}`,
+      format(baselineMean),
+      format(currentMean),
+      format(currentMean - baselineMean),
+      Number.isFinite(percent) ? percent.toFixed(2) : "n/a"
     );
-    const p =
-      baselineGroup[key].length < 2
-        ? 1
-        : welchTTest(baselineGroup[key], currentGroup[key]);
-    if (p < 0.05) {
+    // NaN when a sample is too small, or when both are constant.
+    const p = welchTTest(baselineTimes, currentTimes);
+    if (!baselineTimes.length || !currentTimes.length) {
+      row.push("missing");
+    } else if (isNaN(p)) {
+      row.push("n/a");
+    } else if (p < 0.05) {
       row.push(currentMean < baselineMean ? "faster" : "slower");
     } else {
       row.push("");
@@ -157,15 +161,15 @@ function main() {
     const baselineFile = fs.readFileSync(options.baseline).toString();
     baseline = flatten(JSON.parse(baselineFile));
   } catch (e) {
-    console.log('Error reading file "' + options.baseline + '": ' + e);
-    process.exit(0);
+    console.error('Error reading file "' + options.baseline + '": ' + e);
+    process.exit(1);
   }
   try {
     const currentFile = fs.readFileSync(options.current).toString();
     current = flatten(JSON.parse(currentFile));
   } catch (e) {
-    console.log('Error reading file "' + options.current + '": ' + e);
-    process.exit(0);
+    console.error('Error reading file "' + options.current + '": ' + e);
+    process.exit(1);
   }
   stat(baseline, current);
 }
