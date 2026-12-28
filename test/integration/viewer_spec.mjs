@@ -27,6 +27,7 @@ import {
   showViewsManager,
   switchToEditor,
   waitAndClick,
+  waitForBrowserTrip,
   waitForPageChanging,
   waitForPageRendered,
   waitForTextToBe,
@@ -3555,6 +3556,42 @@ describe("PDF viewer", () => {
             () => window.PDFViewerApplication.pagesCount === 3
           );
         }
+      );
+    });
+  });
+
+  describe("Views manager with reduced motion", () => {
+    it("must fit the page to the real width when it opens", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          await page.emulateMediaFeatures([
+            { name: "prefers-reduced-motion", value: "reduce" },
+          ]);
+          await page.reload();
+          await page.waitForSelector(".textLayer .endOfContent");
+          await page.evaluate(() => {
+            window.PDFViewerApplication.pdfViewer.currentScaleValue =
+              "page-width";
+          });
+          const getScale = () =>
+            page.evaluate(
+              () => window.PDFViewerApplication.pdfViewer.currentScale
+            );
+          await page.click("#viewsManagerToggleButton");
+          await page.waitForSelector("#viewsManager", { visible: true });
+          await waitForBrowserTrip(page);
+          const scale = await getScale();
+          await page.evaluate(() => {
+            window.PDFViewerApplication.pdfViewer.currentScaleValue =
+              "page-width";
+          });
+          expect(scale)
+            .withContext(`In ${browserName}`)
+            .toBeCloseTo(await getScale(), 5);
+        },
+        { zoom: "page-width" }
       );
     });
   });

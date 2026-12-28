@@ -332,6 +332,8 @@ class ViewsManager extends Sidebar {
       });
     } else {
       this.outerContainer.classList.add("viewsManagerOpen");
+      // The real width can differ from the initial one.
+      this.onResizing(this._sidebar.getBoundingClientRect().width);
       this.eventBus.dispatch("resize", { source: this });
     }
     if (this.active === SidebarView.THUMBS) {
