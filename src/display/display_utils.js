@@ -277,23 +277,24 @@ function makePathFromDrawOPS(data, hasRoundCap = false) {
         const x = data[i++],
           y = data[i++];
         path.moveTo(x, y);
-        if (hasRoundCap) {
-          let j = i;
-          while (
-            data[j] === DrawOPS.lineTo &&
-            data[j + 1] === x &&
-            data[j + 2] === y
-          ) {
-            j += 3;
-          }
-          if (data[j] === DrawOPS.closePath) {
-            j++;
-          }
-          if (j > i && (j === ii || data[j] === DrawOPS.moveTo)) {
-            // A single point is a dot, but Chrome ignores zero-length lines.
+        let j = i;
+        while (
+          data[j] === DrawOPS.lineTo &&
+          data[j + 1] === x &&
+          data[j + 2] === y
+        ) {
+          j += 3;
+        }
+        if (data[j] === DrawOPS.closePath) {
+          j++;
+        }
+        if (j > i && (j === ii || data[j] === DrawOPS.moveTo)) {
+          // A single point is only a dot with round caps, but Chrome ignores
+          // zero-length lines and Firefox also paints them with square caps.
+          if (hasRoundCap) {
             path.lineTo(x + Math.max(Math.abs(x), 1) * 2 ** -20, y);
-            i = j;
           }
+          i = j;
         }
         break;
       case DrawOPS.lineTo:
