@@ -2532,7 +2532,7 @@ class PartialEvaluator {
     stateManager = null,
     enableMarkedContent = true,
     textExtraction,
-    seenStyles = new Set(),
+    styles = Object.create(null),
     viewBox,
     lang = null,
     enableNormalization = true,
@@ -2591,7 +2591,7 @@ class PartialEvaluator {
 
     const textContent = {
       items: [],
-      styles: Object.create(null),
+      styles,
       lang,
     };
     const textRuns = new TextRuns(
@@ -2643,16 +2643,15 @@ class PartialEvaluator {
 
     function ensureTextStyle() {
       const { font, loadedName } = textState;
-      if (!seenStyles.has(loadedName)) {
-        seenStyles.add(loadedName);
-        textContent.styles[loadedName] = {
+      if (!styles[loadedName]) {
+        styles[loadedName] = {
           fontFamily: font.fallbackName,
           ascent: font.ascent,
           descent: font.descent,
           vertical: font.vertical,
         };
         if (self.options.fontExtraProperties && font.systemFontInfo) {
-          const style = textContent.styles[loadedName];
+          const style = styles[loadedName];
           style.fontSubstitution = font.systemFontInfo.css;
           style.fontSubstitutionLoadedName = font.systemFontInfo.loadedName;
         }
@@ -2903,7 +2902,6 @@ class PartialEvaluator {
       textRuns.settlePendingBreak();
       textExtraction.collect(textContent);
       textContent.items = [];
-      textContent.styles = Object.create(null);
     }
 
     const timeSlotManager = new TimeSlotManager();
@@ -3137,7 +3135,7 @@ class PartialEvaluator {
                     stateManager: xObjStateManager,
                     enableMarkedContent,
                     textExtraction,
-                    seenStyles,
+                    styles,
                     viewBox,
                     lang,
                     enableNormalization,

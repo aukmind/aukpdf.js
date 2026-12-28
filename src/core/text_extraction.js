@@ -3337,9 +3337,10 @@ class TextExtraction {
    */
   breakLine() {
     this.#flushLine();
-    const [fontName] = this.#fonts.keys();
+    const content = this.#content;
+    const fontName = content && Object.keys(content.styles)[0];
     if (fontName) {
-      this.#content?.items.push({
+      content.items.push({
         str: "",
         dir: "ltr",
         transform: [1, 0, 0, 1, 0, 0],

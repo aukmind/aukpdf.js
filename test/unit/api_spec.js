@@ -6164,6 +6164,48 @@ page 1 / 3`);
       await loadingTask.destroy();
     });
 
+    it("gets text content, with a style for each font", async function () {
+      const form = content =>
+        streamObject(
+          content,
+          "/Type /XObject /Subtype /Form /BBox [0 0 80 20] " +
+            "/Resources << /Font << /F1 5 0 R /F2 10 0 R >> >>"
+        );
+      const freeText =
+        "<< /Type /Annot /Subtype /FreeText /Rect [10 10 90 30] " +
+        "/DA (/F2 10 Tf) /AP << /N 8 0 R >> >>";
+      const emptyText = "BT /F1 0 Tf 10 100 Td (A) Tj ET ";
+      for (const [content, expected] of [
+        [emptyText, "Free\nFree"],
+        [emptyText + "/X1 Do", "Form\nFree\nFree"],
+      ]) {
+        const loadingTask = getDocument({
+          data: buildTextPdf(content, {
+            resources: "/XObject << /X1 9 0 R >>",
+            pageEntries: "/Annots [6 0 R 7 0 R]",
+            objects: [
+              freeText,
+              freeText,
+              form("BT /F2 10 Tf 0 5 Td (Free) Tj ET"),
+              form("BT /F1 10 Tf 0 5 Td (Form) Tj ET"),
+              "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>",
+            ],
+          }),
+        });
+        const pdfPage = await (await loadingTask.promise).getPage(1);
+        const { items, styles } = await pdfPage.getTextContent({
+          _includeFreeTexts: true,
+        });
+        expect(mergeText(items)).toEqual(expected);
+        for (const { fontName } of items) {
+          if (fontName) {
+            expect(styles[fontName]).withContext(content).toBeDefined();
+          }
+        }
+        await loadingTask.destroy();
+      }
+    });
+
     it("gets text content, without the fonts of the text layer by default", async function () {
       const loadingTask = getDocument(tracemonkeyGetDocumentParams);
       const pdfDoc = await loadingTask.promise;
