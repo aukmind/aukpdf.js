@@ -417,44 +417,21 @@ function getFieldName(dict) {
     return "";
   }
 
-  // If no parent exists, the partial and fully qualified names are equal.
-  if (!dict.has("Parent")) {
-    return stringToPDFString(dict.get("T"));
-  }
-
   // Form the fully qualified field name by appending the partial name to
   // the parent's fully qualified name, separated by a period.
   const fieldName = [];
-  if (dict.has("T")) {
-    fieldName.unshift(stringToPDFString(dict.get("T")));
-  }
-
-  let loopDict = dict;
   const visited = new RefSet();
-  if (dict.objId) {
-    visited.put(dict.objId);
-  }
-  while (loopDict.has("Parent")) {
-    loopDict = loopDict.get("Parent");
-    if (
-      !(loopDict instanceof Dict) ||
-      (loopDict.objId && visited.has(loopDict.objId))
-    ) {
-      // Even though it is not allowed according to the PDF specification,
-      // bad PDF generators may provide a `Parent` entry that is not a
-      // dictionary, but `null` for example (issue 8143).
-      //
-      // If parent has been already visited, it means that we're
-      // in an infinite loop.
-      break;
+  // Bad PDF generators may provide a `Parent` entry that is not a dictionary,
+  // e.g. `null` (issue 8143), or one that was already visited.
+  while (dict instanceof Dict && !(dict.objId && visited.has(dict.objId))) {
+    if (dict.objId) {
+      visited.put(dict.objId);
     }
-    if (loopDict.objId) {
-      visited.put(loopDict.objId);
+    const name = dict.get("T");
+    if (typeof name === "string") {
+      fieldName.unshift(stringToPDFString(name));
     }
-
-    if (loopDict.has("T")) {
-      fieldName.unshift(stringToPDFString(loopDict.get("T")));
-    }
+    dict = dict.get("Parent");
   }
   return fieldName.join(".");
 }
@@ -612,7 +589,7 @@ const XMLEntities = {
 function* codePointIter(str) {
   for (let i = 0, ii = str.length; i < ii; i++) {
     const char = str.codePointAt(i);
-    if (char > 0xd7ff && (char < 0xe000 || char > 0xfffd)) {
+    if (char > 0xffff) {
       // char is represented by two u16
       i++;
     }
@@ -668,7 +645,7 @@ function validateFontName(fontFamily, mustWarn = false) {
   // See https://developer.mozilla.org/en-US/docs/Web/CSS/string.
   const m = /^("|').*("|')$/.exec(fontFamily);
   if (m && m[1] === m[2]) {
-    const re = new RegExp(`[^\\\\]${m[1]}`);
+    const re = new RegExp(`(?:^|[^\\\\])${m[1]}`);
     if (re.test(fontFamily.slice(1, -1))) {
       if (mustWarn) {
         warn(`FontFamily contains unescaped ${m[1]}: ${fontFamily}.`);

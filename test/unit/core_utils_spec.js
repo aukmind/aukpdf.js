@@ -15,10 +15,13 @@
 
 import {
   arrayBuffersToBytes,
+  codePointIter,
+  collectActions,
   deepCompare,
   encodeToXmlString,
   escapePDFName,
   escapeString,
+  getFieldName,
   getInheritableProperty,
   getModificationDate,
   getRotationMatrix,
@@ -30,6 +33,7 @@ import {
   recoverJsURL,
   toRomanNumerals,
   validateCSSFont,
+  validateFontName,
 } from "../../src/core/core_utils.js";
 import {
   clearPrimitiveCaches,
@@ -37,6 +41,7 @@ import {
   Name,
   Ref,
 } from "../../src/core/primitives.js";
+import { AnnotationActionEventType } from "../../src/shared/util.js";
 import { XRefMock } from "./test_utils.js";
 
 describe("core_utils", function () {
@@ -163,6 +168,63 @@ describe("core_utils", function () {
         ["qux1", "quux"],
         ["qux2", "quux"],
       ]);
+    });
+  });
+
+  describe("getFieldName", function () {
+    it("ignores names which aren't strings", function () {
+      const parent = new Dict();
+      parent.set("T", "parent");
+      const middle = new Dict();
+      middle.set("T", null);
+      middle.set("Parent", parent);
+      const field = new Dict();
+      field.set("T", "field");
+      field.set("Parent", middle);
+      expect(getFieldName(field)).toEqual("parent.field");
+
+      const unnamed = new Dict();
+      unnamed.set("T", null);
+      expect(getFieldName(unnamed)).toEqual("");
+    });
+  });
+
+  describe("collectActions", function () {
+    function collect(entries) {
+      const dict = new Dict();
+      dict.set("A", entries[0].data);
+      return collectActions(
+        new XRefMock(entries),
+        dict,
+        AnnotationActionEventType
+      ).actions.get("Action");
+    }
+
+    function createActions(count) {
+      const entries = [];
+      for (let i = 0; i < count; i++) {
+        const data = new Dict();
+        data.set("S", Name.get("JavaScript"));
+        data.set("JS", `script${i}`);
+        if (i + 1 < count) {
+          const next = Ref.get(i + 2, 0);
+          data.set("Next", [next, next]);
+        }
+        entries.push({ ref: Ref.get(i + 1, 0), data });
+      }
+      return entries;
+    }
+
+    it("runs an action as often as it's listed", function () {
+      expect(collect(createActions(2))).toEqual([
+        "script0",
+        "script1",
+        "script1",
+      ]);
+    });
+
+    it("limits the number of visited actions", function () {
+      expect(collect(createActions(21)).length).toBeLessThan(10001);
     });
   });
 
@@ -338,6 +400,22 @@ describe("core_utils", function () {
       expect(escapeString("((a\\a))\n(b(b\\b)\rb)")).toEqual(
         "\\(\\(a\\\\a\\)\\)\\n\\(b\\(b\\\\b\\)\\rb\\)"
       );
+    });
+  });
+
+  describe("codePointIter", function () {
+    it("should only skip the second half of a pair", function () {
+      expect([...codePointIter("\ufffea\uffffb\ud800c\u{1f602}d")]).toEqual([
+        0xfffe, 0x61, 0xffff, 0x62, 0xd800, 0x63, 0x1f602, 0x64,
+      ]);
+    });
+  });
+
+  describe("validateFontName", function () {
+    it("should refuse unescaped quotes", function () {
+      expect(validateFontName('""abc"')).toBeFalse();
+      expect(validateFontName('"a"bc"')).toBeFalse();
+      expect(validateFontName('"\\"abc"')).toBeTrue();
     });
   });
 
