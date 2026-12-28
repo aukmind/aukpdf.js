@@ -227,6 +227,8 @@ class PDFPageView extends BasePDFPageView {
       pageColors: this.pageColors,
       renderingQueue: this.renderingQueue,
       enableOptimizedPartialRendering: this.enableOptimizedPartialRendering,
+      enableSelectionRendering: this.enableSelectionRendering,
+      imagesRightClickMinSize: this.imagesRightClickMinSize,
       defaultViewport: this.viewport,
       id,
       layerProperties: this.#layerProperties,
@@ -244,7 +246,13 @@ class PDFPageView extends BasePDFPageView {
       commentManager: this.#commentManager,
       l10n: this.l10n,
     });
-    clone.setPdfPage(this.pdfPage.clone(id - 1));
+    clone.rotation = this.rotation;
+    clone.pdfPageRotate = this.pdfPageRotate;
+    clone.#isEditing = this.#isEditing;
+    clone.setPageLabel(this.pageLabel);
+    if (this.pdfPage) {
+      clone.setPdfPage(this.pdfPage.clone(id - 1));
+    }
     return clone;
   }
 

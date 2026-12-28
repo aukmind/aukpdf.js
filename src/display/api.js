@@ -2654,7 +2654,10 @@ class WorkerTransport {
 
   updatePage(page) {
     this.#pageCache.set(page._id, page);
-    this.#pagePromises.set(page._pageIndex, Promise.resolve(page));
+    this.#pagePromises.set(page._pageIndex, {
+      pageId: this.pagesMapper.getPageId(page.pageNumber),
+      promise: Promise.resolve(page),
+    });
   }
 
   #cacheSimpleMethod(name, data = null) {
@@ -3203,11 +3206,13 @@ class WorkerTransport {
       return Promise.reject(new Error("Invalid page request."));
     }
     const pageIndex = pageNumber - 1;
-    const newPageIndex = this.pagesMapper.getPageId(pageNumber) - 1;
+    const pageId = this.pagesMapper.getPageId(pageNumber);
+    const newPageIndex = pageId - 1;
 
-    const cachedPromise = this.#pagePromises.get(pageIndex);
-    if (cachedPromise) {
-      return cachedPromise;
+    const cached = this.#pagePromises.get(pageIndex);
+    // Another page can have this number after the pages were edited.
+    if (cached?.pageId === pageId) {
+      return cached.promise;
     }
     const promise = this.messageHandler
       .sendWithPromise("GetPage", {
@@ -3231,7 +3236,7 @@ class WorkerTransport {
         this.#pageCache.set(page._id, page);
         return page;
       });
-    this.#pagePromises.set(pageIndex, promise);
+    this.#pagePromises.set(pageIndex, { pageId, promise });
     return promise;
   }
 

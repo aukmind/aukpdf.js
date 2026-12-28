@@ -266,6 +266,45 @@ describe("PDFViewer", function () {
       ]);
     });
 
+    it("pastes a page which was never loaded", async function () {
+      const { pdfDocument } = await openViewer({
+        pages: Array(20).fill(""),
+        params: { disableAutoFetch: true, disableStream: true },
+      });
+      expect(viewer.getPageView(19).pdfPage).toBeNull();
+
+      edit("copy", [20]);
+      paste(0);
+      expect(viewer.pagesCount).toEqual(21);
+      expect((await pdfDocument.getPage(1)).view[2]).toEqual(120);
+
+      viewer.update();
+      const pageView = viewer.getPageView(0);
+      while (!pageView.pdfPage) {
+        await new Promise(resolve => {
+          setTimeout(resolve, 10);
+        });
+      }
+      expect(pageView.pdfPage.view[2]).toEqual(120);
+    });
+
+    it("pastes a page with the state of the original", async function () {
+      await openViewer({
+        options: {
+          enableSelectionRendering: false,
+          imagesRightClickMinSize: 16,
+        },
+      });
+      viewer.pagesRotation = 90;
+      edit("copy", [1]);
+      paste(1);
+
+      const pageView = viewer.getPageView(1);
+      expect(pageView.viewport.rotation).toEqual(90);
+      expect(pageView.enableSelectionRendering).toBeFalse();
+      expect(pageView.imagesRightClickMinSize).toEqual(16);
+    });
+
     it("keeps the labels of the pages when they're edited", async function () {
       await openViewer({ pages: Array(4).fill("") });
       viewer.setPageLabels(["i", "ii", "1", "2"]);
