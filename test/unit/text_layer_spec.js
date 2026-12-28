@@ -1269,6 +1269,26 @@ describe("textLayer", function () {
       });
     }
 
+    it("restores the container's language when cancelled", async function () {
+      for (const lang of [null, "ko"]) {
+        const container = createTextLayerContainer();
+        if (lang) {
+          container.lang = lang;
+        }
+        host.append(container);
+        const textLayer = new TextLayer({
+          textContentSource: { items, styles, lang: "ja" },
+          container,
+          viewport: createViewport(),
+        });
+        await textLayer.render();
+        expect(container.lang).toEqual("ja");
+
+        textLayer.cancel();
+        expect(container.getAttribute("lang")).toEqual(lang);
+      }
+    });
+
     it("measures text in the language around a page view", async function () {
       host.lang = "ja";
       const loadingTask = getDocument(buildGetDocumentParams("basicapi.pdf"));

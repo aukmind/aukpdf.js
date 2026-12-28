@@ -85,6 +85,9 @@ class TextLayer {
 
   #hasTextLayerFonts = false;
 
+  // The container's own `lang` attribute, once it has been replaced.
+  #originalLang;
+
   #ownerDocument;
 
   #pageHeight = 0;
@@ -231,6 +234,9 @@ class TextLayer {
           break;
         }
         if (value.lang) {
+          if (this.#originalLang === undefined) {
+            this.#originalLang = this.#rootContainer.getAttribute("lang");
+          }
           this.#rootContainer.lang = value.lang;
         }
         Object.assign(this.#styleCache, value.styles);
@@ -298,6 +304,13 @@ class TextLayer {
     }
     this.#fonts.clear();
     this.#rootContainer.classList.remove("textLayerFonts");
+
+    if (this.#originalLang === null) {
+      this.#rootContainer.removeAttribute("lang");
+    } else if (this.#originalLang !== undefined) {
+      this.#rootContainer.lang = this.#originalLang;
+    }
+    this.#originalLang = undefined;
   }
 
   /**
