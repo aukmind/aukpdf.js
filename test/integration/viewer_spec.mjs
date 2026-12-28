@@ -3492,6 +3492,35 @@ describe("PDF viewer", () => {
           .toBeNull();
       });
     });
+
+    it("must be removed when the viewer is closed", async () => {
+      await withPages("missing.pdf", null, async (browserName, page) => {
+        const selector = `#viewer > [role="alert"]`;
+        await page.waitForSelector(selector, { timeout: 10000 });
+        await page.evaluate(() => window.PDFViewerApplication.close());
+        expect(await page.$(selector))
+          .withContext(`In ${browserName}`)
+          .toBeNull();
+      });
+    });
+
+    it("must be shown when the viewer contains white space", async () => {
+      await withPages(
+        "empty.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const count = await page.evaluate(async () => {
+            const app = window.PDFViewerApplication;
+            await app.close();
+            const viewer = document.getElementById("viewer");
+            viewer.replaceChildren("\n");
+            await app._documentError(null);
+            return viewer.childElementCount;
+          });
+          expect(count).withContext(`In ${browserName}`).toEqual(1);
+        }
+      );
+    });
   });
 
   describe("Password dialog", () => {
@@ -4016,6 +4045,8 @@ describe("PDF viewer", () => {
           pageRotateCcw: "Rotate Counterclockwise (Shift+R)",
           zoomInButton: "Zoom In (Ctrl++)",
           secondaryToolbarToggleButton: "Tools",
+          // The title is the name of the field for the screen readers.
+          pageNumber: "Page",
         },
       ],
       [

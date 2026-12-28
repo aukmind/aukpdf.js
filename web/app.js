@@ -927,8 +927,9 @@ const PDFViewerApplication = {
       }
     }
 
-    if (!AppOptions.get("enableEraser")) {
-      appConfig.toolbar?.editorEraserButton?.parentElement.remove();
+    const editorEraserButton = appConfig.toolbar?.editorEraserButton;
+    if (editorEraserButton) {
+      editorEraserButton.parentElement.hidden = !AppOptions.get("enableEraser");
     }
 
     if (appConfig.secondaryToolbar) {
@@ -1768,13 +1769,17 @@ const PDFViewerApplication = {
   async _documentError(key, moreInfo = null) {
     this._unblockDocumentLoadEvent();
 
+    const { pdfLoadingTask } = this;
     const message = await this._otherError(
       key || "pdfjs-loading-error",
       moreInfo
     );
 
     const { viewerContainer } = this.appConfig;
-    if (!viewerContainer.hasChildNodes()) {
+    if (
+      pdfLoadingTask === this.pdfLoadingTask &&
+      viewerContainer.childElementCount === 0
+    ) {
       const error = document.createElement("p");
       error.role = "alert";
       error.textContent = message;
