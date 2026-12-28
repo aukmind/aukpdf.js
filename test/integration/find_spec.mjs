@@ -15,6 +15,7 @@
 
 import {
   closePages,
+  closeSinglePage,
   FSI,
   getAnnotationSelector,
   getRect,
@@ -51,13 +52,17 @@ describe("find bar", () => {
 
     beforeEach(async () => {
       const origin = new URL(global.integrationBaseUrl).origin;
-      pages = await Promise.all(
+      pages = [];
+      await Promise.all(
         global.integrationSessions.map(async session => {
           const page = await session.browser.newPage();
+          const entry = [session.name, page];
+          pages.push(entry);
           await page.setViewport({ width: 1000, height: 800 });
           await page.goto(`${origin}/test/integration/iframe_viewer.html`);
           const iframe = await page.$("iframe");
           const frame = await iframe.contentFrame();
+          entry.push(frame);
           await Promise.all([
             frame.waitForNavigation(),
             iframe.evaluate((element, url) => {
@@ -65,13 +70,14 @@ describe("find bar", () => {
             }, `${global.integrationBaseUrl}?file=/test/pdfs/tracemonkey.pdf#zoom=100`),
           ]);
           await frame.waitForSelector(".textLayer");
-          return [session.name, page, frame];
         })
       );
     });
 
     afterEach(async () => {
-      await Promise.all(pages.map(([, page]) => page.close()));
+      await Promise.all(
+        pages.map(([, page, frame]) => closeSinglePage(page, frame))
+      );
     });
 
     it("must keep the parent page stationary when navigating search results", async () => {

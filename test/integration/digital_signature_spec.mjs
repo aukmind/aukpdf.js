@@ -19,6 +19,7 @@ import {
   loadAndWait,
   PDI,
   waitForTextToBe,
+  withPages,
 } from "./test_utils.mjs";
 
 describe("Digital signatures", () => {
@@ -118,19 +119,10 @@ describe("Digital signatures", () => {
       ],
     ]) {
       it(`must check the banner of ${file}`, async () => {
-        const pages = await loadAndWait(
+        await withPages(
           file,
           ".textLayer .endOfContent",
-          null,
-          {
-            eventBusSetup: () => {
-              window.PDFViewerApplication.externalServices.createSignatureVerifier =
-                () => ({ verify: async () => ({ status: "verified" }) });
-            },
-          }
-        );
-        await Promise.all(
-          pages.map(async ([browserName, page]) => {
+          async (browserName, page) => {
             await page.click("#signatureProperties");
             const bannerSelector = "#signaturePropertiesBanner";
             await page.waitForSelector(`${bannerSelector}.${className}`);
@@ -140,9 +132,16 @@ describe("Digital signatures", () => {
             expect(rows.length)
               .withContext(`In ${browserName}`)
               .toEqual(className === "warn" ? 1 : 0);
-          })
+          },
+          {
+            setups: {
+              eventBusSetup: () => {
+                window.PDFViewerApplication.externalServices.createSignatureVerifier =
+                  () => ({ verify: async () => ({ status: "verified" }) });
+              },
+            },
+          }
         );
-        await closePages(pages);
       });
     }
   });

@@ -32,6 +32,7 @@ import {
   waitForScripting,
   waitForTextToBe,
   waitForTooltipToBe,
+  withPages,
 } from "./test_utils.mjs";
 
 describe("Annotation highlight", () => {
@@ -1838,23 +1839,18 @@ describe("Subject of an annotation (issue 20987)", () => {
     [true, ".annotationCommentButton", "#commentPopup .commentPopupTitle"],
   ]) {
     it(`must be in the popup (enableComment = ${enableComment})`, async () => {
-      const pages = await loadAndWait(
+      await withPages(
         "issue11362.pdf",
         triggerSelector,
-        "page-fit",
-        null,
-        { enableComment }
-      );
-      await Promise.all(
-        pages.map(async ([browserName, page]) => {
+        async (browserName, page) => {
           await page.hover(triggerSelector);
           await page.waitForSelector(titleSelector, { visible: true });
           expect(await page.$eval(titleSelector, el => el.textContent))
             .withContext(`In ${browserName}`)
             .toEqual("Kommentar till text - Issue 11362");
-        })
+        },
+        { zoom: "page-fit", options: { enableComment } }
       );
-      await closePages(pages);
     });
   }
 });

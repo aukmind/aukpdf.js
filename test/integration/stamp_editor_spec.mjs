@@ -1836,36 +1836,36 @@ describe("Stamp Editor", () => {
     });
 
     it("must do nothing before a page is rendered", async () => {
-      const pages = await loadAndWait(
+      await withPages(
         "empty.pdf",
         ".annotationEditorLayer",
-        null,
+        async (browserName, page) => {
+          expect(await page.evaluate(() => window.earlyResult))
+            .withContext(`In ${browserName}`)
+            .toEqual("ok");
+        },
         {
-          eventBusSetup: eventBus => {
-            eventBus.on("annotationeditoruimanager", ({ uiManager }) => {
-              const event = {
-                target: document.getElementById("viewer"),
-                dataTransfer: { items: [{ type: "image/png" }] },
-                preventDefault() {},
-              };
-              try {
-                uiManager.dragOver(event);
-                uiManager.drop(event);
-                uiManager.addNewEditorFromKeyboard();
-                window.earlyResult = "ok";
-              } catch (ex) {
-                window.earlyResult = ex.message;
-              }
-            });
+          setups: {
+            eventBusSetup: eventBus => {
+              eventBus.on("annotationeditoruimanager", ({ uiManager }) => {
+                const event = {
+                  target: document.getElementById("viewer"),
+                  dataTransfer: { items: [{ type: "image/png" }] },
+                  preventDefault() {},
+                };
+                try {
+                  uiManager.dragOver(event);
+                  uiManager.drop(event);
+                  uiManager.addNewEditorFromKeyboard();
+                  window.earlyResult = "ok";
+                } catch (ex) {
+                  window.earlyResult = ex.message;
+                }
+              });
+            },
           },
         }
       );
-      for (const [browserName, page] of pages) {
-        expect(await page.evaluate(() => window.earlyResult))
-          .withContext(`In ${browserName}`)
-          .toEqual("ok");
-      }
-      await closePages(pages);
     });
   });
 

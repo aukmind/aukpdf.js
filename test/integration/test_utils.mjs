@@ -161,12 +161,17 @@ function closePages(pages) {
 
 const openedPages = [];
 
-async function withPages(filename, selector, callback, { zoom, options } = {}) {
+async function withPages(
+  filename,
+  selector,
+  callback,
+  { zoom, setups, options } = {}
+) {
   const pages = await loadAndWait(
     filename,
     selector,
     zoom,
-    { onPageCreated: page => openedPages.push(page) },
+    { ...setups, onPageCreated: page => openedPages.push(page) },
     options
   );
   await Promise.all(
@@ -180,7 +185,7 @@ async function withPages(filename, selector, callback, { zoom, options } = {}) {
  * when a test times out.
  */
 function closeOpenedPages() {
-  return Promise.all(openedPages.splice(0).map(closeSinglePage));
+  return Promise.all(openedPages.splice(0).map(page => closeSinglePage(page)));
 }
 
 /**
@@ -205,9 +210,9 @@ function getTextLayerFonts(page) {
   });
 }
 
-async function closeSinglePage(page) {
+async function closeSinglePage(page, frame = page) {
   try {
-    const coverage = await page.evaluate(async () => {
+    const coverage = await frame.evaluate(async () => {
       // Close the viewer gracefully, and clear local storage to avoid state
       // leaking from one test to another.
       await window.PDFViewerApplication.testingClose();
