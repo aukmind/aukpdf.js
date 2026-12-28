@@ -14882,6 +14882,25 @@ small scripts as well as for`);
     });
 
     describe("Struct trees", function () {
+      it("extracts a tagged page with a very long article thread", async function () {
+        const BEADS = 20000;
+        const beads = Array.from(
+          { length: BEADS },
+          (_, i) =>
+            `<< /Type /Bead /P 3 0 R /R [0 0 9 9] ` +
+            `/N ${4 + ((i + 1) % BEADS)} 0 R >>`
+        );
+        const data = await extract(
+          buildSinglePagePdf(
+            "/MediaBox [0 0 100 100] /B [4 0 R]",
+            beads,
+            "/StructTreeRoot << /Type /StructTreeRoot " +
+              "/ParentTree << /Nums [] >> >>"
+          )
+        );
+        expect(await countInflated(data, "/Bead")).toEqual(0);
+      });
+
       it("preserves an indirect StructTreeRoot kid", async function () {
         const objects = [
           "1 0 obj\n<< /Type /Catalog /Pages 2 0 R " +

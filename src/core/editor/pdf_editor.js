@@ -2720,6 +2720,7 @@ class PDFEditor {
       "ArtBox",
       "Resources",
       "Annots",
+      "B",
       "Parent",
       "UserUnit",
     ]) {
