@@ -14,6 +14,8 @@
  */
 /* eslint-disable radix */
 
+import { MathClamp } from "../shared/proposals.js";
+
 const NumberSeparators = [
   { thousandSep: ",", decimalSep: "." },
   { thousandSep: "", decimalSep: "." },
@@ -103,8 +105,11 @@ class Util {
         }
         const arg = args[i];
 
+        nWidth &&= parseInt(nWidth);
+        nPrecision &&= parseInt(nPrecision.substring(1));
+
         if (cConvChar === "s") {
-          return arg.toString();
+          return String(arg).slice(0, nPrecision).padStart(nWidth);
         }
 
         let flags = 0;
@@ -128,8 +133,6 @@ class Util {
         }
         cFlags = flags;
 
-        nWidth &&= parseInt(nWidth);
-
         let intPart = Math.trunc(arg);
 
         if (cConvChar === "x") {
@@ -143,16 +146,17 @@ class Util {
           return hex;
         }
 
-        nPrecision &&= parseInt(nPrecision.substring(1));
-
         const { thousandSep, decimalSep } = NumberSeparators[nDecSep?.[1] ?? 0];
 
         let decPart = "";
         if (cConvChar === "f") {
-          decPart =
-            nPrecision !== undefined
-              ? Math.abs(arg - intPart).toFixed(nPrecision)
-              : Math.abs(arg - intPart).toString();
+          if (nPrecision === undefined) {
+            // Print all the decimals of the shortest form of the number.
+            const [digits, exponent] = Number(arg).toExponential().split("e");
+            const decimals = (digits.split(".")[1]?.length ?? 0) - exponent;
+            nPrecision = MathClamp(decimals, 0, 100);
+          }
+          decPart = Math.abs(arg - intPart).toFixed(nPrecision);
           if (decPart.length > 2) {
             if (/^1\.0+$/.test(decPart)) {
               intPart += Math.sign(arg);

@@ -2355,6 +2355,29 @@ describe("Scripting", function () {
         expect(value).toEqual("Decimal number: -0.50");
       });
 
+      it("should print all the decimals without a precision", async () => {
+        for (const [arg, expected] of [
+          ["1.1", "1.1"],
+          ["-1.5", "-1.5"],
+          ["123456.789", "123456.789"],
+          ["12", "12"],
+          ["1e-7", "0.0000001"],
+          ["1.25e-7", "0.000000125"],
+          ["'1.1'", "1.1"],
+        ]) {
+          expect(await myeval(`util.printf("%,1f", ${arg})`))
+            .withContext(arg)
+            .toEqual(expected);
+        }
+      });
+
+      it("should print strings with a width and a precision", async () => {
+        const value = await myeval(
+          `util.printf("[%s][%s][%5s][%.2s][%4.1s][%1s]", null, undefined, "ab", "abc", "abc", "abc")`
+        );
+        expect(value).toEqual("[null][undefined][   ab][ab][   a][abc]");
+      });
+
       it("should print a string with no argument", async () => {
         const value = await myeval(`util.printf("hello world")`);
         expect(value).toEqual("hello world");
