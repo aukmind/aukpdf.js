@@ -188,7 +188,7 @@ function getAvailableSpace(node) {
       const width = columnWidths
         ? Math.sumPrecise(columnWidths.slice(currentColumn))
         : availableSpace.width - marginH - node[$extra].width;
-      return { width, height: availableSpace.height - marginH };
+      return { width, height: availableSpace.height - marginV };
     case "table":
     case "tb":
       return {

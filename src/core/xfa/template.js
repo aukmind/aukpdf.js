@@ -107,6 +107,7 @@ import {
 import { makeArr, SVG_NS, Util, warn } from "../../shared/util.js";
 import { convertTiffToBmp } from "./tiff.js";
 import { getMetrics } from "./fonts.js";
+import { MathClamp } from "../../shared/proposals.js";
 import { recoverJsURL } from "../core_utils.js";
 import { searchNode } from "./som.js";
 
@@ -167,16 +168,20 @@ function getBorderDims(node) {
 
   return {
     w:
-      borderExtra.widths[0] +
-      borderExtra.widths[2] +
-      borderExtra.insets[0] +
-      borderExtra.insets[2],
-    h:
       borderExtra.widths[1] +
       borderExtra.widths[3] +
       borderExtra.insets[1] +
       borderExtra.insets[3],
+    h:
+      borderExtra.widths[0] +
+      borderExtra.widths[2] +
+      borderExtra.insets[0] +
+      borderExtra.insets[2],
   };
+}
+
+function clampSize(size, min, max) {
+  return MathClamp(size, min, max || Infinity);
 }
 
 function hasMargin(node) {
@@ -2210,10 +2215,10 @@ class Draw extends XFAObject {
         return HTMLResult.FAILURE;
       }
 
-      this.w = w;
+      this.w = clampSize(w, this.minW, this.maxW);
     }
     if (h && this.h === "") {
-      this.h = h;
+      this.h = clampSize(h, this.minH, this.maxH);
     }
 
     setFirstUnsplittable(this);
@@ -3081,6 +3086,7 @@ class Field extends XFAObject {
       delete captionNode[$extra];
     }
 
+    fixDimensions(this);
     this[$pushPara]();
 
     const caption = captionNode
@@ -3135,9 +3141,11 @@ class Field extends XFAObject {
           case "right":
           case "inline":
             width += uiW;
+            height = Math.max(height, uiH);
             break;
           case "top":
           case "bottom":
+            width = Math.max(width, uiW);
             height += uiH;
             break;
         }
@@ -3164,8 +3172,6 @@ class Field extends XFAObject {
     }
 
     this[$popPara]();
-
-    fixDimensions(this);
 
     setFirstUnsplittable(this);
     if (!checkDimensions(this, availableSpace)) {
@@ -5997,48 +6003,22 @@ class Text extends ContentObject {
       // \u2029 is a paragraph separator.
       const html = valueToHtml(this[$content]).html;
 
-      if (this[$content].includes("\u2029")) {
-        // We've plain text containing a paragraph separator
-        // so convert it into a set of <p>.
-        html.name = "div";
-        html.children = [];
-        this[$content]
-          .split("\u2029")
-          .map(para =>
-            // Convert a paragraph into a set of <span> (for lines)
-            // separated by <br>.
-            para.split(/[\u2028\n]/).flatMap(line => [
-              {
-                name: "span",
-                value: line,
-              },
-              {
-                name: "br",
-              },
-            ])
-          )
-          .forEach(lines => {
-            html.children.push({
-              name: "p",
-              children: lines,
-            });
-          });
-      } else if (/[\u2028\n]/.test(this[$content])) {
-        html.name = "div";
-        html.children = [];
-        // Convert plain text into a set of <span> (for lines)
-        // separated by <br>.
-        this[$content].split(/[\u2028\n]/).forEach(line => {
-          html.children.push(
+      if (/[\u2028\u2029\n]/.test(this[$content])) {
+        // Convert each paragraph into a set of <span> (for lines) separated by
+        // <br>. They're always in a <p>, because a <br> takes a whole line in a
+        // flex container, see setPara.
+        html.children = this[$content].split("\u2029").map(para => ({
+          name: "p",
+          children: para.split(/[\u2028\n]/).flatMap(line => [
             {
               name: "span",
               value: line,
             },
             {
               name: "br",
-            }
-          );
-        });
+            },
+          ]),
+        }));
       }
 
       return HTMLResult.success(html);

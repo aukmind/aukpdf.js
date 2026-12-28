@@ -27,29 +27,17 @@ class FontInfo {
       right: 0,
     };
 
-    if (!xfaFont) {
-      [this.pdfFont, this.xfaFont] = this.defaultFont(fontFinder);
-      return;
-    }
-
     this.xfaFont = {
-      typeface: xfaFont.typeface,
-      posture: xfaFont.posture,
-      weight: xfaFont.weight,
-      size: xfaFont.size,
-      letterSpacing: xfaFont.letterSpacing,
+      typeface: xfaFont?.typeface || "Courier",
+      posture: xfaFont?.posture || "normal",
+      weight: xfaFont?.weight || "normal",
+      size: xfaFont?.size ?? 10,
+      letterSpacing: xfaFont?.letterSpacing || 0,
     };
-    const typeface = fontFinder.find(xfaFont.typeface);
-    if (!typeface) {
-      [this.pdfFont, this.xfaFont] = this.defaultFont(fontFinder);
-      return;
-    }
-
-    this.pdfFont = selectFont(xfaFont, typeface);
-
-    if (!this.pdfFont) {
-      [this.pdfFont, this.xfaFont] = this.defaultFont(fontFinder);
-    }
+    this.pdfFont =
+      (xfaFont &&
+        selectFont(this.xfaFont, fontFinder.find(this.xfaFont.typeface))) ||
+      this.defaultFont(fontFinder);
   }
 
   defaultFont(fontFinder) {
@@ -59,27 +47,7 @@ class FontInfo {
       fontFinder.find("Myriad Pro", false) ||
       fontFinder.find("Arial", false) ||
       fontFinder.getDefault();
-    if (font?.regular) {
-      const pdfFont = font.regular;
-      const info = pdfFont.cssFontInfo;
-      const xfaFont = {
-        typeface: info.fontFamily,
-        posture: "normal",
-        weight: "normal",
-        size: 10,
-        letterSpacing: 0,
-      };
-      return [pdfFont, xfaFont];
-    }
-
-    const xfaFont = {
-      typeface: "Courier",
-      posture: "normal",
-      weight: "normal",
-      size: 10,
-      letterSpacing: 0,
-    };
-    return [null, xfaFont];
+    return font?.regular || null;
   }
 }
 
@@ -110,7 +78,7 @@ class FontSelector {
       "size",
       "letterSpacing",
     ]) {
-      xfaFont[name] ||= lastFont.xfaFont[name];
+      xfaFont[name] ??= lastFont.xfaFont[name];
     }
 
     for (const name of ["top", "bottom", "left", "right"]) {
@@ -162,9 +130,9 @@ class TextMeasure {
     return this.fontSelector.popFont();
   }
 
-  addPara() {
-    const lastFont = this.fontSelector.topFont();
-    this.extraHeight += lastFont.paraMargin.top + lastFont.paraMargin.bottom;
+  addPara(count = 1) {
+    const { top, bottom } = this.fontSelector.topFont().paraMargin;
+    this.extraHeight += count * (top + bottom);
   }
 
   addString(str) {
@@ -174,6 +142,7 @@ class TextMeasure {
 
     const lastFont = this.fontSelector.topFont();
     const fontSize = lastFont.xfaFont.size;
+    const marginH = lastFont.paraMargin.left + lastFont.paraMargin.right;
     if (lastFont.pdfFont) {
       const letterSpacing = lastFont.xfaFont.letterSpacing;
       const pdfFont = lastFont.pdfFont;
@@ -187,7 +156,7 @@ class TextMeasure {
       const fallbackWidth =
         pdfFont.defaultWidth || pdfFont.charsToGlyphs(" ")[0].width;
 
-      for (const line of str.split(/[\u2029\n]/)) {
+      for (const line of str.split(/[\u2028\u2029\n]/)) {
         const encodedLine = pdfFont.encodeString(line).join("");
         const glyphs = pdfFont.charsToGlyphs(encodedLine);
 
@@ -199,24 +168,42 @@ class TextMeasure {
             firstLineHeight,
             glyph.unicode,
             false,
+            marginH,
           ]);
         }
 
-        this.glyphs.push([0, 0, 0, "\n", true]);
+        this.glyphs.push([0, lineHeight, firstLineHeight, "\n", true, marginH]);
       }
       this.glyphs.pop();
       return;
     }
 
     // When we have no font in the pdf, just use the font size as default width.
-    for (const line of str.split(/[\u2029\n]/)) {
+    for (const line of str.split(/[\u2028\u2029\n]/)) {
       for (const char of line.split("")) {
-        this.glyphs.push([fontSize, 1.2 * fontSize, fontSize, char, false]);
+        this.glyphs.push([
+          fontSize,
+          1.2 * fontSize,
+          fontSize,
+          char,
+          false,
+          marginH,
+        ]);
       }
 
-      this.glyphs.push([0, 0, 0, "\n", true]);
+      this.glyphs.push([0, 1.2 * fontSize, fontSize, "\n", true, marginH]);
     }
     this.glyphs.pop();
+  }
+
+  /**
+   * A line break at the end of a block doesn't add a line.
+   * @param {number} start - the number of glyphs before the block.
+   */
+  endBlock(start) {
+    if (this.glyphs.length === start || !this.glyphs.at(-1)[4]) {
+      this.addString("\n");
+    }
   }
 
   compute(maxWidth) {
@@ -228,17 +215,19 @@ class TextMeasure {
       currentLineHeight = 0;
     let isBroken = false;
     let isFirstLine = true;
+    let margin = 0;
 
     for (let i = 0, ii = this.glyphs.length; i < ii; i++) {
-      const [glyphWidth, lineHeight, firstLineHeight, char, isEOL] =
+      const [glyphWidth, lineHeight, firstLineHeight, char, isEOL, marginH] =
         this.glyphs[i];
+      margin = marginH;
       const isSpace = char === " ";
       const glyphHeight = isFirstLine ? firstLineHeight : lineHeight;
       if (isEOL) {
-        width = Math.max(width, currentLineWidth);
+        width = Math.max(width, currentLineWidth + margin);
         currentLineWidth = 0;
-        height += currentLineHeight;
-        currentLineHeight = glyphHeight;
+        height += currentLineHeight || glyphHeight;
+        currentLineHeight = 0;
         lastSpacePos = -1;
         lastSpaceWidth = 0;
         isFirstLine = false;
@@ -246,9 +235,9 @@ class TextMeasure {
       }
 
       if (isSpace) {
-        if (currentLineWidth + glyphWidth > maxWidth) {
+        if (currentLineWidth + glyphWidth > maxWidth - margin) {
           // We can break here but the space is not taken into account.
-          width = Math.max(width, currentLineWidth);
+          width = Math.max(width, currentLineWidth + margin);
           currentLineWidth = 0;
           height += currentLineHeight;
           currentLineHeight = glyphHeight;
@@ -265,19 +254,19 @@ class TextMeasure {
         continue;
       }
 
-      if (currentLineWidth + glyphWidth > maxWidth) {
+      if (currentLineWidth + glyphWidth > maxWidth - margin) {
         // We must break to the last white position (if available)
         height += currentLineHeight;
         currentLineHeight = glyphHeight;
         if (lastSpacePos !== -1) {
           i = lastSpacePos;
-          width = Math.max(width, lastSpaceWidth);
+          width = Math.max(width, lastSpaceWidth + margin);
           currentLineWidth = 0;
           lastSpacePos = -1;
           lastSpaceWidth = 0;
         } else {
           // Just break in the middle of the word
-          width = Math.max(width, currentLineWidth);
+          width = Math.max(width, currentLineWidth + margin);
           currentLineWidth = glyphWidth;
         }
         isBroken = true;
@@ -290,7 +279,7 @@ class TextMeasure {
       currentLineHeight = Math.max(glyphHeight, currentLineHeight);
     }
 
-    width = Math.max(width, currentLineWidth);
+    width = Math.max(width, currentLineWidth + margin);
     height += currentLineHeight + this.extraHeight;
 
     return { width: WIDTH_FACTOR * width, height, isBroken };

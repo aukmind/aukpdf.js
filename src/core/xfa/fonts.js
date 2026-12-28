@@ -151,11 +151,13 @@ class FontFinder {
   }
 }
 
-function selectFont(xfaFont, typeface) {
-  const style =
-    (xfaFont.weight === "bold" ? "bold" : "") +
-    (xfaFont.posture === "italic" ? "italic" : "");
-  return typeface[style] || typeface.regular;
+function selectFont({ posture, weight }, typeface) {
+  let name = weight === "bold" ? "bold" : "";
+  if (posture === "italic") {
+    name += "italic";
+  }
+  // The browser derives the missing bold and italic fonts from the regular one.
+  return typeface?.[name] || typeface?.regular;
 }
 
 function getMetrics(xfaFont, real = false) {
@@ -163,22 +165,14 @@ function getMetrics(xfaFont, real = false) {
   if (xfaFont) {
     const name = stripQuotes(xfaFont.typeface);
     const typeface = xfaFont[$globalData].fontFinder.find(name);
-    pdfFont = typeface && selectFont(xfaFont, typeface);
+    pdfFont = selectFont(xfaFont, typeface);
   }
 
-  if (!pdfFont) {
-    return {
-      lineHeight: 12,
-      lineGap: 2,
-      lineNoGap: 10,
-    };
-  }
-
-  const size = xfaFont.size || 10;
-  const lineHeight = pdfFont.lineHeight
+  const size = xfaFont?.size || 10;
+  const lineHeight = pdfFont?.lineHeight
     ? Math.max(real ? 0 : 1.2, pdfFont.lineHeight)
     : 1.2;
-  const lineGap = pdfFont.lineGap === undefined ? 0.2 : pdfFont.lineGap;
+  const lineGap = pdfFont?.lineGap ?? 0.2;
   return {
     lineHeight: lineHeight * size,
     lineGap: lineGap * size,

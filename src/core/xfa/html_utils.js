@@ -197,6 +197,8 @@ function layoutText(text, xfaFont, margin, lineHeight, fontFinder, width) {
   const measure = new TextMeasure(xfaFont, margin, lineHeight, fontFinder);
   if (typeof text === "string") {
     measure.addString(text);
+    // See Text.$toHTML.
+    measure.addPara(text.split("\u2029").length);
   } else {
     text[$pushGlyphs](measure);
   }
@@ -243,7 +245,13 @@ function layoutNode(node, availableSpace) {
       }
     }
 
-    const maxWidth = (node.w || availableSpace.width) - marginH;
+    let maxWidth =
+      (node.w || Math.min(node.maxW || Infinity, availableSpace.width)) -
+      marginH;
+    if (maxWidth <= 0) {
+      // There is no place for the text, so don't cut it after each letter.
+      maxWidth = Infinity;
+    }
     const fontFinder = node[$globalData].fontFinder;
     if (
       node.value.exData &&

@@ -211,6 +211,19 @@ function checkStyle(node) {
     .join(";");
 }
 
+// Is it at the very end of the text ?
+function isLast(node) {
+  let parent = node[$getParent]();
+  while (parent instanceof XhtmlObject) {
+    if (parent[$getChildren]().at(-1) !== node) {
+      return false;
+    }
+    node = parent;
+    parent = node[$getParent]();
+  }
+  return true;
+}
+
 const NoWhites = new Set(["body", "html"]);
 
 class XhtmlObject extends XmlObject {
@@ -432,20 +445,15 @@ class Div extends XhtmlObject {
   }
 
   [$pushGlyphs](measure) {
+    const start = measure.glyphs.length;
     super[$pushGlyphs](measure);
-    if (this.#isLeaf()) {
-      measure.addString("\n");
-    }
+    measure.endBlock(start);
   }
 
   [$text]() {
     const text = super[$text]();
     // A line break at the end of a block doesn't add a line.
-    return this.#isLeaf() ? text.replace(/\n?$/, "\n") : text;
-  }
-
-  #isLeaf() {
-    return this[$getChildren]().every(child => !(child instanceof Div));
+    return isLast(this) ? text : text.replace(/\n?$/, "\n");
   }
 }
 
@@ -518,8 +526,9 @@ class P extends XhtmlObject {
   }
 
   [$pushGlyphs](measure) {
+    const start = measure.glyphs.length;
     super[$pushGlyphs](measure, /* mustPop = */ false);
-    measure.addString("\n");
+    measure.endBlock(start);
     measure.addPara();
     measure.popFont();
   }

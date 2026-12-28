@@ -1536,6 +1536,87 @@ describe("XFAFactory", function () {
     }
   });
 
+  it("should use the minimum and maximum sizes of a draw", async () => {
+    const getSize = async attributes => {
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a", [1000])}</pageSet>
+        <draw ${attributes}><value><text>aaa bbb</text></value></draw>`);
+      const pages = await factory._createPagesHelper();
+      const { width, height } = searchHtmlNode(
+        pages,
+        "class",
+        "xfaWrapper",
+        true
+      ).attributes.style;
+      return [width, height];
+    };
+    // Without any font in the pdf, a letter is as wide as the font size.
+    expect(await getSize('minW="100pt" minH="80pt"')).toEqual([
+      "100px",
+      "80px",
+    ]);
+    expect(await getSize('maxW="50pt"')).toEqual(["30.60px", "22px"]);
+  });
+
+  it("should measure the fields with their caption and their border", async () => {
+    const getHeights = async (content, attributes = 'w="200pt"') => {
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a", [1000])}</pageSet>
+        <subform layout="table" columnWidths="50pt 350pt">
+          <subform layout="row">
+            <field ${attributes}>${content}</field>
+          </subform>
+        </subform>
+        <field ${attributes}>${content}</field>`);
+      const pages = await factory._createPagesHelper();
+      return [3, 4].map(
+        nth =>
+          searchHtmlNode(pages, "class", "xfaWrapper", true, [nth]).attributes
+            .style.height
+      );
+    };
+    const ui = '<ui><textEdit multiLine="1"/></ui>';
+    const caption = placement => `
+      <caption placement="${placement}" reserve="20pt">
+        <value><text>C</text></value>
+      </caption>`;
+    const value = "<value><text>a\nb\nc\nd\ne</text></value>";
+
+    expect((await getHeights(ui + value))[1]).toEqual("58px");
+    expect((await getHeights(ui + caption("left") + value))[1]).toEqual("58px");
+    expect((await getHeights(ui + caption("top") + value))[1]).toEqual("68px");
+    // In a cell of 50pt.
+    expect(
+      await getHeights(`${ui}<value><text>aa bb cc</text></value>`)
+    ).toEqual(["22px", "10px"]);
+    // No place at all for the text in the cell.
+    expect(
+      await getHeights(
+        `${ui}<margin leftInset="50pt"/><value><text>aaaa</text></value>`
+      )
+    ).toEqual(["10px", "10px"]);
+    expect(
+      (
+        await getHeights(`
+        <ui><textEdit><border>
+          <edge thickness="10pt"/><edge thickness="0pt"/>
+        </border></textEdit></ui>
+        <value><text>a</text></value>`)
+      )[1]
+    ).toEqual("20px");
+  });
+
+  it("should use the vertical margins for the height of a row", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      ${createDraw("foo", 10)}
+      <subform layout="row">
+        <margin leftInset="60pt" rightInset="60pt"/>
+        ${createDraw("bar")}
+      </subform>`);
+    expect(await getLayout(factory)).toEqual(["a{foo bar}"]);
+  });
+
   it("should start a nested page set again with its parent", async () => {
     const xml = `
 <?xml version="1.0"?>
@@ -1950,6 +2031,31 @@ describe("XFAFactory", function () {
     }
   });
 
+  it("should put the lines of a text in a block", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <draw w="100pt" h="50pt">
+        <para vAlign="middle"/>
+        <value><text>a\nb</text></value>
+      </draw>`);
+    const pages = await factory._createPagesHelper();
+    const { attributes, children } = searchHtmlNode(
+      pages,
+      "class",
+      "xfaRich",
+      true
+    );
+    // A <br> takes a whole line in a flex container.
+    expect(attributes.style.display).toEqual("flex");
+    expect(children.map(({ name }) => name)).toEqual(["p"]);
+    expect(children[0].children.map(({ name }) => name)).toEqual([
+      "span",
+      "br",
+      "span",
+      "br",
+    ]);
+  });
+
   it("should keep the blank lines of a value", async () => {
     const factory = createFactory(
       `<pageSet>${createPageArea("a")}</pageSet>
@@ -2027,6 +2133,83 @@ describe("XFAFactory", function () {
       ${createDraw("end")}`);
 
     expect(await getLayout(factory)).toEqual(["a{foo end}"]);
+  });
+
+  it("should measure the texts as they are drawn", async () => {
+    const width = 500;
+    const createFont = (fontFamily, fontWeight = "400") => ({
+      name: fontFamily,
+      cssFontInfo: { fontFamily, fontWeight, italicAngle: "0" },
+      lineHeight: 1.2,
+      lineGap: 0.2,
+      defaultWidth: width,
+      encodeString: str => [str],
+      charsToGlyphs: str => Array.from(str, unicode => ({ width, unicode })),
+    });
+    const getSize = async (content, attributes = "") => {
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a", [1000])}</pageSet>
+        <draw name="foo" ${attributes}>${content}</draw>`);
+      factory.setFonts([createFont("Foo")]);
+      const pages = await factory._createPagesHelper();
+      const { width: w, height: h } = searchHtmlNode(
+        pages,
+        "class",
+        "xfaWrapper",
+        true
+      ).attributes.style;
+      return [parseFloat(w), parseFloat(h)];
+    };
+    const getHeight = async (...args) => (await getSize(...args))[1];
+    const text = str => `<value><text>${str}</text></value>`;
+    const rich = str =>
+      `<value><exData contentType="text/html">
+        <body xmlns="http://www.w3.org/1999/xhtml">${str}</body>
+      </exData></value>`;
+
+    // The first line is 10px high, and the others 12px.
+    expect(await getHeight(text("a\nb"))).toEqual(22);
+    expect(await getHeight(text("a\n\n\n\nb"))).toEqual(58);
+    expect(await getHeight(text("a\u2028b"))).toEqual(22);
+    expect(await getHeight(rich("<p>a</p><p>b</p>"))).toEqual(22);
+    expect(await getHeight(rich("<p>a<br/></p><p><br/></p><p>b</p>"))).toEqual(
+      34
+    );
+    expect(
+      await getHeight(rich("<div><div>a</div></div><div>b</div>"))
+    ).toEqual(22);
+
+    // The typeface only has a regular font, or isn't in the pdf.
+    for (const typeface of ["Foo", "Bar"]) {
+      expect(
+        await getHeight(
+          `<font typeface="${typeface}" size="24pt" weight="bold"/>${text("a")}`
+        )
+      ).toEqual(24);
+    }
+
+    // The margins of the paragraphs.
+    const para = attributes => `<para ${attributes}/>`;
+    expect(
+      await getHeight(para('spaceAbove="20pt" spaceBelow="5pt"') + text("a"))
+    ).toEqual(35);
+    expect(
+      await getHeight(para('spaceAbove="20pt"') + text("a\u2029b"))
+    ).toEqual(62);
+    const margins = para('marginLeft="60pt" marginRight="10pt"');
+    for (const value of [text("aaaa bbbb"), rich("<p>aaaa bbbb</p>")]) {
+      expect(await getHeight(margins + value, 'w="120pt"')).toEqual(10);
+      expect(await getHeight(margins + value, 'w="100pt"')).toEqual(22);
+      expect((await getSize(margins + value))[0]).toBeGreaterThan(115);
+    }
+
+    expect(
+      await getSize(
+        rich(
+          '<p style="letter-spacing:5pt"><span style="letter-spacing:0">aa</span></p>'
+        )
+      )
+    ).toEqual([10.2, 10]);
   });
 
   it("should ignore the font sizes and line heights without a length", async () => {
