@@ -478,12 +478,14 @@ class CommandManager {
 
     // Avoid to insert something during the undo execution.
     this.#locked = true;
-    const { undo, post } = this.#commands[this.#position];
-    undo();
-    post?.();
-    this.#locked = false;
-
-    this.#position -= 1;
+    try {
+      const { undo, post } = this.#commands[this.#position];
+      undo();
+      post?.();
+    } finally {
+      this.#locked = false;
+      this.#position -= 1;
+    }
   }
 
   /**
@@ -495,10 +497,13 @@ class CommandManager {
 
       // Avoid to insert something during the redo execution.
       this.#locked = true;
-      const { cmd, post } = this.#commands[this.#position];
-      cmd();
-      post?.();
-      this.#locked = false;
+      try {
+        const { cmd, post } = this.#commands[this.#position];
+        cmd();
+        post?.();
+      } finally {
+        this.#locked = false;
+      }
     }
   }
 
@@ -866,6 +871,8 @@ class AnnotationEditorUIManager {
   };
 
   #requestedMode = AnnotationEditorType.NONE;
+
+  #translatedEditors = null;
 
   #translation = [0, 0];
 
@@ -1307,7 +1314,7 @@ class AnnotationEditorUIManager {
       editor.comment = savedData;
     };
     const cmd = () => {
-      this._editorUndoBar?.show(undo, "comment");
+      this._editorUndoBar?.show(() => this.undo(), "comment");
       this.toggleComment(/* editor = */ null);
       editor.comment = null;
     };
@@ -2906,6 +2913,7 @@ class AnnotationEditorUIManager {
    * Undo the last command.
    */
   undo() {
+    this.#commitTranslation();
     this.#commandManager.undo();
     this.#updateModified();
     this.#dispatchUpdateStates({
@@ -2920,6 +2928,7 @@ class AnnotationEditorUIManager {
    * Redo the last undoed command.
    */
   redo() {
+    this.#commitTranslation();
     this.#commandManager.redo();
     this.#updateModified();
     this.#dispatchUpdateStates({
@@ -2934,6 +2943,8 @@ class AnnotationEditorUIManager {
    * @param {object} params
    */
   addCommands(params) {
+    this.#commitTranslation();
+    this._editorUndoBar?.hide();
     this.#commandManager.add(params);
     this.#updateModified();
     this.#dispatchUpdateStates({
@@ -2978,7 +2989,7 @@ class AnnotationEditorUIManager {
       : [...this.#selectedEditors];
     const cmd = () => {
       this._editorUndoBar?.show(
-        undo,
+        () => this.undo(),
         editors.length === 1 ? editors[0].editorType : editors.length
       );
       for (const editor of editors) {
@@ -3096,10 +3107,14 @@ class AnnotationEditorUIManager {
       return;
     }
 
+    if (
+      this.#translatedEditors?.symmetricDifference(this.#selectedEditors).size
+    ) {
+      this.#commitTranslation();
+    }
+    const editors = (this.#translatedEditors = new Set(this.#selectedEditors));
     this.#translation[0] += x;
     this.#translation[1] += y;
-    const [totalX, totalY] = this.#translation;
-    const editors = [...this.#selectedEditors];
 
     // We don't want to have an undo/redo for each translation so we wait a bit
     // before adding the command to the command manager.
@@ -3109,36 +3124,44 @@ class AnnotationEditorUIManager {
       clearTimeout(this.#translationTimeoutId);
     }
 
-    this.#translationTimeoutId = setTimeout(() => {
-      this.#translationTimeoutId = null;
-      this.#translation[0] = this.#translation[1] = 0;
-
-      this.addCommands({
-        cmd: () => {
-          for (const editor of editors) {
-            if (this.#allEditors.has(editor.id)) {
-              editor.translateInPage(totalX, totalY);
-              editor.translationDone();
-            }
-          }
-        },
-        undo: () => {
-          for (const editor of editors) {
-            if (this.#allEditors.has(editor.id)) {
-              editor.translateInPage(-totalX, -totalY);
-              editor.translationDone();
-            }
-          }
-        },
-        mustExec: false,
-      });
-    }, TIME_TO_WAIT);
+    this.#translationTimeoutId = setTimeout(
+      this.#commitTranslation.bind(this),
+      TIME_TO_WAIT
+    );
 
     for (const editor of editors) {
       editor.translateInPage(x, y);
       editor.translationDone();
     }
     this._setModified();
+  }
+
+  /**
+   * Add the pending translation, if any, to the undo stack.
+   */
+  #commitTranslation() {
+    const editors = this.#translatedEditors;
+    if (!editors) {
+      return;
+    }
+    clearTimeout(this.#translationTimeoutId);
+    this.#translationTimeoutId = this.#translatedEditors = null;
+    const [totalX, totalY] = this.#translation;
+    this.#translation = [0, 0];
+
+    const translate = (x, y) => {
+      for (const editor of editors) {
+        if (this.#allEditors.has(editor.id)) {
+          editor.translateInPage(x, y);
+          editor.translationDone();
+        }
+      }
+    };
+    this.addCommands({
+      cmd: () => translate(totalX, totalY),
+      undo: () => translate(-totalX, -totalY),
+      mustExec: false,
+    });
   }
 
   /**

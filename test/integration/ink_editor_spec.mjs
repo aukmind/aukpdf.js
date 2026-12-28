@@ -1080,6 +1080,75 @@ describe("Ink Editor", () => {
         { zoom }
       );
 
+    const getPositions = page =>
+      page.$$eval(".inkEditor", els =>
+        els
+          .map(el => el.getBoundingClientRect())
+          .sort((a, b) => a.y - b.y)
+          .map(({ x }) => Math.round(x))
+      );
+
+    it("must undo the moves of two drawings separately", async () => {
+      await withLines(2, async (browserName, page) => {
+        const before = await getPositions(page);
+        const ids = await page.$$eval(".inkEditor", els =>
+          els.map(el => `#${el.id}`)
+        );
+        await selectEditor(page, ids[0]);
+        await kbBigMoveDown(page);
+        await page.keyboard.press("ArrowRight");
+        const getTops = () =>
+          Promise.all(
+            ids.map(async id => Math.round((await getRect(page, id)).y))
+          );
+        const [top] = await getTops();
+        await selectEditor(page, ids[1]);
+        const tops = await getTops();
+        await kbBigMoveDown(page);
+        expect((await getTops())[1])
+          .withContext(`In ${browserName}`)
+          .toBeGreaterThan(tops[1]);
+        await kbUndo(page);
+        expect(await getTops())
+          .withContext(`In ${browserName}`)
+          .toEqual([top, tops[1]]);
+        await kbUndo(page);
+        const [first, second] = await getTops();
+        expect(first).withContext(`In ${browserName}`).toBeLessThan(top);
+        expect(second).withContext(`In ${browserName}`).toEqual(tops[1]);
+        expect(await getPositions(page))
+          .withContext(`In ${browserName}`)
+          .toEqual(before);
+      });
+    });
+
+    it("must undo the previous action after the undo button of the bar", async () => {
+      await withLines(2, async (browserName, page) => {
+        await selectEditor(page, ".inkEditor");
+        await kbDelete(page);
+        await waitForSerialized(page, 1);
+        await page.waitForSelector("#editorUndoBarUndoButton", {
+          visible: true,
+        });
+        await page.click("#editorUndoBarUndoButton");
+        await waitForSerialized(page, 2);
+        await page.focus("#viewerContainer");
+        await kbUndo(page);
+        await waitForSerialized(page, 1);
+      });
+    });
+
+    it("must hide the undo bar when something else is done", async () => {
+      await withLines(2, async (browserName, page) => {
+        await selectEditor(page, ".inkEditor");
+        await kbDelete(page);
+        await page.waitForSelector("#editorUndoBar", { visible: true });
+        await selectEditor(page, ".inkEditor");
+        await dragAndDrop(page, ".inkEditor", [[30, 30]], 5);
+        await page.waitForSelector("#editorUndoBar", { hidden: true });
+      });
+    });
+
     it("must delete the drawing in progress of another page", async () => {
       await withLines(
         0,

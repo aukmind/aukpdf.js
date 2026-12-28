@@ -185,6 +185,28 @@ describe("editor", function () {
       manager.redo();
       expect(x).toEqual(6);
     });
+
+    it("should still work after an error", function () {
+      const manager = new CommandManager();
+      let x = 0;
+      const makeDoUndo = n => ({ cmd: () => (x += n), undo: () => (x -= n) });
+      manager.add({ ...makeDoUndo(1), mustExec: true });
+      manager.add({
+        cmd() {},
+        undo() {
+          throw new Error("undo");
+        },
+        mustExec: false,
+      });
+      expect(() => manager.undo()).toThrowError("undo");
+
+      manager.add({ ...makeDoUndo(2), mustExec: true });
+      expect(x).toEqual(3);
+      manager.undo();
+      expect(x).toEqual(1);
+      manager.undo();
+      expect(x).toEqual(0);
+    });
   });
 
   it("should hit the limit of the manager", function () {
