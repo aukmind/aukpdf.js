@@ -1595,4 +1595,28 @@ describe("XFAFactory", function () {
       expect(await factory.getNumPages()).toEqual(3);
     }
   });
+
+  it("should align the content of a subform vertically", async () => {
+    const values = ["middle", "bottom", "top"];
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      ${values
+        .map(
+          vAlign => `
+        <subform name="${vAlign}" layout="tb" w="50pt" h="20pt">
+          <para vAlign="${vAlign}"/>
+          <draw w="1pt" h="1pt"><value><text>foo</text></value></draw>
+        </subform>`
+        )
+        .join("")}`);
+
+    const pages = await factory._createPagesHelper();
+    expect(
+      values.map(
+        name =>
+          searchHtmlNode(pages, "xfaName", name, true).attributes.style
+            .justifyContent
+      )
+    ).toEqual(["safe center", "safe end", undefined]);
+  });
 });

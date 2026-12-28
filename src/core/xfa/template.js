@@ -5192,6 +5192,12 @@ class Subform extends XFAObject {
       "margin",
       "hAlign"
     );
+    if (this.layout === "tb" && this.h !== "" && this.para) {
+      const { vAlign } = this.para;
+      if (vAlign !== "top") {
+        style.justifyContent = vAlign === "middle" ? "safe center" : "safe end";
+      }
+    }
     const classNames = ["xfaSubform"];
     const cl = layoutClass(this);
     if (cl) {
