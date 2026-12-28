@@ -121,6 +121,19 @@ Note that we only mention the most relevant files and folders.
 
 With the prebuilt or source version, open `web/viewer.html` in a browser and the test pdf should load. Note: the worker is not enabled for file:// urls, so use a server. If you're using the source build and have node, you can run `npx gulp server`.
 
+### Options after the `#`
+
+The viewer reads these parameters from the hash of its URL, for example `web/viewer.html?file=a.pdf#page=3&zoom=page-fit`:
+
+| Parameter | Value |
+| --- | --- |
+| `page` | The page number, starting from 1. |
+| `zoom` | A percentage, `auto`, `page-actual`, `page-fit`, `page-width` or `page-height`, optionally with the offsets to scroll to: `zoom=200,left,top`. |
+| `nameddest` | The named destination to go to. |
+| `pagemode` | The sidebar to show: `thumbs`, `bookmarks`, `attachments`, `layers`, or `none`. |
+| `search` | The words to search for. As in the PDF open parameters of Adobe, any of the words matches: `search=red blue`. |
+| `phrase` | With `phrase=true` the whole text of `search` has to match: `search=red blue&phrase=true`. |
+
 ## More Information
 
 For a further walkthrough of a minimal viewer, see the hello world example. More documentation can be found in our [wiki](https://github.com/mozilla/pdf.js/wiki) too.
