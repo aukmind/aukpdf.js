@@ -714,11 +714,44 @@ class Catalog {
       }
     }
 
+    // The groups whose usage overrides the /ON and /OFF arrays.
+    function parseAutoStates(usages) {
+      if (!Array.isArray(usages)) {
+        return;
+      }
+      for (const value of usages) {
+        const dict = xref.fetchIfRef(value);
+        if (!(dict instanceof Dict)) {
+          continue;
+        }
+        const event = dict.get("Event")?.name,
+          categories = dict.getArray("Category"),
+          refs = dict.get("OCGs");
+        if (
+          (event !== "View" && event !== "Print") ||
+          !Array.isArray(refs) ||
+          !Array.isArray(categories) ||
+          !categories.some(category => isName(category, event))
+        ) {
+          continue;
+        }
+        for (const ref of refs) {
+          const usage =
+            ref instanceof Ref &&
+            groupRefCache.get(ref)?.usage[event.toLowerCase()];
+          if (usage) {
+            usage.auto = true;
+          }
+        }
+      }
+    }
+
     const xref = this.xref,
       parsedOrderRefs = new RefSet(),
       MAX_NESTED_LEVELS = 10;
 
     parseRBGroups(config.get("RBGroups"));
+    parseAutoStates(config.get("AS"));
 
     return {
       name:

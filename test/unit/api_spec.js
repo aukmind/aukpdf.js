@@ -3337,6 +3337,30 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    it("applies the usage of the layers to the screen and to the print (issue 20201)", async function () {
+      const loadingTask = getDocument(buildGetDocumentParams("issue20201.pdf"));
+      const pdfDoc = await loadingTask.promise;
+
+      for (const [intent, expected] of [
+        ["display", { print: false, view: true }],
+        ["print", { print: true, view: false }],
+      ]) {
+        const config = await pdfDoc.getOptionalContentConfig({ intent });
+        const visibility = Object.fromEntries(
+          Array.from(config, ([, { name, visible }]) => [name, visible])
+        );
+        expect(visibility).withContext(intent).toEqual(expected);
+      }
+      const config = await pdfDoc.getOptionalContentConfig();
+      const printVisibility = Array.from(
+        config.getPrintConfig(),
+        ([, { visible }]) => visible
+      );
+      expect(printVisibility).toEqual([true, false]);
+
+      await loadingTask.destroy();
+    });
+
     it("gets non-existent permissions", async function () {
       const permissions = await pdfDocument.getPermissions();
       expect(permissions).toBeNull();

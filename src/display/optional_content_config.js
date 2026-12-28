@@ -49,17 +49,15 @@ class OptionalContentGroup {
     if (this.#userSet) {
       return this.#visible;
     }
-    if (!this.#visible) {
-      return false;
-    }
     const { print, view } = this.usage;
+    let state, auto;
 
     if (this.#isDisplay) {
-      return view?.viewState !== "OFF";
+      ({ viewState: state, auto } = view || {});
     } else if (this.#isPrint) {
-      return print?.printState !== "OFF";
+      ({ printState: state, auto } = print || {});
     }
-    return true;
+    return state !== "OFF" && (this.#visible || (!!auto && state === "ON"));
   }
 
   /**
