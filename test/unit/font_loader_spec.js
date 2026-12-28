@@ -238,6 +238,7 @@ describe("font_loader", function () {
         String.raw`Foo"Bar\Baz`,
         String.raw`"Foo\"Bar\\Baz"`,
         String.raw`"Foo\42 ar"`,
+        `"Foo\\42\u00a0ar"`,
         "Foo\\",
         "Foo\fBar",
         String.raw`"Foo\ffffff"`,

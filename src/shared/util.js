@@ -711,12 +711,9 @@ class FeatureTest {
     input.setAttribute("alpha", "");
     input.value = "#ff000080";
     // If alpha is supported the color picker retains the alpha channel, so
-    // the value won't be a plain opaque color (7-char #rrggbb).
-    return shadow(
-      this,
-      "isAlphaColorInputSupported",
-      input.value !== "#ff0000"
-    );
+    // the value won't be a plain opaque color (7-char #rrggbb), which can be
+    // red or black.
+    return shadow(this, "isAlphaColorInputSupported", input.value.length !== 7);
   }
 }
 

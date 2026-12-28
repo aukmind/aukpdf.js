@@ -226,6 +226,7 @@ class MessageHandler {
         transfers
       );
     } catch (ex) {
+      this.#callbackCapabilities.delete(callbackId);
       capability.reject(ex);
     }
     return capability.promise;

@@ -67,10 +67,15 @@ class Sandbox {
     let success = false;
     let buf = 0;
     try {
-      const sandboxData = this.support.exportValueToSandbox(data);
+      // A "__proto__" key is only a normal property with `JSON.parse`.
+      const sandboxData = JSON.stringify(
+        this.support.exportValueToSandbox(data)
+      );
       // "pdfjsScripting.initSandbox..." MUST be the last line to be evaluated
       // since the returned value is used for the communication.
-      code.push(`pdfjsScripting.initSandbox({ data: ${sandboxData} })`);
+      code.push(
+        `pdfjsScripting.initSandbox({ data: JSON.parse(${sandboxData}) })`
+      );
       buf = this._module.stringToNewUTF8(code.join("\n"));
 
       success = !!this._module.ccall(

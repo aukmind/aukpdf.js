@@ -182,6 +182,11 @@ describe("Scripting", function () {
       send_queue.clear();
     });
 
+    it("should find a field named __proto__", async () => {
+      createSandbox(new Map([["__proto__", [createText({ value: "hello" })]]]));
+      expect(await myeval('getField("__proto__")?.value')).toEqual("hello");
+    });
+
     it("should not accept custom values in a combo made editable", async () => {
       const [{ id }] = createCombos([false], {
         value: "US",

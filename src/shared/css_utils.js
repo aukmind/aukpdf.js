@@ -81,7 +81,7 @@ function serializeFontFamily(fontFamily) {
 function unescapeCSSString(str) {
   return str
     .slice(1, -1)
-    .replaceAll(/\\(?:([\da-f]{1,6})\s?|(.))/giu, (_, hex, char) => {
+    .replaceAll(/\\(?:([\da-f]{1,6}) ?|(.))/giu, (_, hex, char) => {
       if (!hex) {
         return char;
       }
