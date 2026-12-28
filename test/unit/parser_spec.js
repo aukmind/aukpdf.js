@@ -20,6 +20,100 @@ import { StringStream } from "../../src/core/stream.js";
 
 describe("parser", function () {
   describe("Parser", function () {
+    describe("inline images", function () {
+      const knownCommands = {
+        EI: { numArgs: 0 },
+        Q: { numArgs: 0 },
+        q: { numArgs: 0 },
+      };
+
+      function createParser(string) {
+        const lexer = new Lexer(new StringStream(string), knownCommands);
+        return new Parser({ lexer, xref: null });
+      }
+
+      function parseImage(string) {
+        const parser = createParser(string);
+        const image = parser.getObj();
+        return { data: image.getString(), next: parser.getObj() };
+      }
+
+      it("should find an EI marker with tabs around it", function () {
+        const second = "\nBI /W 1 /H 1 ID wxyz\nEI\nQ ";
+        for (const separator of ["\tQ", "\n\tQ"]) {
+          expect(
+            parseImage(`BI /W 1 /H 1 ID abcd\nEI${separator}${second}`)
+          ).toEqual({ data: "abcd", next: Cmd.get("EI") });
+        }
+      });
+
+      it("should find an EI marker glued to data ending with an E", function () {
+        for (const data of ["E", "abE", "EI"]) {
+          expect(parseImage(`BI /W 1 /H 1 ID ${data}EI Q q Q q`).data).toEqual(
+            data
+          );
+        }
+      });
+
+      it("should skip a false EI followed by invalid content", function () {
+        expect(
+          parseImage("BI /W 1 /H 1 ID ab EI )hello world\nEI Q q Q q").data
+        ).toEqual("ab EI )hello world");
+      });
+
+      it("should not hang on a truncated JPEG image", function () {
+        const parser = createParser("BI /W 1 /H 1 /F /DCT ID \xff\xd8\xff\xe0");
+        expect(parser.getObj().dict.get("W")).toEqual(1);
+        expect(parser.getObj()).toEqual(Cmd.get("EI"));
+      });
+    });
+
+    describe("makeStream", function () {
+      function parseStream(string) {
+        const parser = new Parser({
+          lexer: new Lexer(new StringStream(string)),
+          xref: null,
+          allowStreams: true,
+        });
+        return parser.getObj().getString();
+      }
+
+      it("should find endstream at the very end of the data", function () {
+        for (const length of [1, 2039, 2040, 2048, 5000]) {
+          const data = "x".repeat(length);
+          expect(
+            parseStream(`<</Length 99999>>\nstream\n${data}endstream`)
+          ).toEqual(data);
+        }
+      });
+
+      it("should use DecodeParms given as an array with a Name filter", function () {
+        // zlib header, one stored block with two rows using the Up predictor.
+        const flate =
+          "\x78\x01\x01\x06\x00\xf9\xff\x02ab\x02\x01\x01\x00\x00\x00\x00";
+        // The same rows as 9 bit codes: clear, the data, end.
+        const codes = [256, 2, 97, 98, 2, 1, 1, 257]
+          .map(code => code.toString(2).padStart(9, "0"))
+          .join("");
+        const lzw = codes
+          .match(/.{8}/g)
+          .map(byte => String.fromCharCode(parseInt(byte, 2)))
+          .join("");
+        for (const [filter, data] of [
+          ["FlateDecode", flate],
+          ["LZWDecode", lzw],
+        ]) {
+          expect(
+            parseStream(
+              `<</Length ${data.length} /Filter /${filter} ` +
+                "/DecodeParms [<</Predictor 12 /Columns 2>>]>>\n" +
+                `stream\n${data}\nendstream `
+            )
+          ).toEqual("abbc");
+        }
+      });
+    });
+
     describe("inlineStreamSkipEI", function () {
       it("should skip over the EI marker if it is found", function () {
         const string =
@@ -188,6 +282,16 @@ describe("parser", function () {
       });
     });
 
+    it("should parse numbers with very many decimals", function () {
+      for (const [string, expected] of [
+        [`0.${"3".repeat(320)}`, 1 / 3],
+        [`-12.${"0".repeat(400)}`, -12],
+      ]) {
+        const lexer = new Lexer(new StringStream(string));
+        expect(lexer.getNumber()).toBeCloseTo(expected, 10);
+      }
+    });
+
     describe("getString", function () {
       it("should stop parsing strings at the end of stream", function () {
         const input = new StringStream("(1$4)");
@@ -208,6 +312,11 @@ describe("parser", function () {
       });
     });
 
+    it("should ignore the overflow of octal escapes", function () {
+      const lexer = new Lexer(new StringStream("(\\777\\501)"));
+      expect(lexer.getString()).toEqual("\xffA");
+    });
+
     describe("getHexString", function () {
       it("should handle an odd number of digits", function () {
         // '7 0 2 15 5 2 2 2 4 3 2 4' should be parsed as
@@ -220,8 +329,14 @@ describe("parser", function () {
 
     describe("getName", function () {
       it("should handle Names with invalid usage of NUMBER SIGN (#)", function () {
-        const inputNames = ["/# 680 0 R", "/#AQwerty", "/#A<</B"];
-        const expectedNames = ["#", "#AQwerty", "#A"];
+        const inputNames = [
+          "/# 680 0 R",
+          "/#AQwerty",
+          "/#A<</B",
+          "/Foo#",
+          "/Foo#4",
+        ];
+        const expectedNames = ["#", "#AQwerty", "#A", "Foo#", "Foo#4"];
 
         for (let i = 0, ii = inputNames.length; i < ii; i++) {
           const input = new StringStream(inputNames[i]);

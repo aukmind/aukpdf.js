@@ -1009,6 +1009,9 @@ class Lexer {
         const currentDigit = ch - 0x30; // '0'
         if (divideBy !== 0) {
           // We are after a point.
+          if (divideBy > 1e100) {
+            continue; // Too small to matter, and `divideBy` could overflow.
+          }
           divideBy *= 10;
         }
         baseValue = baseValue * 10 + currentDigit;
@@ -1111,7 +1114,7 @@ class Lexer {
                   x = (x << 3) + (ch & 0x0f);
                 }
               }
-              strBuf.push(String.fromCharCode(x));
+              strBuf.push(String.fromCharCode(x & 0xff));
               break;
             case 0x0d: // CR
               if (this.peekChar() === /* LF = */ 0x0a) {
@@ -1147,7 +1150,7 @@ class Lexer {
     while ((ch = this.nextChar()) >= 0 && !specialChars[ch]) {
       if (ch === /* '#' = */ 0x23) {
         ch = this.nextChar();
-        if (specialChars[ch]) {
+        if (ch < 0 || specialChars[ch]) {
           warn(
             "Lexer_getName: " +
               "NUMBER SIGN (#) should be followed by a hexadecimal number."
@@ -1166,7 +1169,7 @@ class Lexer {
                 "in hexadecimal number."
             );
             strBuf.push("#", String.fromCharCode(previousCh));
-            if (specialChars[ch]) {
+            if (ch < 0 || specialChars[ch]) {
               break;
             }
             strBuf.push(String.fromCharCode(ch));
