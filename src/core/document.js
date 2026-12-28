@@ -715,6 +715,7 @@ class Page {
     task,
     enableMarkedContent,
     enableNormalization,
+    includeFreeTexts = false,
     includeTextLayerFonts = false,
     sink,
     intersector = null,
@@ -759,6 +760,42 @@ class Page {
       lang,
       structParents: this.pageDict.get("StructParents"),
     });
+
+    for (const annotation of includeFreeTexts
+      ? await this._parsedAnnotations
+      : []) {
+      const { appearance, data, viewable } = annotation;
+      if (data.subtype !== "FreeText" || !appearance || !viewable) {
+        continue;
+      }
+      await annotation.loadResources(RESOURCES_KEYS_TEXT_CONTENT, appearance);
+      textExtraction.breakLine();
+      if (enableMarkedContent) {
+        // Screen readers already get the text from the annotation itself.
+        textExtraction.collect({
+          items: [{ type: "beginMarkedContent", tag: "Artifact" }],
+          styles: Object.create(null),
+          lang,
+        });
+      }
+      await partialEvaluator.getTextContent({
+        ...annotation.getAsContent(),
+        task,
+        enableMarkedContent: false,
+        enableNormalization,
+        textExtraction,
+        viewBox: this.view,
+        lang,
+      });
+      if (enableMarkedContent) {
+        textExtraction.collect({
+          items: [{ type: "endMarkedContent" }],
+          styles: Object.create(null),
+          lang,
+        });
+      }
+      annotation.reset();
+    }
     textExtraction.send();
   }
 

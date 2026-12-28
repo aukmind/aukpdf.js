@@ -108,6 +108,7 @@ class TextLayerBuilder {
     this.cancel();
     this.#textLayer = new TextLayer({
       textContentSource: this.pdfPage.streamTextContent({
+        includeFreeTexts: true,
         includeTextLayerFonts: true,
         ...(textContentParams || { enableNormalization: false }),
       }),

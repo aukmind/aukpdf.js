@@ -1210,6 +1210,8 @@ class PDFDocumentProxy {
  *   items for sequences with an MCID and for artifacts. The default is `true`.
  * @property {boolean} [enableNormalization] - When true the text is
  *   normalized in the worker-thread. The default is `true`.
+ * @property {boolean} [includeFreeTexts] - When true add the text of the
+ *   FreeText annotations after the one of the page. The default is `false`.
  * @property {boolean} [includeTextLayerFonts] - When true generate the fonts
  *   used by {@link TextLayer}, and fit the text items to them. Only needed
  *   for rendering a text layer. The default is `false`.
@@ -1882,6 +1884,7 @@ class PDFPageProxy {
   streamTextContent({
     enableMarkedContent,
     enableNormalization,
+    includeFreeTexts,
     includeTextLayerFonts,
   } = {}) {
     return this._transport.messageHandler.sendWithStream("GetTextContent", {
@@ -1889,6 +1892,7 @@ class PDFPageProxy {
       pageIndex: this._pageIndex,
       enableMarkedContent: enableMarkedContent !== false,
       enableNormalization: enableNormalization !== false,
+      includeFreeTexts: includeFreeTexts === true,
       includeTextLayerFonts: includeTextLayerFonts === true,
     });
   }

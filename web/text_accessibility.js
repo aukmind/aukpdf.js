@@ -88,7 +88,9 @@ class TextAccessibilityManager {
     }
 
     this.#enabled = true;
-    this.#textChildren = this.#textChildren.slice();
+    this.#textChildren = this.#textChildren.filter(
+      div => !div.closest("[aria-hidden='true']")
+    );
     this.#textChildren.sort(TextAccessibilityManager.#compareElementPositions);
 
     if (this.#textNodes.size > 0) {

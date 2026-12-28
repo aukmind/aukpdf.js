@@ -1496,6 +1496,30 @@ class Annotation {
     }
   }
 
+  /**
+   * Get a content stream, and its resources, which draws the appearance at its
+   * position in the page.
+   */
+  getAsContent() {
+    const { appearance, data } = this;
+    const { dict } = appearance;
+    const transform = getTransformMatrix(
+      data.rect,
+      lookupRect(dict.getArray("BBox"), [0, 0, 1, 1]),
+      lookupMatrix(dict.getArray("Matrix"), IDENTITY_MATRIX)
+    );
+    const xobjects = new Dict(dict.xref);
+    xobjects.set("Annot", appearance);
+    const resources = new Dict(dict.xref);
+    resources.set("XObject", xobjects);
+    return {
+      stream: new StringStream(
+        `${transform.map(numberToString).join(" ")} cm /Annot Do`
+      ),
+      resources,
+    };
+  }
+
   _transformPoint(coords, bbox, matrix) {
     const { rect } = this.data;
     bbox ||= [0, 0, 1, 1];

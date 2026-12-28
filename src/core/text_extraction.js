@@ -3326,6 +3326,25 @@ class TextExtraction {
     }
   }
 
+  /**
+   * Add a line break, if there is something to break.
+   */
+  breakLine() {
+    this.#flushLine();
+    const [fontName] = this.#fonts.keys();
+    if (fontName) {
+      this.#content?.items.push({
+        str: "",
+        dir: "ltr",
+        transform: [1, 0, 0, 1, 0, 0],
+        fontName,
+        width: 0,
+        height: 0,
+        hasEOL: true,
+      });
+    }
+  }
+
   attachMark(run, glyph, unicode, charSpacing) {
     // Once the intersector has consumed the line, it needs the mark separately.
     if (this.#intersector && !this.#line.includes(run)) {

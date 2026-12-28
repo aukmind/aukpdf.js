@@ -5527,6 +5527,26 @@ page 1 / 3`);
       await loadingTask.destroy();
     });
 
+    it("gets text content, with the text of the FreeText annotations (issue 15193)", async function () {
+      const loadingTask = getDocument(buildGetDocumentParams("freetexts.pdf"));
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+
+      expect((await pdfPage.getTextContent()).items).toEqual([]);
+      const { items } = await pdfPage.getTextContent({
+        includeFreeTexts: true,
+      });
+      expect(mergeText(items)).toContain(
+        "Hello World from Acrobat\nHello World From Firefox\n"
+      );
+      // The position is the one in the page.
+      expect(
+        Array.from(items.find(item => item.str).transform, Math.round)
+      ).toEqual([14, 0, 0, 14, 47, 627]);
+
+      await loadingTask.destroy();
+    });
+
     it("gets text content, without the fonts of the text layer by default", async function () {
       const loadingTask = getDocument(tracemonkeyGetDocumentParams);
       const pdfDoc = await loadingTask.promise;

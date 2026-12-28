@@ -16,6 +16,7 @@
 import {
   closePages,
   FSI,
+  getAnnotationSelector,
   getRect,
   kbFocusNext,
   loadAndWait,
@@ -510,6 +511,41 @@ describe("find bar", () => {
           await waitForMatch(`${FSI}1${PDI} of`);
           await page.click("#findNextButton");
           await waitForMatch(`${FSI}2${PDI} of`);
+        })
+      );
+    });
+  });
+
+  describe("search in the FreeText annotations (issue 15193)", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait("freetexts.pdf", ".textLayer .endOfContent");
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must find and highlight the text", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await search(page, "from firefox");
+          await waitForTextToBe(
+            page,
+            "#findResultsCount",
+            `${FSI}1${PDI} of ${FSI}1${PDI} match`
+          );
+          await waitForTextToBe(page, ".highlight.selected", "From Firefox");
+
+          const highlight = await getRect(page, ".highlight.selected");
+          const annotation = await getRect(page, getAnnotationSelector("32R"));
+          expect(highlight.y)
+            .withContext(`In ${browserName}`)
+            .toBeGreaterThan(annotation.y - 2);
+          expect(highlight.y + highlight.height)
+            .withContext(`In ${browserName}`)
+            .toBeLessThan(annotation.y + annotation.height + 2);
         })
       );
     });
