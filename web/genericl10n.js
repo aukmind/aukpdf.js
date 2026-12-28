@@ -102,10 +102,15 @@ class GenericL10n extends L10n {
     if (!path) {
       return null;
     }
-    const url = new URL(path, baseURL);
-    const text = await fetchData(url, /* type = */ "text");
+    try {
+      const url = new URL(path, baseURL);
+      const text = await fetchData(url, /* type = */ "text");
 
-    return createBundle(lang, text);
+      return createBundle(lang, text);
+    } catch (ex) {
+      console.error(`Cannot load the "${lang}" translation:`, ex);
+      return null;
+    }
   }
 
   static async #getPaths() {

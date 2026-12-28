@@ -136,7 +136,7 @@ class L10n {
 
   static #isRTL(lang) {
     const shortCode = lang.split("-", 1)[0];
-    return ["ar", "he", "fa", "ps", "ur"].includes(shortCode);
+    return ["ar", "ckb", "he", "fa", "ps", "skr", "ur"].includes(shortCode);
   }
 }
 

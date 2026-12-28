@@ -4080,6 +4080,56 @@ describe("PDF viewer", () => {
     }
   });
 
+  describe("Languages", () => {
+    for (const locale of ["ckb", "skr"]) {
+      it(`must lay out the viewer from right to left in ${locale}`, async () => {
+        await withPages(
+          "empty.pdf",
+          ".textLayer .endOfContent",
+          async (browserName, page) => {
+            expect(await page.evaluate(() => document.documentElement.dir))
+              .withContext(`In ${browserName}`)
+              .toEqual("rtl");
+          },
+          { options: { locale } }
+        );
+      });
+    }
+
+    it("must use English when a translation cannot be fetched", async () => {
+      const pages = await loadAndWait(
+        "empty.pdf",
+        ".textLayer .endOfContent",
+        null,
+        {
+          prePageSetup: page =>
+            page.evaluateOnNewDocument(() => {
+              const { fetch } = window;
+              window.fetch = (url, ...args) =>
+                fetch(
+                  `${url}`.endsWith("/de/viewer.ftl") ? "/missing.ftl" : url,
+                  ...args
+                );
+            }),
+        },
+        { locale: "de" }
+      );
+      try {
+        await Promise.all(
+          pages.map(([, page]) =>
+            page.waitForFunction(
+              () =>
+                document.getElementById("printButton").title ===
+                "Print (Ctrl+P)"
+            )
+          )
+        );
+      } finally {
+        await closePages(pages);
+      }
+    });
+  });
+
   describe("Swipe to turn the pages (issue 21805)", () => {
     let pages;
 
