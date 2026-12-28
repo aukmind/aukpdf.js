@@ -1820,7 +1820,9 @@ const PDFViewerApplication = {
   async _otherError(key, moreInfo = null) {
     const message = await this.l10n.get(key);
 
-    const moreInfoText = [`PDF.js v${version || "?"} (build: ${build || "?"})`];
+    const moreInfoText = [
+      `aukpdf.js v${version || "?"} (build: ${build || "?"})`,
+    ];
     if (moreInfo) {
       moreInfoText.push(`Message: ${moreInfo.message}`);
 
@@ -2237,7 +2239,7 @@ const PDFViewerApplication = {
       `PDF ${pdfDocument.fingerprints[0]} [${info.PDFFormatVersion} ` +
         `${(metadata?.get("pdf:producer") || info.Producer || "-").trim()} / ` +
         `${(metadata?.get("xmp:creatortool") || info.Creator || "-").trim()}` +
-        `] (PDF.js: ${version || "?"} [${build || "?"}])`
+        `] (aukpdf.js: ${version || "?"} [${build || "?"}])`
     );
     const pdfTitle = this._docTitle;
 
