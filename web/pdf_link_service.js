@@ -51,6 +51,8 @@ const LinkTarget = {
  * or destination.
  */
 class PDFLinkService {
+  #focusAC = null;
+
   externalLinkEnabled = true;
 
   /**
@@ -74,6 +76,7 @@ class PDFLinkService {
   }
 
   setDocument(pdfDocument, baseUrl = null) {
+    this.#focusAC?.abort();
     this.baseUrl = baseUrl;
     this.pdfDocument = pdfDocument;
   }
@@ -189,6 +192,7 @@ class PDFLinkService {
       this.pdfHistory.push({ namedDest, explicitDest, pageNumber });
     }
 
+    this.#focusAC?.abort();
     this.pdfViewer.scrollPageIntoView({
       pageNumber,
       destArray: explicitDest,
@@ -201,13 +205,18 @@ class PDFLinkService {
       return;
     }
 
-    const ac = new AbortController();
+    const ac = (this.#focusAC = new AbortController());
+    const { activeElement } = document;
     this.eventBus.on(
       "textlayerrendered",
       evt => {
-        if (evt.pageNumber === pageNumber) {
-          evt.source.textLayer.div.focus();
-          ac.abort();
+        if (evt.pageNumber !== pageNumber) {
+          return;
+        }
+        ac.abort();
+        // Don't take the focus from what the user went to in the meantime.
+        if ([activeElement, document.body].includes(document.activeElement)) {
+          evt.source.textLayer.div.focus({ preventScroll: true });
         }
       },
       { signal: ac.signal, ...internalOpt }
@@ -241,6 +250,7 @@ class PDFLinkService {
       this.pdfHistory.pushPage(pageNumber);
     }
 
+    this.#focusAC?.abort();
     this.pdfViewer.scrollPageIntoView({ pageNumber });
   }
 

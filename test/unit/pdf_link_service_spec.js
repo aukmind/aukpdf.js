@@ -14,6 +14,7 @@
  */
 
 import { EventBus } from "../../web/event_utils.js";
+import { isNodeJS } from "../../src/shared/util.js";
 import { PDFLinkService } from "../../web/pdf_link_service.js";
 
 describe("PDFLinkService", function () {
@@ -54,6 +55,70 @@ describe("PDFLinkService", function () {
           { pageNumber: 3, destArray, ignoreDestinationZoom: false },
         ])
       );
+    });
+  });
+
+  describe("focus of the page", function () {
+    let eventBus, linkService, page, input;
+
+    beforeEach(function () {
+      if (isNodeJS) {
+        pending("The DOM is not supported in Node.js.");
+      }
+      eventBus = new EventBus();
+      linkService = new PDFLinkService({ eventBus });
+      linkService.setDocument({ pagesMapper: { pagesNumber: 5 } });
+      linkService.setViewer({ scrollPageIntoView() {} });
+
+      page = document.createElement("div");
+      page.tabIndex = 0;
+      input = document.createElement("input");
+      document.body.append(page, input);
+      document.activeElement.blur();
+    });
+
+    afterEach(function () {
+      page?.remove();
+      input?.remove();
+    });
+
+    const goTo = pageIndex =>
+      linkService.goToDestination([pageIndex, { name: "Fit" }]);
+    const render = pageNumber =>
+      eventBus.dispatch("textlayerrendered", {
+        source: { textLayer: { div: page } },
+        pageNumber,
+      });
+
+    it("is set once the page is rendered", async function () {
+      await goTo(2);
+      render(2);
+      expect(document.activeElement).toBe(document.body);
+      render(3);
+      expect(document.activeElement).toBe(page);
+    });
+
+    it("isn't set after another navigation", async function () {
+      await goTo(2);
+      await goTo(3);
+      render(3);
+      expect(document.activeElement).toBe(document.body);
+
+      linkService.goToPage(1);
+      render(4);
+      expect(document.activeElement).toBe(document.body);
+
+      await goTo(2);
+      linkService.setDocument(null);
+      render(3);
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it("isn't taken from another element", async function () {
+      await goTo(2);
+      input.focus();
+      render(3);
+      expect(document.activeElement).toBe(input);
     });
   });
 
