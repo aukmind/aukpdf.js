@@ -688,6 +688,9 @@ class Area extends XFAObject {
       availableSpace,
     };
 
+    const root = this[$getTemplateRoot]();
+    const mustFit =
+      root[$extra].firstUnsplittable && !root[$extra].noLayoutFailure;
     const result = this[$childrenToHTML]({
       filter: new Set([
         "area",
@@ -710,8 +713,22 @@ class Area extends XFAObject {
       return HTMLResult.FAILURE;
     }
 
-    style.width = measureToString(this[$extra].width);
-    style.height = measureToString(this[$extra].height);
+    const { width, height } = this[$extra];
+    delete this[$extra];
+
+    const parent = this[$getParent]();
+    if (
+      parent.layout?.endsWith("tb") &&
+      ((parent[$extra].numberInLine > 0 &&
+        Math.round(width - availableSpace.width) > 2) ||
+        (mustFit && Math.round(height - availableSpace.height) > 2))
+    ) {
+      // Try again on the next line or on the next page.
+      return HTMLResult.FAILURE;
+    }
+
+    style.width = measureToString(width);
+    style.height = measureToString(height);
 
     const html = {
       name: "div",
@@ -719,8 +736,7 @@ class Area extends XFAObject {
       children,
     };
 
-    const bbox = [this.x, this.y, this[$extra].width, this[$extra].height];
-    delete this[$extra];
+    const bbox = [this.x, this.y, width, height];
 
     return HTMLResult.success(html, bbox);
   }

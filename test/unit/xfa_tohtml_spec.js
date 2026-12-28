@@ -1559,4 +1559,40 @@ describe("XFAFactory", function () {
 
     expect(await getValues(factory)).toEqual("a 1 b 2");
   });
+
+  it("should put an area on the next line when it's too wide", async () => {
+    const area = `
+      <area>${["0pt", "100pt"]
+        .map(
+          x =>
+            `<draw x="${x}" w="100pt" h="10pt"><value><text>a</text></value></draw>`
+        )
+        .join("")}</area>`;
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <subform name="foo" layout="lr-tb" w="450pt">${area.repeat(5)}</subform>`);
+
+    const pages = await factory._createPagesHelper();
+    const foo = searchHtmlNode(pages, "xfaName", "foo", true);
+    expect(foo.children.map(line => line.children.length)).toEqual([2, 2, 1]);
+  });
+
+  it("should put an area on the next page when it's too high", async () => {
+    // The last one doesn't fit any page.
+    const areas = ["0pt", "50pt", "50pt", "200pt"].map(
+      y => `
+      <area>${["0pt", y]
+        .map(
+          v =>
+            `<draw y="${v}" w="10pt" h="10pt"><value><text>a</text></value></draw>`
+        )
+        .join("")}</area>`
+    );
+    for (const layout of ["tb", "lr-tb"]) {
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a")}</pageSet>
+        <subform layout="${layout}" w="15pt">${areas.join("")}</subform>`);
+      expect(await factory.getNumPages()).toEqual(3);
+    }
+  });
 });
