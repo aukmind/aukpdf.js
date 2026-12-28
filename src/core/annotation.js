@@ -2441,11 +2441,14 @@ class WidgetAnnotation extends Annotation {
       this.ref,
       xref
     );
+    // The rich text must not replace the new value.
+    dict.delete("RV");
     if (!parentDict) {
       dict.set("V", value);
     } else if (overwrite || !changes.has(parentRef)) {
       const newParentDict = parentDict.clone();
       newParentDict.set("V", value);
+      newParentDict.delete("RV");
       changes.put(parentRef, { data: newParentDict });
       return newParentDict;
     }
@@ -2457,34 +2460,21 @@ class WidgetAnnotation extends Annotation {
     const storageEntry = annotationStorage?.get(this.data.id);
     const flags = this._buildFlags(storageEntry?.noView, storageEntry?.noPrint);
     const hasNewColors = this._updateColors(annotationStorage);
-    let value = storageEntry?.value,
-      rotation = storageEntry?.rotation;
-    if (value === this.data.fieldValue || value === undefined) {
-      if (
-        !this._hasValueFromXFA &&
-        rotation === undefined &&
-        flags === undefined &&
-        !hasNewColors
-      ) {
-        return;
-      }
-      value ||= this.data.fieldValue;
-    }
-
+    const { fieldValue } = this.data;
+    const { value = fieldValue } = storageEntry ?? {};
     // Value can be an array (with choice list and multiple selections)
+    const hasNewValue =
+      this._hasValueFromXFA ||
+      (value !== fieldValue && !this._isFieldValue(value, annotationStorage));
     if (
-      rotation === undefined &&
-      !this._hasValueFromXFA &&
-      this._isFieldValue(value, annotationStorage) &&
+      !hasNewValue &&
+      storageEntry?.rotation === undefined &&
       flags === undefined &&
       !hasNewColors
     ) {
       return;
     }
-
-    if (rotation === undefined) {
-      rotation = this.rotation;
-    }
+    const rotation = storageEntry?.rotation ?? this.rotation;
 
     let appearance = null;
     if (!this._needAppearances) {
@@ -2518,11 +2508,7 @@ class WidgetAnnotation extends Annotation {
 
     const dict = new Dict(xref);
     for (const [key, rawVal] of originalDict.getRawEntries()) {
-      if (
-        key !== "AP" &&
-        // The rich text must not replace the new value.
-        (key !== "RV" || value === this.data.fieldValue)
-      ) {
+      if (key !== "AP") {
         dict.set(key, rawVal);
       }
     }
@@ -2536,20 +2522,22 @@ class WidgetAnnotation extends Annotation {
       }
     }
 
-    const xfa = {
-      path: this.data.fieldName,
-      value,
-    };
-
-    const newParentDict = this.setValue(
-      dict,
-      Array.isArray(value)
-        ? value.map(stringToAsciiOrUTF16BE)
-        : stringToAsciiOrUTF16BE(value),
-      xref,
-      changes
-    );
-    this.amendSavedDict(annotationStorage, newParentDict || dict);
+    let xfa = null;
+    if (hasNewValue) {
+      xfa = {
+        path: this.data.fieldName,
+        value,
+      };
+      const newParentDict = this.setValue(
+        dict,
+        Array.isArray(value)
+          ? value.map(stringToAsciiOrUTF16BE)
+          : stringToAsciiOrUTF16BE(value),
+        xref,
+        changes
+      );
+      this.amendSavedDict(annotationStorage, newParentDict || dict);
+    }
 
     this._setMKDict(dict, rotation);
 
@@ -4954,6 +4942,11 @@ class SignatureWidgetAnnotation extends WidgetAnnotation {
     this.data.fieldValue = null;
     this.data.hasOwnCanvas = this.data.noRotate;
     this.data.noHTML = !this.data.hasOwnCanvas;
+  }
+
+  // A signature can't be drawn again.
+  async _getAppearance() {
+    return null;
   }
 
   getFieldObject() {

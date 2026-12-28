@@ -3087,6 +3087,25 @@ describe("annotation", function () {
       expect(data[1].data).toContain("/DA (/Helv 5 Tf 1 0 0 rg)");
     });
 
+    it("should remove the rich text of the parent field with a new value", async function () {
+      const parentRef = Ref.get(456, 0);
+      const parentDict = new Dict();
+      parentDict.set("T", "field");
+      parentDict.set("V", "old");
+      parentDict.set("RV", "<body>old</body>");
+      textWidgetDict.set("Parent", parentRef);
+      const { save } = await createWidget(textWidgetDict, [
+        { ref: parentRef, data: parentDict },
+        helvRefObj,
+      ]);
+
+      const { data } = (await save({ value: "new" })).get(parentRef);
+      expect(data.get("V")).toEqual("new");
+      expect(data.has("RV")).toBeFalse();
+
+      expect((await save({ rotation: 90 })).has(parentRef)).toBeFalse();
+    });
+
     it("should save rotated text", async function () {
       const textWidgetRef = Ref.get(123, 0);
       const xref = new XRefMock([
@@ -5839,6 +5858,17 @@ describe("annotation", function () {
       expect(data[1].data).toContain("/MK << /BG [0 1 0]>>");
     });
 
+    it("should keep the value of a combo box whose colors change", async function () {
+      choiceWidgetDict.set("Ff", AnnotationFieldFlag.COMBO);
+      choiceWidgetDict.set("Opt", ["A", "B"]);
+      choiceWidgetDict.set("V", "A");
+      const { ref, save } = await createWidget(choiceWidgetDict, [fontRefObj]);
+
+      const { data } = (await save({ backgroundColor: [0, 255, 0] })).get(ref);
+      expect(data.get("V")).toEqual("A");
+      expect(data.get("MK").get("BG")).toEqual([0, 1, 0]);
+    });
+
     it("should save rotated choice", async function () {
       choiceWidgetDict.set("Opt", ["A", "B", "C"]);
       choiceWidgetDict.set("V", "A");
@@ -6062,6 +6092,44 @@ describe("annotation", function () {
           "endobj\n",
         ].join("\n")
       );
+    });
+  });
+
+  describe("SignatureWidgetAnnotation", function () {
+    it("should keep the signature when a script changes the field", async function () {
+      const signatureRef = Ref.get(500, 0);
+      const apDict = new Dict();
+      apDict.set("N", Ref.get(501, 0));
+
+      for (const hasParent of [false, true]) {
+        const fieldDict = new Dict();
+        fieldDict.set("FT", Name.get("Sig"));
+        fieldDict.set("T", "sig");
+        fieldDict.set("V", signatureRef);
+        const parentRef = Ref.get(456, 0);
+
+        const widgetDict = hasParent ? new Dict() : fieldDict;
+        widgetDict.set("Subtype", Name.get("Widget"));
+        widgetDict.set("Rect", [0, 0, 32, 10]);
+        widgetDict.set("AP", apDict);
+        if (hasParent) {
+          widgetDict.set("Parent", parentRef);
+        }
+        const { ref, save } = await createWidget(widgetDict, [
+          { ref: parentRef, data: fieldDict },
+          { ref: signatureRef, data: new Dict() },
+          { ref: Ref.get(501, 0), data: new StringStream("", new Dict()) },
+        ]);
+
+        const changes = await save({ noView: true, noPrint: true });
+        const { data } = changes.get(ref);
+        expect(data.get("F") & AnnotationFlag.HIDDEN).toBeTruthy();
+        expect(data.getRaw("V")).toEqual(hasParent ? undefined : signatureRef);
+        expect(data.get("AP")).toBe(apDict);
+        expect(changes.has(parentRef)).toBeFalse();
+
+        expect((await save({ rotation: 90 })).size).toEqual(0);
+      }
     });
   });
 
