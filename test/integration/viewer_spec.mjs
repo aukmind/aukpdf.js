@@ -3722,4 +3722,87 @@ describe("PDF viewer", () => {
       );
     });
   });
+
+  describe("Shortcuts in the tooltips (issue 21765)", () => {
+    const waitForTitle = (page, id, title) =>
+      page.waitForFunction(
+        (i, t) => document.getElementById(i).title === t,
+        {},
+        id,
+        title
+      );
+
+    for (const [platform, locale, titles] of [
+      [
+        "Linux x86_64",
+        "en-US",
+        {
+          printButton: "Print (Ctrl+P)",
+          presentationMode: "Switch to Presentation Mode (Ctrl+Alt+P)",
+          pageRotateCcw: "Rotate Counterclockwise (Shift+R)",
+          zoomInButton: "Zoom In (Ctrl++)",
+          secondaryToolbarToggleButton: "Tools",
+        },
+      ],
+      [
+        "MacIntel",
+        "en-US",
+        {
+          printButton: "Print (Cmd+P)",
+          presentationMode: "Switch to Presentation Mode (Cmd+Option+P)",
+        },
+      ],
+      ["Linux x86_64", "fr", { printButton: "Imprimer (Ctrl+P)" }],
+    ]) {
+      it(`must show them on ${platform} in ${locale}`, async () => {
+        const pages = await loadAndWait(
+          "outline_goto_action.pdf",
+          ".textLayer .endOfContent",
+          null,
+          {
+            prePageSetup: page =>
+              page.evaluateOnNewDocument(value => {
+                Object.defineProperty(navigator, "platform", {
+                  get: () => value,
+                });
+              }, platform),
+          },
+          { locale }
+        );
+        try {
+          await Promise.all(
+            pages.map(async ([, page]) => {
+              for (const [id, title] of Object.entries(titles)) {
+                await waitForTitle(page, id, title);
+              }
+              // The text of this button changes when there's an outline.
+              await page.waitForFunction(() => {
+                const { title } = document.getElementById(
+                  "viewsManagerToggleButton"
+                );
+                return title.length > 10 && title.endsWith(" (F4)");
+              });
+              await page.evaluate(() => {
+                document
+                  .getElementById("printButton")
+                  .setAttribute("data-l10n-id", "pdfjs-save-button");
+              });
+              await page.waitForFunction(
+                old => {
+                  const { title } = document.getElementById("printButton");
+                  return (
+                    title !== old && /^[^(]+ \((?:Ctrl|Cmd)\+P\)$/.test(title)
+                  );
+                },
+                {},
+                titles.printButton
+              );
+            })
+          );
+        } finally {
+          await closePages(pages);
+        }
+      });
+    }
+  });
 });

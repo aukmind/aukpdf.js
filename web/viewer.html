@@ -152,6 +152,7 @@ See https://github.com/adobe-type-tools/cmap-resources
                   type="button"
                   tabindex="0"
                   data-l10n-id="pdfjs-toggle-views-manager-button1"
+                  data-shortcut="F4"
                   aria-expanded="false"
                   aria-haspopup="true"
                   aria-controls="viewsManager"
@@ -328,7 +329,7 @@ See https://github.com/adobe-type-tools/cmap-resources
                 <div class="toolbarButtonSpacer"></div>
                 <div class="toolbarButtonWithContainer">
                   <!--#if MOZCENTRAL-->
-                  <!--<button id="viewFindButton" class="toolbarButton hidden" type="button" tabindex="0" data-l10n-id="pdfjs-findbar-button" aria-expanded="false" aria-controls="findbar">-->
+                  <!--<button id="viewFindButton" class="toolbarButton hidden" type="button" tabindex="0" data-l10n-id="pdfjs-findbar-button" data-shortcut="Ctrl+F" aria-expanded="false" aria-controls="findbar">-->
                   <!--#else-->
                   <button
                     id="viewFindButton"
@@ -336,6 +337,7 @@ See https://github.com/adobe-type-tools/cmap-resources
                     type="button"
                     tabindex="0"
                     data-l10n-id="pdfjs-findbar-button"
+                    data-shortcut="Ctrl+F"
                     aria-expanded="false"
                     aria-controls="findbar"
                   >
@@ -348,11 +350,25 @@ See https://github.com/adobe-type-tools/cmap-resources
                         <input id="findInput" class="toolbarField" tabindex="0" data-l10n-id="pdfjs-find-input" aria-invalid="false" />
                       </span>
                       <div class="toolbarHorizontalGroup">
-                        <button id="findPreviousButton" class="toolbarButton" type="button" tabindex="0" data-l10n-id="pdfjs-find-previous-button">
+                        <button
+                          id="findPreviousButton"
+                          class="toolbarButton"
+                          type="button"
+                          tabindex="0"
+                          data-l10n-id="pdfjs-find-previous-button"
+                          data-shortcut="Ctrl+Shift+G"
+                        >
                           <span data-l10n-id="pdfjs-find-previous-button-label"></span>
                         </button>
                         <div class="splitToolbarButtonSeparator"></div>
-                        <button id="findNextButton" class="toolbarButton" type="button" tabindex="0" data-l10n-id="pdfjs-find-next-button">
+                        <button
+                          id="findNextButton"
+                          class="toolbarButton"
+                          type="button"
+                          tabindex="0"
+                          data-l10n-id="pdfjs-find-next-button"
+                          data-shortcut="Ctrl+G"
+                        >
                           <span data-l10n-id="pdfjs-find-next-button-label"></span>
                         </button>
                       </div>
@@ -387,11 +403,11 @@ See https://github.com/adobe-type-tools/cmap-resources
                   <!-- findbar -->
                 </div>
                 <div class="toolbarHorizontalGroup hiddenSmallView">
-                  <button class="toolbarButton" type="button" id="previous" tabindex="0" data-l10n-id="pdfjs-previous-button">
+                  <button class="toolbarButton" type="button" id="previous" tabindex="0" data-l10n-id="pdfjs-previous-button" data-shortcut="P">
                     <span data-l10n-id="pdfjs-previous-button-label"></span>
                   </button>
                   <div class="splitToolbarButtonSeparator"></div>
-                  <button class="toolbarButton" type="button" id="next" tabindex="0" data-l10n-id="pdfjs-next-button">
+                  <button class="toolbarButton" type="button" id="next" tabindex="0" data-l10n-id="pdfjs-next-button" data-shortcut="N">
                     <span data-l10n-id="pdfjs-next-button-label"></span>
                   </button>
                 </div>
@@ -405,6 +421,7 @@ See https://github.com/adobe-type-tools/cmap-resources
                       min="1"
                       tabindex="0"
                       data-l10n-id="pdfjs-page-input"
+                      data-shortcut="Ctrl+Alt+G"
                       autocomplete="off"
                     />
                   </span>
@@ -413,11 +430,11 @@ See https://github.com/adobe-type-tools/cmap-resources
               </div>
               <div id="toolbarViewerMiddle" class="toolbarHorizontalGroup">
                 <div class="toolbarHorizontalGroup">
-                  <button id="zoomOutButton" class="toolbarButton" type="button" tabindex="0" data-l10n-id="pdfjs-zoom-out-button">
+                  <button id="zoomOutButton" class="toolbarButton" type="button" tabindex="0" data-l10n-id="pdfjs-zoom-out-button" data-shortcut="Ctrl+-">
                     <span data-l10n-id="pdfjs-zoom-out-button-label"></span>
                   </button>
                   <div class="splitToolbarButtonSeparator"></div>
-                  <button id="zoomInButton" class="toolbarButton" type="button" tabindex="0" data-l10n-id="pdfjs-zoom-in-button">
+                  <button id="zoomInButton" class="toolbarButton" type="button" tabindex="0" data-l10n-id="pdfjs-zoom-in-button" data-shortcut="Ctrl++">
                     <span data-l10n-id="pdfjs-zoom-in-button-label"></span>
                   </button>
                 </div>
@@ -700,11 +717,11 @@ See https://github.com/adobe-type-tools/cmap-resources
                 <div id="editorModeSeparator" class="verticalToolbarSeparator"></div>
 
                 <div class="toolbarHorizontalGroup hiddenMediumView">
-                  <button id="printButton" class="toolbarButton" type="button" tabindex="0" data-l10n-id="pdfjs-print-button">
+                  <button id="printButton" class="toolbarButton" type="button" tabindex="0" data-l10n-id="pdfjs-print-button" data-shortcut="Ctrl+P">
                     <span data-l10n-id="pdfjs-print-button-label"></span>
                   </button>
 
-                  <button id="downloadButton" class="toolbarButton" type="button" tabindex="0" data-l10n-id="pdfjs-save-button">
+                  <button id="downloadButton" class="toolbarButton" type="button" tabindex="0" data-l10n-id="pdfjs-save-button" data-shortcut="Ctrl+S">
                     <span data-l10n-id="pdfjs-save-button-label"></span>
                   </button>
                 </div>
@@ -727,17 +744,38 @@ See https://github.com/adobe-type-tools/cmap-resources
                   <div id="secondaryToolbar" class="hidden doorHangerRight menu">
                     <div id="secondaryToolbarButtonContainer" class="menuContainer">
                       <!--#if GENERIC-->
-                      <button id="secondaryOpenFile" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-open-file-button">
+                      <button
+                        id="secondaryOpenFile"
+                        class="toolbarButton labeled"
+                        type="button"
+                        tabindex="0"
+                        data-l10n-id="pdfjs-open-file-button"
+                        data-shortcut="Ctrl+O"
+                      >
                         <span data-l10n-id="pdfjs-open-file-button-label"></span>
                       </button>
                       <!--#endif-->
 
                       <div class="visibleMediumView">
-                        <button id="secondaryPrint" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-print-button">
+                        <button
+                          id="secondaryPrint"
+                          class="toolbarButton labeled"
+                          type="button"
+                          tabindex="0"
+                          data-l10n-id="pdfjs-print-button"
+                          data-shortcut="Ctrl+P"
+                        >
                           <span data-l10n-id="pdfjs-print-button-label"></span>
                         </button>
 
-                        <button id="secondaryDownload" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-save-button">
+                        <button
+                          id="secondaryDownload"
+                          class="toolbarButton labeled"
+                          type="button"
+                          tabindex="0"
+                          data-l10n-id="pdfjs-save-button"
+                          data-shortcut="Ctrl+S"
+                        >
                           <span data-l10n-id="pdfjs-save-button-label"></span>
                         </button>
 
@@ -750,7 +788,14 @@ See https://github.com/adobe-type-tools/cmap-resources
                       <div class="horizontalToolbarSeparator"></div>
                       <!--#endif-->
 
-                      <button id="presentationMode" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-presentation-mode-button">
+                      <button
+                        id="presentationMode"
+                        class="toolbarButton labeled"
+                        type="button"
+                        tabindex="0"
+                        data-l10n-id="pdfjs-presentation-mode-button"
+                        data-shortcut="Ctrl+Alt+P"
+                      >
                         <span data-l10n-id="pdfjs-presentation-mode-button-label"></span>
                       </button>
 
@@ -760,19 +805,40 @@ See https://github.com/adobe-type-tools/cmap-resources
 
                       <div id="viewBookmarkSeparator" class="horizontalToolbarSeparator"></div>
 
-                      <button id="firstPage" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-first-page-button">
+                      <button
+                        id="firstPage"
+                        class="toolbarButton labeled"
+                        type="button"
+                        tabindex="0"
+                        data-l10n-id="pdfjs-first-page-button"
+                        data-shortcut="Home"
+                      >
                         <span data-l10n-id="pdfjs-first-page-button-label"></span>
                       </button>
-                      <button id="lastPage" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-last-page-button">
+                      <button id="lastPage" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-last-page-button" data-shortcut="End">
                         <span data-l10n-id="pdfjs-last-page-button-label"></span>
                       </button>
 
                       <div class="horizontalToolbarSeparator"></div>
 
-                      <button id="pageRotateCw" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-page-rotate-cw-button">
+                      <button
+                        id="pageRotateCw"
+                        class="toolbarButton labeled"
+                        type="button"
+                        tabindex="0"
+                        data-l10n-id="pdfjs-page-rotate-cw-button"
+                        data-shortcut="R"
+                      >
                         <span data-l10n-id="pdfjs-page-rotate-cw-button-label"></span>
                       </button>
-                      <button id="pageRotateCcw" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-page-rotate-ccw-button">
+                      <button
+                        id="pageRotateCcw"
+                        class="toolbarButton labeled"
+                        type="button"
+                        tabindex="0"
+                        data-l10n-id="pdfjs-page-rotate-ccw-button"
+                        data-shortcut="Shift+R"
+                      >
                         <span data-l10n-id="pdfjs-page-rotate-ccw-button-label"></span>
                       </button>
 
@@ -785,6 +851,7 @@ See https://github.com/adobe-type-tools/cmap-resources
                           type="button"
                           tabindex="0"
                           data-l10n-id="pdfjs-cursor-text-select-tool-button"
+                          data-shortcut="S"
                           role="radio"
                           aria-checked="true"
                         >
@@ -796,6 +863,7 @@ See https://github.com/adobe-type-tools/cmap-resources
                           type="button"
                           tabindex="0"
                           data-l10n-id="pdfjs-cursor-hand-tool-button"
+                          data-shortcut="H"
                           role="radio"
                           aria-checked="false"
                         >

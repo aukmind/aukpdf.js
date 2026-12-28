@@ -267,6 +267,7 @@ const PDFViewerApplication = {
     if (typeof PDFJSDev === "undefined" || !PDFJSDev.test("MOZCENTRAL")) {
       this.l10n.translate(appConfig.appContainer || document.documentElement);
     }
+    addShortcutsToTooltips();
 
     if (
       this.isViewerEmbedded &&
@@ -3388,6 +3389,30 @@ function onKeyUp(evt) {
   // evt.ctrlKey is false hence we use evt.key.
   if (evt.key === "Control") {
     this._isCtrlKeyDown = false;
+  }
+}
+
+function addShortcutsToTooltips() {
+  const { isMac } = FeatureTest.platform;
+  const addShortcut = button => {
+    let { shortcut } = button.dataset;
+    if (isMac) {
+      shortcut = shortcut.replace("Ctrl", "Cmd").replace("Alt", "Option");
+    }
+    const suffix = ` (${shortcut})`;
+    if (button.title && !button.title.endsWith(suffix)) {
+      button.title += suffix;
+    }
+  };
+  // The title is set, and replaced, each time that the button is translated.
+  const observer = new MutationObserver(records => {
+    for (const { target } of records) {
+      addShortcut(target);
+    }
+  });
+  for (const button of document.querySelectorAll("[data-shortcut]")) {
+    addShortcut(button);
+    observer.observe(button, { attributeFilter: ["title"] });
   }
 }
 
