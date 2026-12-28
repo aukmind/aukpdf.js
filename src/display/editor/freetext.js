@@ -514,9 +514,11 @@ class FreeTextEditor extends AnnotationEditor {
   #getVisualLines(node) {
     const content = FreeTextEditor.#getNodeContent(node);
     const textNode = node.nodeType === Node.TEXT_NODE ? node : node.firstChild;
+    // A text pasted in an empty line is followed by the br of this line.
+    const next = textNode !== node && textNode?.nextSibling;
     if (
       textNode?.nodeType !== Node.TEXT_NODE ||
-      (textNode !== node && node.childNodes.length > 1)
+      (next && (next.nodeName !== "BR" || next.nextSibling))
     ) {
       return [content];
     }
@@ -605,12 +607,16 @@ class FreeTextEditor extends AnnotationEditor {
     const savedText = this.#content;
     const newText = (this.#content = this.#extractText());
     this.#disableWrapping();
+    const { innerText } = this.editorDiv;
+    if (
+      !innerText.startsWith(newText) ||
+      innerText.includes("\n", newText.length)
+    ) {
+      // Some lines have been wrapped or removed.
+      this.#setContent();
+    }
     if (savedText === newText) {
       return;
-    }
-    if (newText.split("\n").length !== this.editorDiv.childNodes.length) {
-      // Some lines have been wrapped.
-      this.#setContent();
     }
 
     const setText = text => {
@@ -810,9 +816,10 @@ class FreeTextEditor extends AnnotationEditor {
     }
 
     event.preventDefault();
-    const paste = FreeTextEditor.#deserializeContent(
-      clipboardData.getData("text") || ""
-    ).replaceAll(EOL_PATTERN, "\n");
+    const paste = (clipboardData.getData("text") || "").replaceAll(
+      EOL_PATTERN,
+      "\n"
+    );
     if (!paste) {
       return;
     }
@@ -853,8 +860,11 @@ class FreeTextEditor extends AnnotationEditor {
       );
       buffer = bufferAfter;
     }
-    this.#content = `${bufferBefore.join("\n")}${paste}${bufferAfter.join("\n")}`;
-    this.#setContent();
+    // `this.#content` is updated when the text is committed.
+    this.#setContent(
+      this.editorDiv,
+      `${bufferBefore.join("\n")}${paste}${bufferAfter.join("\n")}`
+    );
 
     // Set the caret right after the pasted text.
     const linesBefore = `${bufferBefore.join("\n")}${paste}`.split("\n");
@@ -924,26 +934,22 @@ class FreeTextEditor extends AnnotationEditor {
     return line;
   }
 
-  #setContent() {
-    this.editorDiv.replaceChildren();
-    if (!this.#content) {
+  #setContent(target = this.editorDiv, content = this.#content) {
+    target.replaceChildren();
+    if (!content) {
       return;
     }
-    for (const line of this.#content.split("\n")) {
+    for (const line of content.split("\n")) {
       const div = document.createElement("div");
       div.append(
         line ? document.createTextNode(line) : document.createElement("br")
       );
-      this.editorDiv.append(div);
+      target.append(div);
     }
   }
 
   static #serializeContent(content) {
     return content.replaceAll("\xa0", " ");
-  }
-
-  static #deserializeContent(content) {
-    return content.replaceAll(" ", "\xa0");
   }
 
   /** @inheritdoc */
@@ -1013,7 +1019,7 @@ class FreeTextEditor extends AnnotationEditor {
     editor.#fontSize = data.fontSize;
     editor.color = Util.makeHexColor(...data.color);
     editor.#backgroundColor = data.backgroundColor;
-    editor.#content = FreeTextEditor.#deserializeContent(data.value);
+    editor.#content = data.value;
     editor._initialData = initialData;
     if (data.comment) {
       editor.setCommentData(data);
@@ -1102,14 +1108,7 @@ class FreeTextEditor extends AnnotationEditor {
 
     this.#setBackground(content);
     content.dir = "auto";
-    content.replaceChildren();
-    for (const line of this.#content.split("\n")) {
-      const div = document.createElement("div");
-      div.append(
-        line ? document.createTextNode(line) : document.createElement("br")
-      );
-      content.append(div);
-    }
+    this.#setContent(content);
 
     annotation.updateEdited({
       rect: this.getPDFRect(),

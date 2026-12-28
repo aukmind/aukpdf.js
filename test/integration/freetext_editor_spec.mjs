@@ -3506,6 +3506,164 @@ describe("FreeText Editor", () => {
     });
   });
 
+  describe("Pasted and wrapped lines", () => {
+    const longText =
+      "This is a very long  text string that must wrap onto multiple lines in order to stay inside the page.";
+
+    async function fillEditor(page, ratio, { before = "", pasted, after }) {
+      await switchToFreeText(page);
+      const rect = await getRect(page, ".annotationEditorLayer");
+      const editorSelector = getEditorSelector(0);
+      await page.mouse.click(rect.x + rect.width * ratio, rect.y + 200);
+      await page.waitForSelector(editorSelector, { visible: true });
+      const textSelector = `${editorSelector} .internal`;
+      if (before) {
+        await page.type(textSelector, before);
+      }
+      if (pasted) {
+        await copyToClipboard(page, {
+          "text/html": `<b>${pasted}</b>`,
+          "text/plain": pasted,
+        });
+        await pasteFromClipboard(page, textSelector);
+        await page.waitForFunction(
+          (sel, text) =>
+            document
+              .querySelector(sel)
+              .textContent.replaceAll("\xa0", " ")
+              .includes(text),
+          {},
+          textSelector,
+          pasted.split("\n")[0]
+        );
+      }
+      if (after) {
+        await page.keyboard.press(after);
+      }
+      await commit(page);
+      await waitForSerialized(page, 1);
+      const { value, rect: pdfRect } = await getFirstSerialized(page);
+      const lines = await page.$eval(textSelector, el =>
+        Array.from(el.childNodes, node => node.textContent)
+      );
+      return { value, pdfRect, lines, clickX: ratio * 612 };
+    }
+
+    it("must save and undo several lines pasted in a new editor", async () => {
+      await withPages(
+        "empty.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          const { value, pdfRect } = await fillEditor(page, 0.2, {
+            pasted: "first line\nsecond line",
+          });
+          expect(value)
+            .withContext(`In ${browserName}`)
+            .toEqual("first line\nsecond line");
+          const [x1, y1, x2, y2] = pdfRect;
+          expect(x2 - x1)
+            .withContext(`In ${browserName}`)
+            .toBeGreaterThan(30);
+          expect(y2 - y1)
+            .withContext(`In ${browserName}`)
+            .toBeGreaterThan(20);
+
+          await kbUndo(page);
+          await waitForSerialized(page, 0);
+        }
+      );
+    });
+
+    for (const [name, before, expected] of [
+      ["a pasted text", "", longText],
+      ["a text pasted in an empty line", "word\n", `word ${longText}`],
+    ]) {
+      it(`must wrap ${name} between the words`, async () => {
+        await withPages(
+          "empty.pdf",
+          ".annotationEditorLayer",
+          async (browserName, page) => {
+            const { value, lines, pdfRect, clickX } = await fillEditor(
+              page,
+              0.6,
+              { before, pasted: longText }
+            );
+            expect(lines.length)
+              .withContext(`In ${browserName}`)
+              .toBeGreaterThan(before ? 2 : 1);
+            expect(value.split("\n"))
+              .withContext(`In ${browserName}`)
+              .toEqual(lines);
+            expect(value.replaceAll("\n", " "))
+              .withContext(`In ${browserName}`)
+              .toEqual(expected);
+            expect(Math.abs(pdfRect[0] - clickX))
+              .withContext(`In ${browserName}`)
+              .toBeLessThan(5);
+          }
+        );
+      });
+    }
+
+    it("must show the wrapped lines when the text ends with an empty line", async () => {
+      await withPages(
+        "empty.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          const { value, lines, pdfRect, clickX } = await fillEditor(
+            page,
+            0.6,
+            // It must wrap only once.
+            { before: longText.slice(0, 60), after: "Enter" }
+          );
+          expect(value.split("\n").length)
+            .withContext(`In ${browserName}`)
+            .toEqual(2);
+          expect(lines)
+            .withContext(`In ${browserName}`)
+            .toEqual(value.split("\n"));
+          expect(Math.abs(pdfRect[0] - clickX))
+            .withContext(`In ${browserName}`)
+            .toBeLessThan(5);
+        }
+      );
+    });
+
+    it("must keep the spaces once the editor is closed", async () => {
+      await withPages(
+        "issue18220.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await switchToFreeText(page);
+          const editorSelector = getEditorSelector(0);
+          await page.waitForSelector(editorSelector);
+          await page.click(editorSelector, { count: 2 });
+          await page.waitForSelector(
+            `${editorSelector} .overlay:not(.enabled)`
+          );
+          await kbGoToEnd(page);
+          await page.keyboard.type(" a    b");
+          await commit(page);
+          await waitForSerialized(page, 1);
+
+          const getWidth = selector =>
+            page.$eval(`${selector} div`, el => {
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              return range.getBoundingClientRect().width;
+            });
+          const width = await getWidth(`${editorSelector} .internal`);
+          await switchToFreeText(page, /* disable = */ true);
+          const selector = ".freeTextAnnotation .annotationContent";
+          await page.waitForSelector(selector);
+          expect(Math.abs((await getWidth(selector)) - width))
+            .withContext(`In ${browserName}`)
+            .toBeLessThan(1);
+        }
+      );
+    });
+  });
+
   describe("Update a freetext and scroll", () => {
     let pages;
 
