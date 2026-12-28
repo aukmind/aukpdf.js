@@ -2697,6 +2697,31 @@ describe("PDF viewer", () => {
       });
     }
 
+    it("ignores the shortcut when the document is closed", async () => {
+      pages = await loadPrintTest(
+        "basicapi.pdf",
+        ".textLayer .endOfContent",
+        () => {
+          window._capturePrint = () =>
+            document.querySelectorAll("#printContainer img").length;
+        }
+      );
+
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await page.evaluate(async () => {
+            const app = window.PDFViewerApplication;
+            await app.close();
+            await app.triggerPrinting().catch(() => {});
+            await app.open({ url: "/test/pdfs/basicapi.pdf" });
+          });
+          expect(await printAndCapture(page))
+            .withContext(`In ${browserName}`)
+            .toEqual(3);
+        })
+      );
+    });
+
     // A constructable stylesheet lets the viewer apply the print page size
     // under viewer.html's Content Security Policy.
     it("applies the print @page rule under CSP", async () => {

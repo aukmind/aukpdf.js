@@ -2557,7 +2557,11 @@ const PDFViewerApplication = {
     } catch {
       return; // The document couldn't be loaded, or was closed.
     }
-    if (this.supportsPrinting && (await this._printPermissionPromise)) {
+    if (
+      this.supportsPrinting &&
+      this.pdfDocument &&
+      (await this._printPermissionPromise)
+    ) {
       this._pageNumbersToPrint = pageNumbers;
       try {
         window.print(); // Calls `beforePrint` synchronously.
