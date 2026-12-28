@@ -147,7 +147,8 @@
     .highlightEditor,
     .signatureEditor
   ),
-.page {
+.page,
+:has(> .textLayer) {
   .editToolbar {
     --editor-toolbar-delete-image: url(images/editor-toolbar-delete.svg);
     --editor-toolbar-bg-color: light-dark(#f0f0f4, #2b2a33);
