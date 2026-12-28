@@ -425,6 +425,7 @@ class AnnotationStorage {
     const value = this.#editorsMap?.get(annotationId);
     if (value) {
       value.updateFromAnnotationLayer(data);
+      this.setModified();
       return true;
     }
     return false;

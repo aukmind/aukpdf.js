@@ -1093,6 +1093,7 @@ describe("Comment", () => {
   });
 
   describe("Comments and pages", () => {
+    const itemSelector = "#editorCommentsSidebarList li";
 
     // A highlight without any popup on the first page, a drawing with a comment
     // on the second one and a highlight with a comment on the last one.
@@ -1144,6 +1145,81 @@ describe("Comment", () => {
         },
         { zoom: "page-fit", options: { enableComment: true } }
       );
+
+    const getItems = async page => {
+      await page.waitForSelector(itemSelector, { visible: true });
+      return page.$$eval(`${itemSelector} .sidebarCommentText`, els =>
+        els.map(el => el.textContent).sort()
+      );
+    };
+
+    it("must list the comments of the annotations without a popup", async () => {
+      await withComments(async (browserName, page) => {
+        await switchToComment(page);
+        expect(await getItems(page))
+          .withContext(`In ${browserName}`)
+          .toEqual(["Drawing", "Last page", "No popup"]);
+      });
+    });
+
+    it("must open the right page after a page has been deleted", async () => {
+      await withComments(async (browserName, page) => {
+        await page.evaluate(() => {
+          const { eventBus, pdfDocument } = window.PDFViewerApplication;
+          const { pagesMapper } = pdfDocument;
+          pagesMapper.deletePages([1]);
+          eventBus.dispatch("pagesedited", {
+            source: null,
+            pagesMapper,
+            pageNumbers: [1],
+            type: "delete",
+          });
+        });
+        await switchToComment(page);
+        expect(await getItems(page))
+          .withContext(`In ${browserName}`)
+          .toEqual(["Drawing", "Last page"]);
+        await waitAndClick(page, `${itemSelector}:last-child`);
+        await page.waitForSelector("#commentPopup", { visible: true });
+        await waitForTextToBe(
+          page,
+          "#commentPopup .commentPopupText",
+          "Last page"
+        );
+        expect(await page.evaluate(() => window.PDFViewerApplication.page))
+          .withContext(`In ${browserName}`)
+          .toEqual(5);
+      });
+    });
+
+    it("must keep the comment of a drawing moved to another page", async () => {
+      await withComments(async (browserName, page) => {
+        await page.evaluate(() => {
+          window.PDFViewerApplication.page = 2;
+        });
+        await switchToEditor("Ink", page);
+        await page.waitForSelector(".inkEditor");
+        await page.waitForSelector(
+          `.page[data-page-number="3"] .annotationEditorLayer`
+        );
+        const popups = await page.evaluate(() => {
+          const { pdfDocument, pdfViewer } = window.PDFViewerApplication;
+          const uiManager =
+            pdfViewer._layerProperties.annotationEditorUIManager;
+          const [editor] = uiManager.getEditors(1);
+          editor._setParentAndPosition(uiManager.getLayer(2), {
+            ...editor.dragState,
+            pageIndex: 2,
+          });
+          return Array.from(
+            pdfDocument.annotationStorage.serializable.map.values()
+          )
+            .filter(({ pageIndex }) => pageIndex === 2)
+            .map(({ popup }) => popup?.contents);
+        });
+        expect(popups).withContext(`In ${browserName}`).toEqual(["Drawing"]);
+      });
+    });
 
     it("must be possible to use the other tools after an error", async () => {
       await withComments(async (browserName, page) => {

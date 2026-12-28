@@ -56,6 +56,39 @@ describe("AnnotationStorage", function () {
     });
   });
 
+  describe("UpdateEditor", function () {
+    it("should be modified when the comment of a saved editor changes", function () {
+      class TestEditor extends AnnotationEditor {
+        annotationElementId = "12R";
+
+        constructor() {
+          super({
+            parent: {
+              pageIndex: 0,
+              viewport: { rotation: 0, rawDims: {} },
+            },
+            uiManager: { viewParameters: { rotation: 0, realScale: 1 } },
+          });
+        }
+
+        updateFromAnnotationLayer({ popup }) {
+          this.popup = popup;
+        }
+      }
+      const annotationStorage = new AnnotationStorage();
+      const editor = new TestEditor();
+      annotationStorage.setValue("editor", editor);
+      annotationStorage.resetModified();
+      const onSetModified = jasmine.createSpy("onSetModified");
+      annotationStorage.onSetModified = onSetModified;
+
+      const popup = { contents: "Hello" };
+      expect(annotationStorage.updateEditor("12R", { popup })).toBeTrue();
+      expect(editor.popup).toBe(popup);
+      expect(onSetModified).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("SetValue", function () {
     it("should set a new value in the annotation storage", function () {
       const annotationStorage = new AnnotationStorage();

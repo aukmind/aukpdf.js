@@ -2385,7 +2385,10 @@ class AnnotationEditorUIManager {
       const elementIds = new Set();
       const allComments = [];
       for (const editor of this.#allEditors.values()) {
-        const { annotationElementId, hasComment, deleted } = editor;
+        const { annotationElementId, hasComment, deleted, pageIndex } = editor;
+        if (pageIndex < 0) {
+          continue; // The page has been removed.
+        }
         if (annotationElementId) {
           elementIds.add(annotationElementId);
         }
@@ -2393,11 +2396,15 @@ class AnnotationEditorUIManager {
           allComments.push(editor.getData());
         }
       }
-      for (const annotation of this.#allEditableAnnotations) {
+      const { pagesMapper } = this.#pdfDocument;
+      for (const data of this.#allEditableAnnotations) {
         const { id, annotationType, popupRef, contentsObj, replyType, state } =
-          annotation;
+          data;
+        const pageIndex = pagesMapper.getPageNumber(data.pageIndex + 1) - 1;
         if (
-          (popupRef || !editorTypes.has(annotationType)) &&
+          pageIndex >= 0 &&
+          // The contents of a FreeText are its text.
+          (popupRef || annotationType !== AnnotationType.FREETEXT) &&
           contentsObj?.str &&
           // A group member repeats the comment of its primary annotation, and a
           // review state (e.g. "Accepted") isn't a comment.
@@ -2408,6 +2415,7 @@ class AnnotationEditorUIManager {
         ) {
           // The annotation exists in the PDF and has a comment but there
           // is no editor for it (anymore).
+          const annotation = { ...data, pageIndex, popupRef: true };
           const popup = this.#annotationStorage.getRawValue(
             `${AnnotationEditorPrefix}${id}`
           )?.popup;

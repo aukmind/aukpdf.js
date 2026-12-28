@@ -17,12 +17,17 @@
 /** @typedef {import("./annotation_editor_layer.js").AnnotationEditorLayer} AnnotationEditorLayer */
 
 import {
+  AnnotationEditorType,
+  FeatureTest,
+  shadow,
+  unreachable,
+} from "../../shared/util.js";
+import {
   AnnotationEditorUIManager,
   bindEvents,
   ColorManager,
   KeyboardManager,
 } from "./tools.js";
-import { FeatureTest, shadow, unreachable } from "../../shared/util.js";
 import { noContextMenu, stopEvent } from "../dom_utils.js";
 import { AltText } from "./alt_text.js";
 import { Comment } from "./comment.js";
@@ -1433,8 +1438,8 @@ class AnnotationEditor {
   }
 
   setCommentData({ comment, popupRef, richText }) {
-    if (!popupRef) {
-      return;
+    if (!popupRef && this.mode === AnnotationEditorType.FREETEXT) {
+      return; // The contents are the text itself.
     }
     this.#comment ||= new Comment(this);
     this.#comment.setInitialText(comment, richText);
@@ -1480,7 +1485,11 @@ class AnnotationEditor {
   }
 
   addComment(serialized) {
-    if (this.hasEditedComment) {
+    // An annotation moved to another page is a new one.
+    if (
+      this.hasEditedComment ||
+      (this.hasComment && !this.annotationElementId)
+    ) {
       const DEFAULT_POPUP_WIDTH = 180;
       const DEFAULT_POPUP_HEIGHT = 100;
       const [, , , trY] = serialized.rect;

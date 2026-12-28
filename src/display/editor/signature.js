@@ -254,9 +254,13 @@ class SignatureEditor extends DrawingEditor {
   }
 
   set description(description) {
+    const hasChanged = description !== this.#description;
     this.#description = description;
     if (!this.div) {
       return;
+    }
+    if (hasChanged) {
+      this._uiManager._setModified();
     }
     this.div.setAttribute("data-l10n-args", JSON.stringify({ description }));
     super.addEditToolbar().then(toolbar => {
