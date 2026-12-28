@@ -244,6 +244,19 @@ describe("stream", function () {
       expect(flate.getString()).toEqual("ab");
     });
 
+    it("should stop at an invalid distance code", function () {
+      // "ab", 3 bytes copied with the distance code 30, "cd".
+      const flate = new FlateStream(
+        new Stream(
+          new Uint8Array([
+            120, 1, 13, 254, 129, 0, 0, 0, 0, 131, 48, 176, 246, 223, 159, 225,
+            141, 100, 196, 221, 1,
+          ])
+        )
+      );
+      expect(flate.getString()).toEqual("ab");
+    });
+
     it("should decode a stored block after a short end-of-block code", function () {
       // The end-of-block code has 2 bits, the longest code 14.
       const flate = new FlateStream(

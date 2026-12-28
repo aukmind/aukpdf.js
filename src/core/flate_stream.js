@@ -455,7 +455,7 @@ class FlateStream extends DecodeStream {
           code2 = this.getBits(code2);
         }
         const dist = (code1 & 0xffff) + code2;
-        if (dist > pos) {
+        if (!dist || dist > pos) {
           throw new FormatError("Bad distance in flate stream");
         }
         if (pos + len >= limit) {
