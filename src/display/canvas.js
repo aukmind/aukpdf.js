@@ -2571,7 +2571,9 @@ class CanvasGraphics {
         const { pendingClip, pendingEOFill } = this;
         this.pendingClip = null;
         this.pendingEOFill = false;
-        fillColor.drawPattern(this, path, pendingEOFill, tileIdx);
+        if (this.contentVisible) {
+          fillColor.drawPattern(this, path, pendingEOFill, tileIdx);
+        }
         this.pendingClip = pendingClip;
         if (consumePath) {
           this.consumePath(opIdx, path, intersect);
@@ -3084,7 +3086,9 @@ class CanvasGraphics {
         ctx.textAlign = "right";
         ctx.translate(current.rtlTextWidth / fontSizeScale, 0);
       }
-      ctx.fillText(joinedChars, 0, 0);
+      if (this.contentVisible) {
+        ctx.fillText(joinedChars, 0, 0);
+      }
       current.x += width * widthAdvanceScale * textHScale;
       if (transferred) {
         ctx.restore();

@@ -11992,6 +11992,57 @@ have written that much by now. So, here’s to squashing bugs.`);
       });
     });
 
+    describe("hidden layers", function () {
+      const LAYER = "<< /Type /OCG /Name (Off) >>";
+      const options = {
+        catalog: "/OCProperties << /OCGs [5 0 R] /D << /OFF [5 0 R] >> >>",
+      };
+
+      it("doesn't show a single tile of a pattern", async function () {
+        const getPixel = await renderContent(
+          "/OC /Off BDC /G gs /Pattern cs /P scn 12 12 6 6 re f EMC " +
+            "/DeviceGray cs 0 sc 50 50 20 20 re f",
+          "/Properties << /Off 5 0 R >> /Pattern << /P 6 0 R >> " +
+            "/ExtGState << /G << /ca 0.5 >> >>",
+          [
+            LAYER,
+            streamObject(
+              "0 0 10 10 re f",
+              "/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] " +
+                "/XStep 10 /YStep 10 /Resources << >>"
+            ),
+          ],
+          options
+        );
+        expect(getPixel(15, 85)).toEqual([255, 255, 255]);
+        expect(getPixel(60, 40)[0]).toBeLessThan(130);
+      });
+
+      it("doesn't show the generated appearance of an annotation", async function () {
+        for (const [entries, isVisible] of [
+          ["", true],
+          ["/OC 5 0 R", false],
+        ]) {
+          const getPixel = await renderContent(
+            "",
+            "",
+            [
+              LAYER,
+              "<< /Type /Annot /Subtype /FreeText /Rect [10 10 90 90] " +
+                "/Contents <FEFF25A025A025A0> /DA (0 g /Helv 30 Tf) " +
+                `${entries} >>`,
+            ],
+            { ...options, pageEntries: "/Annots [6 0 R]" }
+          );
+          let hasText = false;
+          for (let i = 0; i < 10000; i++) {
+            hasText ||= getPixel(i % 100, Math.floor(i / 100))[0] < 128;
+          }
+          expect(hasText).withContext(entries).toEqual(isVisible);
+        }
+      });
+    });
+
     const renderShading = (...objects) =>
       renderContent("/S sh", "/Shading << /S 5 0 R >>", objects);
 
