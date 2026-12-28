@@ -460,6 +460,136 @@ describe("Reorganize Pages View", () => {
     });
   });
 
+  describe("Drag & Drop after another document was opened", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait(
+        "three_pages_with_number.pdf",
+        "#viewsManagerToggleButton",
+        "page-fit",
+        null,
+        { enableSplitMerge: true }
+      );
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must drop the page at the right place", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await waitForThumbnailVisible(page, 1);
+          // Uses the positions of the first document.
+          await dragAndDrop(page, getThumbnailSelector(1), [[0, 20]], 5);
+
+          const handleLoaded = await createPromise(page, resolve => {
+            window.PDFViewerApplication.eventBus.on("pagesloaded", resolve, {
+              once: true,
+            });
+          });
+          await page.evaluate(() =>
+            window.PDFViewerApplication.open({
+              url: "/test/pdfs/page_with_number.pdf",
+            })
+          );
+          await awaitPromise(handleLoaded);
+          await scrollIntoView(page, getThumbnailSelector(9));
+
+          const rect9 = await getRect(page, getThumbnailSelector(9));
+          const rect10 = await getRect(page, getThumbnailSelector(10));
+          const handleEdited = await waitForPagesEdited(page, "move");
+          await dragAndDrop(
+            page,
+            getThumbnailSelector(9),
+            [[0, rect10.y - rect9.y + rect10.height / 2]],
+            10
+          );
+          const mapping = await awaitPromise(handleEdited);
+          expect(mapping.slice(7, 11))
+            .withContext(`In ${browserName}`)
+            .toEqual([8, 10, 9, 11]);
+        })
+      );
+    });
+  });
+
+  describe("Several columns in a RTL locale", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait(
+        "page_with_number.pdf",
+        "#viewsManagerToggleButton",
+        "page-fit",
+        null,
+        { enableSplitMerge: true, locale: "ar" }
+      );
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must follow the layout with the arrow keys and when dragging", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await waitForThumbnailVisible(page, 1);
+          expect(await page.evaluate(() => document.documentElement.dir))
+            .withContext(`In ${browserName}`)
+            .toBe("rtl");
+          await page.evaluate(() => {
+            window.PDFViewerApplication.viewsManager.width = 600;
+          });
+          await page.waitForFunction(
+            (sel1, sel2) => {
+              const { x: x1, y: y1 } = document
+                .querySelector(sel1)
+                .getBoundingClientRect();
+              const { x: x2, y: y2 } = document
+                .querySelector(sel2)
+                .getBoundingClientRect();
+              return y1 === y2 && x2 < x1;
+            },
+            {},
+            getThumbnailSelector(1),
+            getThumbnailSelector(2)
+          );
+
+          await page.focus(getThumbnailSelector(1));
+          await page.keyboard.press("ArrowLeft");
+          await page.waitForSelector(`${getThumbnailSelector(2)}:focus`);
+          await page.keyboard.press("ArrowRight");
+          await page.waitForSelector(`${getThumbnailSelector(1)}:focus`);
+
+          const rect1 = await getRect(page, getThumbnailSelector(1));
+          const rect2 = await getRect(page, getThumbnailSelector(2));
+          const handleEdited = await waitForPagesEdited(page, "move");
+          await page.mouse.move(
+            rect1.x + rect1.width / 2,
+            rect1.y + rect1.height / 2
+          );
+          await page.mouse.down();
+          await page.mouse.move(
+            rect2.x + rect2.width / 2 - 20,
+            rect2.y + rect2.height / 2,
+            { steps: 10 }
+          );
+          const marker = await getRect(page, ".dragMarker");
+          expect(marker.x + marker.width)
+            .withContext(`In ${browserName}`)
+            .toBeLessThan(rect2.x);
+          await page.mouse.up();
+          const mapping = await awaitPromise(handleEdited);
+          expect(mapping.slice(0, 3))
+            .withContext(`In ${browserName}`)
+            .toEqual([2, 1, 3]);
+        })
+      );
+    });
+  });
+
   describe("Search in pdf", () => {
     let pages;
 

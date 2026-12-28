@@ -957,7 +957,6 @@ class PDFThumbnailViewer {
       pagesMapper.movePages(selectedPages, pagesToMove, newIndex);
 
       this.#updateCurrentPage(this.#updateThumbnails(currentPageNumber));
-      this.#thumbnailsPositions = null;
 
       selectedPages.clear();
       this.#pageNumberToRemove = NaN;
@@ -1225,7 +1224,6 @@ class PDFThumbnailViewer {
     pagesMapper.pastePages(index);
     this.#updateThumbnails(currentPageNumber);
     this.#updateCurrentPage(index + 1, /* forceFocus = */ true);
-    this.#thumbnailsPositions = null;
 
     this.eventBus.dispatch("pagesedited", {
       source: this,
@@ -1261,7 +1259,6 @@ class PDFThumbnailViewer {
 
     pagesMapper.deletePages(pagesToDelete);
     this.#updateCurrentPage(this.#updateThumbnails(currentPageNumber));
-    this.#thumbnailsPositions = null;
 
     selectedPages.clear();
     this.#updateMenuEntries();
@@ -1396,7 +1393,7 @@ class PDFThumbnailViewer {
 
     const [index, space] = positionData;
     const dragMarkerStyle = dragMarker.style;
-    const { bbox, x: xPos } = this.#thumbnailsPositions;
+    const { bbox, x: xPos, rtlWidth } = this.#thumbnailsPositions;
     let x, y, width, height;
     if (index < 0) {
       if (xPos.length === 1) {
@@ -1417,15 +1414,23 @@ class PDFThumbnailViewer {
       x = bbox[index * 4] + bbox[index * 4 + 2] + space;
       height = bbox[index * 4 + 3];
     }
-    dragMarkerStyle.translate = `${x}px ${y}px`;
     dragMarkerStyle.width = width ? `${width}px` : "";
     dragMarkerStyle.height = height ? `${height}px` : "";
+    if (rtlWidth) {
+      x = rtlWidth - x - dragMarker.offsetWidth;
+    }
+    dragMarkerStyle.translate = `${x}px ${y}px`;
   }
 
   #computeThumbnailsPosition() {
     // Collect the center of each thumbnail.
     // This is used to determine the closest thumbnail when dragging.
-    // TODO: handle the RTL case.
+    // The x coordinates are in reading direction, `rtlWidth` mirrors them.
+    const rtlWidth =
+      getComputedStyle(this.container).direction === "rtl"
+        ? this.container.offsetWidth
+        : 0;
+    this.#thumbnailsPositions = null;
     const positionsX = [];
     const positionsY = [];
     const positionsLastX = [];
@@ -1438,16 +1443,12 @@ class PDFThumbnailViewer {
     let firstBottomY;
     for (let i = 0, ii = this._thumbnails.length; i < ii; i++) {
       const { div } = this._thumbnails[i];
-      const {
-        offsetTop: y,
-        offsetLeft: x,
-        offsetWidth: w,
-        offsetHeight: h,
-      } = div;
+      const { offsetTop: y, offsetLeft, offsetWidth: w, offsetHeight: h } = div;
       if (w === 0) {
         // The thumbnail view isn't visible.
         return;
       }
+      const x = rtlWidth ? rtlWidth - offsetLeft - w : offsetLeft;
       bbox[i * 4] = x;
       bbox[i * 4 + 1] = y;
       bbox[i * 4 + 2] = w;
@@ -1488,6 +1489,7 @@ class PDFThumbnailViewer {
         ? (positionsLastX.at(-1) - lastRightX) / 2
         : space,
       bbox,
+      rtlWidth,
     };
     this.#isOneColumnView = positionsX.length === 1;
     ({
@@ -1497,15 +1499,6 @@ class PDFThumbnailViewer {
   }
 
   #addEventListeners() {
-    this.eventBus.on(
-      "resize",
-      ({ source }) => {
-        if (source.thumbnailsView === this.container) {
-          this.#computeThumbnailsPosition();
-        }
-      },
-      internalOpt
-    );
     let spaceKeyTarget = null;
     this.container.addEventListener("keydown", e => {
       const { target } = e;
@@ -1876,6 +1869,7 @@ class PDFThumbnailViewer {
         return;
       }
 
+      this.#computeThumbnailsPosition();
       const thumbnail = draggedImage.parentElement;
       const pointerDownAC = new AbortController();
       const { signal: pointerDownSignal } = pointerDownAC;
@@ -1950,12 +1944,6 @@ class PDFThumbnailViewer {
                 if (upEv.pointerId !== dragPointerId) {
                   return;
                 }
-                // Prevent the subsequent click event after pointerup.
-                window.addEventListener("click", stopEvent, {
-                  capture: true,
-                  once: true,
-                  signal,
-                });
                 stopEvent(upEv);
                 stopDragging(upEv, /* isDropping = */ true);
               },
@@ -2056,8 +2044,17 @@ class PDFThumbnailViewer {
         e.dataTransfer.dropEffect = "copy";
         this.#externalDragActive = true;
         this.container.classList.add("isDraggingFile");
-        // Recompute positions in case the layout changed since last time.
-        this.#thumbnailsPositions = null;
+        // A cancelled drag may have no usable "dragleave", but the pointer
+        // events only come back once the drag has ended.
+        window.addEventListener(
+          "pointermove",
+          () => {
+            if (this.#externalDragActive) {
+              this.#endExternalFileDrag();
+            }
+          },
+          { once: true, signal }
+        );
         this.#computeThumbnailsPosition();
         // Marker hasn't been positioned yet — first dragover will do it.
         this.#lastDraggedOverIndex = NaN;
@@ -2198,6 +2195,9 @@ class PDFThumbnailViewer {
       currentPageNumber = this._currentPageNumber;
     }
 
+    if (horizontal && getComputedStyle(this.container).direction === "rtl") {
+      forward = !forward;
+    }
     const increment = forward ? 1 : -1;
     let nextThumbnail;
     if (horizontal) {
@@ -2245,17 +2245,18 @@ class PDFThumbnailViewer {
   // (when the total number of thumbnails is not a multiple of the column
   // count).
   #findClosestThumbnail(x, y) {
-    if (!this.#thumbnailsPositions) {
-      this.#computeThumbnailsPosition();
-    }
     const {
       x: positionsX,
       y: positionsY,
       lastX: positionsLastX,
       space: spaceBetweenThumbnails,
       lastSpace: lastSpaceBetweenThumbnails,
+      rtlWidth,
     } = this.#thumbnailsPositions;
     const lastDraggedOverIndex = this.#lastDraggedOverIndex;
+    if (rtlWidth) {
+      x = rtlWidth - x;
+    }
 
     // Fast-path: reconstruct the row/col of the previous drop slot and check
     // whether (x, y) still falls inside the same cell's bounds.
