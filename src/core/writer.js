@@ -286,6 +286,9 @@ function writeXFADataForAcroform(str, changes) {
     warn("XFA - Invalid utf-8 string.");
   }
   const xml = new SimpleXMLParser({ hasAttributes: true }).parseFromString(str);
+  if (!xml) {
+    return null;
+  }
 
   for (const { xfa } of changes) {
     if (!xfa) {
@@ -319,29 +322,22 @@ async function updateAcroform({
   rootRef,
   acroForm,
   acroFormRef,
-  hasXfa,
   hasXfaDatasetsEntry,
   xfaDatasetsRef,
+  xfaData,
   xfaFormRef,
   needAppearances,
   changes,
 }) {
-  if (hasXfa && !hasXfaDatasetsEntry && !xfaDatasetsRef) {
-    warn("XFA - Cannot save it");
-  }
-
+  const mustAddDatasets = xfaData && xfaDatasetsRef && !hasXfaDatasetsEntry;
   const mustAddForm = xfaFormRef && !acroForm.get("XFA").includes("form");
-  if (
-    !needAppearances &&
-    !mustAddForm &&
-    (!hasXfa || !xfaDatasetsRef || hasXfaDatasetsEntry)
-  ) {
+  if (!needAppearances && !mustAddForm && !mustAddDatasets) {
     return;
   }
 
   const dict = acroForm.clone();
 
-  if (hasXfa && !hasXfaDatasetsEntry) {
+  if (mustAddDatasets) {
     // We've a XFA array which doesn't contain a datasets entry.
     // So we'll update the AcroForm dictionary to have an XFA containing
     // the datasets.
@@ -382,7 +378,13 @@ function updateXFA({
 }) {
   if (xfaData === null) {
     const datasets = xref.fetchIfRef(xfaDatasetsRef);
-    xfaData = writeXFADataForAcroform(datasets.getString(), changes);
+    if (datasets instanceof BaseStream) {
+      xfaData = writeXFADataForAcroform(datasets.getString(), changes);
+    }
+    if (xfaData === null) {
+      warn("XFA - Cannot save it");
+      return;
+    }
   }
   const putPacket = (ref, packet) => {
     const data = new StringStream(packet, new Dict(xref));
@@ -556,9 +558,9 @@ async function incrementalUpdate({
     rootRef: xrefInfo.rootRef,
     acroForm,
     acroFormRef,
-    hasXfa,
     hasXfaDatasetsEntry,
     xfaDatasetsRef,
+    xfaData,
     xfaFormRef,
     needAppearances,
     changes,

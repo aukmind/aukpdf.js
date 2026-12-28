@@ -401,6 +401,39 @@ describe("Writer", function () {
           await save({ xfa, datasets: "<a><c>\xe9</c><b>x</b></a>" })
         ).toContain("<a><c>&#xE9;</c><b>&#xFC;</b></a>");
       });
+
+      it("should leave malformed datasets untouched", async function () {
+        const data = await save({
+          xfa: ["datasets", datasetsRef],
+          datasets: "<a><b x></a>",
+        });
+        expect(data).toContain("field\n");
+        expect(data).not.toContain("10 0 obj");
+      });
+
+      it("should save the other changes without datasets", async function () {
+        const data = await save({
+          xfa: ["preamble", Ref.get(11, 0), "postamble", Ref.get(12, 0)],
+          needAppearances: true,
+        });
+        expect(data).toContain("field\n");
+        expect(data).toContain("/NeedAppearances true");
+        expect(data).not.toContain("datasets");
+        expect(data).not.toContain("10 0 obj");
+      });
+
+      it("should save the other changes when the XFA is a stream", async function () {
+        const xfa = Ref.get(11, 0);
+        for (const needAppearances of [false, true]) {
+          const data = await save({
+            xfa,
+            xfaDatasetsRef: null,
+            needAppearances,
+          });
+          expect(data).toContain("field\n");
+          expect(data.includes("/XFA 11 0 R")).toEqual(needAppearances);
+        }
+      });
     });
   });
 
