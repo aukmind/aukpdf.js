@@ -2679,6 +2679,10 @@ class CanvasGraphics {
   rawFillPath(opIdx, path) {
     const started = this.#beginKnockoutElement(this.current.fillAlpha);
     this.ctx.fill(path);
+    const box = this.current.getClippedPathBoundingBox();
+    if (box) {
+      this.compose(box);
+    }
     this.#endKnockoutElement(started);
   }
 

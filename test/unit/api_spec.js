@@ -11888,6 +11888,27 @@ have written that much by now. So, here’s to squashing bugs.`);
       }
     });
 
+    it("draws Type3 image masks under a soft mask", async function () {
+      const getPixel = await renderContent(
+        "/SM gs q BT /F1 1 Tf 20 20 Td (A) Tj ET Q 60 60 20 20 re f",
+        "/ExtGState << /SM << /SMask << /S /Luminosity /G 5 0 R >> >> >> " +
+          "/Font << /F1 6 0 R >>",
+        [
+          WHITE_GROUP,
+          "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 20 20] " +
+            "/FontMatrix [1 0 0 1 0 0] /CharProcs << /A 7 0 R >> " +
+            "/Encoding << /Type /Encoding /Differences [65 /A] >> " +
+            "/FirstChar 65 /LastChar 65 /Widths [20] /Resources << >> >>",
+          streamObject(
+            "20 0 0 0 20 20 d1 q 20 0 0 20 0 0 cm BI /W 8 /H 8 /IM true " +
+              "/BPC 1 /F /AHx ID 0000000000000000> EI Q"
+          ),
+        ]
+      );
+      expect(getPixel(30, 70)).toEqual([0, 0, 0]);
+      expect(getPixel(70, 30)).toEqual([0, 0, 0]);
+    });
+
     it("draws filled lines with a width of one pixel in all directions", async function () {
       const getPixel = await renderContent(
         "q 20 0 0 1 10.5 0 cm 0 10 m 0 50 l f Q " +
