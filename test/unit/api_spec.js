@@ -11060,7 +11060,7 @@ have written that much by now. So, here’s to squashing bugs.`);
             streamObject(
               "/Tx BMC BT /Helv 12 Tf (1,234) Tj ET EMC",
               "/Type /XObject /Subtype /Form /BBox [0 0 50 20] /Resources " +
-                "<< /Font << /Helv 8 0 R >> >>"
+                "<< /Font << /Helv 8 0 R /F0 9 0 R >> >>"
             ),
             streamObject(
               "/Tx BMC BT /F0 12 Tf <01FE01FF0200> Tj ET EMC",

@@ -3475,6 +3475,13 @@ class TextWidgetAnnotation extends WidgetAnnotation {
     if (!(fonts instanceof Dict)) {
       return false;
     }
+    const isUsed = name => {
+      const content = this.appearance.getString();
+      this.appearance.reset();
+      return content
+        .split(/[\s[\]()<>{}%]+/)
+        .some(token => token.endsWith(`/${name}`));
+    };
     for (const key of fonts.getKeys()) {
       const font = fonts.get(key);
       if (
@@ -3489,7 +3496,8 @@ class TextWidgetAnnotation extends WidgetAnnotation {
         cidFont?.get("CIDSystemInfo")?.get("Ordering") === "Identity" &&
         !cidFont
           .get("FontDescriptor")
-          ?.get("FontFile", "FontFile2", "FontFile3")
+          ?.get("FontFile", "FontFile2", "FontFile3") &&
+        isUsed(key)
       ) {
         return true;
       }
