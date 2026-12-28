@@ -169,9 +169,10 @@ class XfaLayer {
         ) {
           if (storedData.value === element.attributes.xfaOn) {
             html.setAttribute("checked", true);
-          } else if (storedData.value === element.attributes.xfaOff) {
+          } else if (storedData.value !== null) {
             // The checked attribute may have been set when opening the file,
-            // unset through the UI and we're here because of printing.
+            // unset through the UI (possibly by checking another radio of the
+            // group) and we're here because of printing.
             html.removeAttribute("checked");
           }
           if (intent === "print") {
@@ -217,6 +218,9 @@ class XfaLayer {
               delete option.attributes.selected;
             }
           }
+        }
+        if (intent === "print") {
+          break;
         }
         html.addEventListener("input", event => {
           const options = event.target.options;
@@ -302,7 +306,7 @@ class XfaLayer {
 
     // Set the value after the others to be sure to overwrite any other values.
     if (storage && attributes.dataId) {
-      this.setupStorage(html, attributes.dataId, element, storage);
+      this.setupStorage(html, attributes.dataId, element, storage, intent);
     }
   }
 
@@ -404,7 +408,6 @@ class XfaLayer {
         continue;
       }
 
-      html.append(childHtml);
       if (child.attributes) {
         this.setAttributes({
           html: childHtml,
@@ -414,6 +417,8 @@ class XfaLayer {
           linkService,
         });
       }
+      // Once appended, a radio button which is checked unchecks its group.
+      html.append(childHtml);
 
       if (child.children?.length > 0) {
         stack.push([child, -1, childHtml]);

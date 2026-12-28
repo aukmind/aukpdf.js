@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+import { AnnotationStorage } from "../../src/display/annotation_storage.js";
 import { convertTiffToBmp } from "../../src/core/xfa/tiff.js";
 import { isNodeJS } from "../../src/shared/util.js";
 import { PDFLinkService } from "../../web/pdf_link_service.js";
@@ -943,6 +944,86 @@ describe("XFAFactory", function () {
     expect(a.textContent).toEqual("jslink");
     expect(a.hasAttribute("href")).toBeFalse();
     expect(a.parentNode.textContent).toEqual("jslink after");
+  });
+
+  describe("stored values", function () {
+    beforeEach(function () {
+      if (isNodeJS) {
+        pending("document.createElement is not supported in Node.js.");
+      }
+    });
+
+    function render(children, annotationStorage, intent) {
+      const div = document.createElement("div");
+      XfaLayer.render({
+        xfaHtml: { name: "div", attributes: {}, children },
+        div,
+        annotationStorage,
+        linkService: new PDFLinkService(),
+        intent,
+      });
+      return div;
+    }
+
+    it("should only check the stored radio button of a group", function () {
+      const annotationStorage = new AnnotationStorage();
+      annotationStorage.setValue("group", { value: "1" });
+      for (const intent of ["display", "print"]) {
+        const radios = ["1", "2", "3"].map(xfaOn => ({
+          name: "input",
+          attributes: {
+            type: "radio",
+            name: "group",
+            dataId: "group",
+            xfaOn,
+            xfaOff: "",
+            // The file selects the second one.
+            checked: xfaOn === "2" || null,
+          },
+        }));
+        const inputs = render(
+          radios,
+          annotationStorage,
+          intent
+        ).querySelectorAll("input");
+        expect(Array.from(inputs, input => input.checked))
+          .withContext(intent)
+          .toEqual([true, false, false]);
+      }
+    });
+
+    it("should only store the changes of displayed fields", function () {
+      for (const [intent, expected] of [
+        ["display", "new"],
+        ["print", "old"],
+      ]) {
+        const annotationStorage = new AnnotationStorage();
+        for (const name of ["input", "textarea", "select"]) {
+          annotationStorage.setValue(name, { value: "old" });
+          const div = render(
+            [
+              {
+                name,
+                attributes: { dataId: name },
+                children: ["old", "new"].map(value => ({
+                  name: "option",
+                  attributes: { value },
+                  value,
+                })),
+              },
+            ],
+            annotationStorage,
+            intent
+          );
+          const element = div.querySelector(name);
+          element.value = "new";
+          element.dispatchEvent(new Event("input"));
+          expect(annotationStorage.getRawValue(name).value)
+            .withContext(`${name}, ${intent}`)
+            .toEqual(expected);
+        }
+      }
+    });
   });
 
   it("should replace button with an URL by a link", async () => {
