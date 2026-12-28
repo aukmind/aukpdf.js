@@ -89,7 +89,7 @@ class TextAccessibilityManager {
 
     this.#enabled = true;
     this.#textChildren = this.#textChildren.filter(
-      div => !div.closest("[aria-hidden='true']")
+      div => !div.closest(".textLayer [aria-hidden='true']")
     );
     this.#textChildren.sort(TextAccessibilityManager.#compareElementPositions);
 
@@ -99,7 +99,7 @@ class TextAccessibilityManager {
       const textChildren = this.#textChildren;
       for (const [id, nodeIndex] of this.#textNodes) {
         const element = document.getElementById(id);
-        if (!element) {
+        if (!element || nodeIndex >= textChildren.length) {
           // If the page was *fully* reset the element no longer exists, and it
           // will be re-inserted later (i.e. when the annotationLayer renders).
           this.#textNodes.delete(id);
@@ -169,7 +169,7 @@ class TextAccessibilityManager {
 
   #addIdToAriaOwns(id, node) {
     const owns = node.getAttribute("aria-owns");
-    if (!owns?.includes(id)) {
+    if (!owns?.split(" ").includes(id)) {
       node.setAttribute("aria-owns", owns ? `${owns} ${id}` : id);
     }
     node.removeAttribute("role");

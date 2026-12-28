@@ -14,6 +14,7 @@
  */
 
 import { EventBus } from "../../web/event_utils.js";
+import { TextAccessibilityManager } from "../../web/text_accessibility.js";
 import { TextHighlighter } from "../../web/text_highlighter.js";
 
 describe("Parts of the viewer", function () {
@@ -82,6 +83,58 @@ describe("Parts of the viewer", function () {
       const middle = container.querySelector(".highlight.middle.selected");
       expect(middle?.textContent).toEqual("sign");
       expect(container.textContent).toEqual("Please sign here");
+    });
+  });
+
+  describe("TextAccessibilityManager", function () {
+    let textLayer, manager;
+
+    beforeEach(function () {
+      textLayer = document.createElement("div");
+      textLayer.className = "textLayer";
+      container.append(textLayer);
+      manager = new TextAccessibilityManager();
+    });
+
+    function addField(id) {
+      const field = document.createElement("div");
+      field.id = id;
+      field.textContent = id;
+      container.append(field);
+      manager.addPointerInTextLayer(field, /* isRemovable = */ false);
+    }
+
+    it("restores the links while the viewer is hidden by a modal", function () {
+      manager.setTextMapping(addSpans(["one", "two"], textLayer));
+      manager.enable();
+      addField("field_1");
+      manager.disable();
+
+      container.setAttribute("aria-hidden", "true");
+      textLayer.replaceChildren();
+      const spans = addSpans(["one", "two"], textLayer);
+      manager.setTextMapping(spans);
+      manager.enable();
+      expect(spans[1].getAttribute("aria-owns")).toEqual("field_1");
+    });
+
+    it("ignores the links to a text which no longer exists", function () {
+      manager.setTextMapping(addSpans(["one", "two"], textLayer));
+      manager.enable();
+      addField("field_1");
+      manager.disable();
+
+      manager.setTextMapping([]);
+      expect(() => manager.enable()).not.toThrow();
+    });
+
+    it("adds an id which is the start of an other one", function () {
+      const [span] = addSpans(["one"], textLayer);
+      manager.setTextMapping([span]);
+      manager.enable();
+      addField("editor_10");
+      addField("editor_1");
+      expect(span.getAttribute("aria-owns")).toEqual("editor_10 editor_1");
     });
   });
 });
