@@ -80,6 +80,9 @@ describe("editor", function () {
   }
 
   it("must take the direction of a detached FreeText from its text", async function () {
+    if (isNodeJS) {
+      pending("window is not supported in Node.js.");
+    }
     for (const [value, direction, expected] of [
       ["1. Hello!", "rtl", undefined],
       ["1. \u05e9\u05dc\u05d5\u05dd!", "ltr", true],
@@ -421,6 +424,9 @@ describe("editor", function () {
     });
 
     it("must find a red ink without the canvas filters", function () {
+      if (isNodeJS) {
+        pending("OffscreenCanvas is not supported in Node.js.");
+      }
       const descriptor = Object.getOwnPropertyDescriptor(
         OffscreenCanvasRenderingContext2D.prototype,
         "filter"
@@ -444,6 +450,9 @@ describe("editor", function () {
     });
 
     it("must keep a black ink black on a warm photo", function () {
+      if (isNodeJS) {
+        pending("OffscreenCanvas is not supported in Node.js.");
+      }
       const paper = "rgb(255 220 180)";
       expect(extract(drawInk("rgb(75 55 38)", paper)).color).toBeUndefined();
       expect(extract(drawInk("rgb(30 40 110)", paper)).color).toEqual(

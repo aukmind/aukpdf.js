@@ -46,6 +46,9 @@ describe("PDFLinkService", function () {
     });
 
     it("navigates to a destination", async function () {
+      if (isNodeJS) {
+        pending("document is not supported in Node.js.");
+      }
       const destArray = [2, { name: "Fit" }];
       await linkService.goToDestination(destArray);
 

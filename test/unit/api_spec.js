@@ -12690,6 +12690,9 @@ have written that much by now. So, here’s to squashing bugs.`);
       });
 
       it("doesn't show the generated appearance of an annotation", async function () {
+        if (isNodeJS) {
+          pending("OffscreenCanvas is not supported in Node.js.");
+        }
         for (const [entries, isVisible] of [
           ["", true],
           ["/OC 5 0 R", false],
