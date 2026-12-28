@@ -193,6 +193,47 @@ describe("operator list", function () {
     }
   });
 
+  it("should pad grouped inline images with their edges", function () {
+    const operatorList = new OperatorList(0, new StreamSinkMock());
+    const pixels = [1, 2, 3, 4];
+    for (let i = 0; i < 12; i++) {
+      operatorList.addOp(OPS.save);
+      operatorList.addOp(OPS.transform, [2, 0, 0, 2, 2 * i, 0]);
+      operatorList.addOp(OPS.paintInlineImageXObject, [
+        {
+          width: 2,
+          height: 2,
+          data: new Uint8ClampedArray(
+            pixels.flatMap(x => new Array(4).fill(10 * i + x))
+          ),
+        },
+      ]);
+      operatorList.addOp(OPS.restore);
+    }
+    const { fnArray, argsArray } = flushBBoxes(operatorList);
+    expect(fnArray).toEqual([OPS.paintInlineImageXObjectGroup]);
+
+    const [{ width, data }, map] = argsArray[0];
+    for (const [i, { x, y }] of map.entries()) {
+      const rows = [];
+      for (let k = -1; k <= 2; k++) {
+        const start = (x - 1 + (y + k) * width) * 4;
+        rows.push(
+          Array.from(data.slice(start, start + 16)).filter(
+            (_, j) => j % 4 === 0
+          )
+        );
+      }
+      const [a, b, c, d] = pixels.map(p => 10 * i + p);
+      expect(rows).toEqual([
+        [a, a, b, b],
+        [a, a, b, b],
+        [c, c, d, d],
+        [c, c, d, d],
+      ]);
+    }
+  });
+
   it("should track text and the operations it depends on", function () {
     const operatorList = createTextOperatorList();
 

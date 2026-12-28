@@ -23,6 +23,7 @@ import {
   Util,
   warn,
 } from "../shared/util.js";
+import { MathClamp } from "../shared/proposals.js";
 import { OperatorListBBoxTracker } from "./operator_list_bbox_tracker.js";
 
 function addState(parentState, pattern, checkFn, iterateFn, processFn) {
@@ -113,30 +114,18 @@ addState(
     const imgWidth = Math.max(maxX, currentX) + IMAGE_PADDING;
     const imgHeight = currentY + maxLineHeight + IMAGE_PADDING;
     const imgData = new Uint8Array(imgWidth * imgHeight * 4);
-    const imgRowSize = imgWidth << 2;
     for (let q = 0; q < count; q++) {
       const data = argsArray[iFirstPIIXO + (q << 2)][0].data;
-      // Copy image by lines and extends pixels into padding.
-      const rowSize = map[q].w << 2;
-      let dataOffset = 0;
-      let offset = (map[q].x + map[q].y * imgWidth) << 2;
-      imgData.set(data.subarray(0, rowSize), offset - imgRowSize);
-      for (let k = 0, kk = map[q].h; k < kk; k++) {
+      const { x, y, w, h } = map[q];
+      const rowSize = w << 2;
+      // Copy the image by lines, and extend its edges into the padding.
+      for (let k = -1; k <= h; k++) {
+        const dataOffset = MathClamp(k, 0, h - 1) * rowSize;
+        const offset = (x + (y + k) * imgWidth) << 2;
+        const end = offset + rowSize;
         imgData.set(data.subarray(dataOffset, dataOffset + rowSize), offset);
-        dataOffset += rowSize;
-        offset += imgRowSize;
-      }
-      imgData.set(data.subarray(dataOffset - rowSize, dataOffset), offset);
-      while (offset >= 0) {
-        data[offset - 4] = data[offset];
-        data[offset - 3] = data[offset + 1];
-        data[offset - 2] = data[offset + 2];
-        data[offset - 1] = data[offset + 3];
-        data[offset + rowSize] = data[offset + rowSize - 4];
-        data[offset + rowSize + 1] = data[offset + rowSize - 3];
-        data[offset + rowSize + 2] = data[offset + rowSize - 2];
-        data[offset + rowSize + 3] = data[offset + rowSize - 1];
-        offset -= imgRowSize;
+        imgData.copyWithin(offset - 4, offset, offset + 4);
+        imgData.copyWithin(end, end - 4, end);
       }
     }
 
