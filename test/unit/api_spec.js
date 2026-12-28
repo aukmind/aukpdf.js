@@ -1391,6 +1391,14 @@ describe("api", function () {
     });
 
     describe("Renderer worker startup", function () {
+      const releaseCanvases = [];
+
+      afterEach(function () {
+        for (const release of releaseCanvases.splice(0)) {
+          release();
+        }
+      });
+
       let gateId = 0;
 
       const importScript = src =>
@@ -1444,19 +1452,21 @@ describe("api", function () {
         const pdfPage = await pdfDoc.getPage(1);
         const viewport = pdfPage.getViewport({ scale: 0.5 });
         const { canvasFactory } = pdfDoc;
-
-        if (loadFonts) {
-          // Load and clear font data before renderer startup.
-          const { context } = canvasFactory.create(
+        const createCanvas = () => {
+          const canvasAndCtx = canvasFactory.create(
             viewport.width,
             viewport.height
           );
+          releaseCanvases.push(() => canvasFactory.destroy(canvasAndCtx));
+          return canvasAndCtx;
+        };
+
+        if (loadFonts) {
+          // Load and clear font data before renderer startup.
+          const { context } = createCanvas();
           await pdfPage.render({ canvasContext: context, viewport }).promise;
         }
-        const { canvas, context } = canvasFactory.create(
-          viewport.width,
-          viewport.height
-        );
+        const { canvas, context } = createCanvas();
         const renderTask = pdfPage.render({ canvas, viewport });
         return { pdfDoc, pdfPage, viewport, canvas, context, renderTask };
       }
@@ -11717,13 +11727,12 @@ have written that much by now. So, here’s to squashing bugs.`);
       const viewport = pdfPage.getViewport({ scale: 1 });
       const { canvasFactory } = pdfDoc;
       const { rendererWorker } = pdfDoc._transport;
-      const render = () =>
-        pdfPage.render({
-          canvas: canvasFactory.create(viewport.width, viewport.height).canvas,
-          viewport,
-        });
+      const canvases = [1, 2].map(() =>
+        canvasFactory.create(viewport.width, viewport.height)
+      );
+      const render = ({ canvas }) => pdfPage.render({ canvas, viewport });
 
-      const inFlightTask = render();
+      const inFlightTask = render(canvases[0]);
       expect(inFlightTask.isWorkerRendering).toBeTrue();
 
       // Unknown actions throw before sending a reply.
@@ -11735,10 +11744,13 @@ have written that much by now. So, here’s to squashing bugs.`);
       // Rendering may fail if worker graphics were already initialized.
       await inFlightTask.promise.catch(() => {});
 
-      const renderTask = render();
+      const renderTask = render(canvases[1]);
       expect(renderTask.isWorkerRendering).toBeFalse();
       await renderTask.promise;
 
+      for (const canvasAndCtx of canvases) {
+        canvasFactory.destroy(canvasAndCtx);
+      }
       await loadingTask.destroy();
     });
 
@@ -11758,14 +11770,18 @@ have written that much by now. So, here’s to squashing bugs.`);
       const pdfDoc = await loadingTask.promise;
       const pdfPage = await pdfDoc.getPage(1);
       const viewport = pdfPage.getViewport({ scale: 1 });
+      const canvasAndCtx = pdfDoc.canvasFactory.create(
+        viewport.width,
+        viewport.height
+      );
       const renderTask = pdfPage.render({
-        canvas: pdfDoc.canvasFactory.create(viewport.width, viewport.height)
-          .canvas,
+        canvas: canvasAndCtx.canvas,
         viewport,
       });
       expect(renderTask.isWorkerRendering).toBeFalse();
       await renderTask.promise;
 
+      pdfDoc.canvasFactory.destroy(canvasAndCtx);
       await loadingTask.destroy();
     });
 

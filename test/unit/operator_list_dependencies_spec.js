@@ -58,13 +58,11 @@ describe("dependencies tracking", function () {
       scale: PixelsPerInch.PDF_TO_CSS_UNITS,
     });
 
-    const { canvas } = pdfDocument.canvasFactory.create(
-      viewport.width,
-      viewport.height
-    );
+    const { canvasFactory } = pdfDocument;
+    const canvasAndCtx = canvasFactory.create(viewport.width, viewport.height);
 
     const renderTask = page.render({
-      canvas,
+      canvas: canvasAndCtx.canvas,
       viewport,
       recordOperations: true,
     });
@@ -75,6 +73,7 @@ describe("dependencies tracking", function () {
       isRenderingOperation: true,
     });
 
+    canvasFactory.destroy(canvasAndCtx);
     await loadingTask.destroy();
   });
 });
