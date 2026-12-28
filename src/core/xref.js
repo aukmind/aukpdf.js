@@ -438,9 +438,9 @@ class XRef {
     }
   }
 
-  indexObjects() {
-    // Simple scan through the PDF content to find objects,
-    // trailers and XRef streams.
+  // Simple scan through the PDF content to find objects,
+  // trailers and XRef streams.
+  #scanObjects() {
     const TAB = 0x9,
       LF = 0xa,
       CR = 0xd,
@@ -633,6 +633,12 @@ class XRef {
         position += token.length + 1;
       }
     }
+    return { trailers, xrefStms };
+  }
+
+  indexObjects() {
+    const { stream } = this;
+    const { trailers, xrefStms } = this.#scanObjects();
     // reading XRef streams
     for (const xrefStm of xrefStms) {
       this.startXRefQueue.push(xrefStm);
@@ -1007,16 +1013,8 @@ class XRef {
     if (!this.#indexedXRef) {
       const { pos } = this.stream;
       const xref = new XRef(this.stream, this.pdfManager);
-      try {
-        xref.indexObjects();
-      } catch (ex) {
-        if (ex instanceof MissingDataException) {
-          throw ex;
-        }
-        info(`#findEntry - ignoring the trailer: "${ex}".`);
-      } finally {
-        this.stream.pos = pos;
-      }
+      xref.#scanObjects();
+      this.stream.pos = pos;
       this.#indexedXRef = xref;
     }
     const entry = this.#indexedXRef.getEntry(num);
