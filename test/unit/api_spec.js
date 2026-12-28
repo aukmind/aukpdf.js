@@ -13940,6 +13940,26 @@ small scripts as well as for`);
       return refs;
     };
 
+    it("resets the modified state of the annotation storage", async function () {
+      const loadingTask = getDocument(
+        buildGetDocumentParams("page_with_number.pdf")
+      );
+      const { annotationStorage } = await loadingTask.promise;
+      const pdfDoc = await loadingTask.promise;
+      const onResetModified = jasmine.createSpy("onResetModified");
+      annotationStorage.onResetModified = onResetModified;
+      annotationStorage.setValue("1R", { value: "changed" });
+
+      await expectAsync(
+        pdfDoc.extractPages([{ document: null, includePages: () => null.x }])
+      ).toBeRejected();
+      expect(onResetModified).not.toHaveBeenCalled();
+
+      await pdfDoc.extractPages([{ document: null, includePages: [0] }]);
+      expect(onResetModified).toHaveBeenCalledTimes(1);
+      await loadingTask.destroy();
+    });
+
     async function checkPageNumberOrder(pageInfos, expected) {
       let loadingTask = getDocument(
         buildGetDocumentParams("page_with_number.pdf")

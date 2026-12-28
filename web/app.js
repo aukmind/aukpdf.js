@@ -1717,7 +1717,6 @@ const PDFViewerApplication = {
           flatten,
           intent,
         });
-        this.pdfDocument?.annotationStorage.resetModified();
       } else {
         const { pdfDocument } = this;
         // Flattening requires a save even without edits.
@@ -2695,7 +2694,11 @@ const PDFViewerApplication = {
       );
     }
     eventBus.on("pagesedited", this.onPagesEdited.bind(this), opts);
-    eventBus.on("saveextractedpages", this.onSavePages.bind(this), opts);
+    eventBus.on(
+      "saveextractedpages",
+      this.onSaveExtractedPages.bind(this),
+      opts
+    );
     eventBus.on("saveandload", this.onSaveAndLoad.bind(this), opts);
   },
 
@@ -2878,6 +2881,16 @@ const PDFViewerApplication = {
 
   onPagesEdited(data) {
     this.pdfViewer.onPagesEdited(data);
+  },
+
+  async onSaveExtractedPages(evt) {
+    const { annotationStorage } = this.pdfDocument || {};
+    const wasModified = this._annotationStorageModified;
+    await this.onSavePages(evt);
+    if (wasModified) {
+      // The changes of the document itself still aren't saved.
+      annotationStorage.setModified();
+    }
   },
 
   async onSavePages({

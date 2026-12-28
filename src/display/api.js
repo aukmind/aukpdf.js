@@ -3093,16 +3093,16 @@ class WorkerTransport {
     }
     return this.messageHandler
       .sendWithPromise(action, data, transfer)
+      .then(result => {
+        this.annotationStorage.resetModified();
+        return result;
+      })
       .finally(() => {
         this.#printToPDFCallbacks.delete(data.printToPDFId);
       });
   }
 
-  async saveDocument({
-    printToPDF = null,
-    flatten = false,
-    intent = "print",
-  } = {}) {
+  saveDocument({ printToPDF = null, flatten = false, intent = "print" } = {}) {
     if (this.annotationStorage.size <= 0 && !flatten) {
       warn(
         "saveDocument called while `annotationStorage` is empty, " +
@@ -3110,7 +3110,7 @@ class WorkerTransport {
       );
     }
     const { map, transfer } = this.annotationStorage.serializable;
-    const result = await this.#sendSaveRequest(
+    return this.#sendSaveRequest(
       "SaveDocument",
       {
         isPureXfa: !!this._htmlForXfa,
@@ -3123,8 +3123,6 @@ class WorkerTransport {
       transfer,
       printToPDF
     );
-    this.annotationStorage.resetModified();
-    return result;
   }
 
   extractPages(
