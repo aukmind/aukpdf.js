@@ -8,6 +8,8 @@ on:
       - '.github/workflows/fluent_linter.yml'
     branches:
       - master
+      - main
+      - next
   pull_request:
     paths:
       - 'l10n/en-US/**.ftl'
@@ -16,6 +18,8 @@ on:
       - '.github/workflows/fluent_linter.yml'
     branches:
       - master
+      - main
+      - next
   workflow_dispatch:
 permissions:
   contents: read

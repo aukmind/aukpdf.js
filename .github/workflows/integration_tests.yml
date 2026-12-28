@@ -12,6 +12,8 @@ on:
       - '.github/workflows/integration_tests.yml'
     branches:
       - master
+      - main
+      - next
   pull_request:
     paths:
       - 'gulpfile.mjs'
@@ -24,6 +26,8 @@ on:
       - '.github/workflows/integration_tests.yml'
     branches:
       - master
+      - main
+      - next
   workflow_dispatch:
 permissions:
   contents: read
@@ -98,6 +102,7 @@ jobs:
           enableCrossOsArchive: true
 
       - name: Upload results to Codecov
+        if: github.repository == 'mozilla/pdf.js'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
