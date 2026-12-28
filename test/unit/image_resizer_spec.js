@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-import { ImageKind } from "../../src/shared/util.js";
+import { ImageKind, isNodeJS } from "../../src/shared/util.js";
 import { ImageResizer } from "../../src/core/image_resizer.js";
 
 describe("image_resizer", function () {
@@ -100,9 +100,25 @@ describe("image_resizer", function () {
             .toEqual(ImageKind.RGBA_32BPP);
           expect(imgData.data)
             .withContext(context)
-            .toEqual(new Uint32Array(expected.buffer));
+            .toEqual(new Uint8ClampedArray(expected.buffer));
         }
       }
+    });
+
+    it("samples RGBA images", function () {
+      const pixels = Uint32Array.from({ length: 4 * 4 }, (_, i) => i);
+      const imgData = {
+        data: new Uint8ClampedArray(pixels.buffer),
+        width: 4,
+        height: 4,
+        kind: ImageKind.RGBA_32BPP,
+      };
+      resizer._rescaleImageData(imgData, false, (4 * 4 * 4) / 2);
+
+      expect([imgData.width, imgData.height]).toEqual([2, 2]);
+      expect(new Uint32Array(imgData.data.buffer)).toEqual(
+        new Uint32Array([0, 2, 8, 10])
+      );
     });
 
     it("falls back without changing the image when no row fits", function () {
@@ -122,6 +138,39 @@ describe("image_resizer", function () {
       expect(imgData).toEqual(original);
       expect(imgData.data).toBe(data);
       expect(resizer.needsToBeResized).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("createImage", function () {
+    beforeEach(function () {
+      if (isNodeJS) {
+        pending("OffscreenCanvas is not supported in Node.js.");
+      }
+    });
+
+    it("resizes the rescaled data of a huge image", async function () {
+      const small = new ImageResizer({ canvasMaxAreaInBytes: 16 * 4 });
+      // Pretend that the image is too large for an RGBA buffer.
+      spyOn(small, "_rescaleImageData").and.callFake(imgData => {
+        imgData.data = new Uint8ClampedArray(8 * 8 * 4).fill(255);
+        imgData.width = imgData.height = 8;
+        imgData.kind = ImageKind.RGBA_32BPP;
+        return null;
+      });
+      const { bitmap, width, height } = await small.createImage({
+        data: null,
+        width: 2 ** 15,
+        height: 2 ** 15,
+        kind: ImageKind.RGBA_32BPP,
+      });
+      expect(width * height).toBeLessThanOrEqual(16);
+
+      const ctx = new OffscreenCanvas(width, height).getContext("2d");
+      ctx.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      expect(ctx.getImageData(0, 0, width, height).data).toEqual(
+        new Uint8ClampedArray(width * height * 4).fill(255)
+      );
     });
   });
 

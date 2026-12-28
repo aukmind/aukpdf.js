@@ -232,9 +232,7 @@ class ImageResizer {
   }
 
   async createImage(imgData, isMask = false) {
-    const { width, height } = imgData;
-
-    if (width * height * 4 > MAX_INT_32) {
+    if (imgData.width * imgData.height * 4 > MAX_INT_32) {
       // The resulting RGBA image is too large.
       // We just rescale the data.
       const result = this._rescaleImageData(imgData, isMask);
@@ -243,6 +241,7 @@ class ImageResizer {
       }
     }
 
+    const { width, height } = imgData;
     const data = this._encodeBMP(imgData, isMask);
     let decoder, imagePromise;
 
@@ -344,12 +343,13 @@ class ImageResizer {
     const K = Math.ceil(Math.log2(rgbaSize / maxSize));
     const newWidth = width >> K;
     const newHeight = height >> K;
+    const isRGBA = kind === ImageKind.RGBA_32BPP;
     let rgbaData;
     let maxHeight = height;
 
     // Try allocating the full RGBA buffer.
     try {
-      rgbaData = new Uint8Array(rgbaSize);
+      rgbaData = isRGBA ? data : new Uint8Array(rgbaSize);
     } catch {
       // Try smaller buffers until an allocation succeeds.
       let n = Math.floor(Math.log2(rgbaSize + 1));
@@ -388,15 +388,17 @@ class ImageResizer {
     let row = 0;
     for (let y = 0; y < height; y += maxHeight) {
       const h = Math.min(maxHeight, height - y);
-      ({ srcPos } = convertToRGBA({
-        kind,
-        src: data,
-        dest: src32,
-        width,
-        height: h,
-        inverseDecode: isMask,
-        srcPos,
-      }));
+      if (!isRGBA) {
+        ({ srcPos } = convertToRGBA({
+          kind,
+          src: data,
+          dest: src32,
+          width,
+          height: h,
+          inverseDecode: isMask,
+          srcPos,
+        }));
+      }
 
       for (const end = Math.min(y + h, lastRow); row < end; row += 1 << K) {
         const buf = src32.subarray((row - y) * width);
@@ -407,7 +409,7 @@ class ImageResizer {
     }
 
     if (this.needsToBeResized(newWidth, newHeight)) {
-      imgData.data = dest32;
+      imgData.data = new Uint8ClampedArray(dest32.buffer);
       imgData.width = newWidth;
       imgData.height = newHeight;
       imgData.kind = ImageKind.RGBA_32BPP;
