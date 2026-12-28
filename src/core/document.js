@@ -2160,7 +2160,11 @@ class PDFDocument {
         formInfo.hasFields
           ? this.#getFieldObjects(this.catalog.acroForm.get("Fields"))
           : null
-      );
+      )
+      .catch(reason => {
+        delete this.fieldObjects; // Allow another try.
+        throw reason;
+      });
 
     return shadow(this, "fieldObjects", promise);
   }

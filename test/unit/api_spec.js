@@ -293,6 +293,35 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    it("asks again for the fields which failed to load", async function () {
+      if (isNodeJS) {
+        pending("The Fetch API isn't used in Node.js.");
+      }
+      const originalFetch = globalThis.fetch;
+      let isOffline = false;
+      spyOn(globalThis, "fetch").and.callFake((...args) =>
+        isOffline
+          ? Promise.reject(new TypeError("Simulated network error"))
+          : originalFetch(...args)
+      );
+      const loadingTask = getDocument({
+        url: TestPdfsServer.resolveURL("fields_order.pdf"),
+        rangeChunkSize: 256,
+        disableStream: true,
+        disableAutoFetch: true,
+        useWorkerFetch: false,
+      });
+      const pdfDoc = await loadingTask.promise;
+
+      isOffline = true;
+      await expectAsync(pdfDoc.getFieldObjects()).toBeRejected();
+
+      isOffline = false;
+      expect((await pdfDoc.getFieldObjects()).size).toEqual(6);
+
+      await loadingTask.destroy();
+    });
+
     it("asks again for what failed to load", async function () {
       if (isNodeJS) {
         pending("The Fetch API isn't used in Node.js.");
