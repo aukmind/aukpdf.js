@@ -225,6 +225,12 @@ describe("function", function () {
     });
   });
 
+  it("must reject a /C1 shorter than /C0", async function () {
+    await expectAsync(
+      factory.create(createExponentialFunction([0, 0, 0], [1]))
+    ).toBeRejectedWithError(FormatError, "Different lengths of C0 and C1");
+  });
+
   describe("Array of functions", function () {
     it("must combine 1-out functions", async function () {
       const fn = await factory.create(
@@ -315,6 +321,25 @@ describe("function", function () {
         FormatError,
         "Incompatible sub-functions for stitched function"
       );
+    });
+
+    it("must reject missing /Bounds and a short /Encode", async function () {
+      const fns = [
+        createExponentialFunction([0], [1]),
+        createExponentialFunction([1], [0]),
+      ];
+      for (const entries of [
+        { Bounds: null },
+        { Encode: null },
+        { Encode: [0, 1] },
+      ]) {
+        await expectAsync(
+          createStitchedFunction(fns, entries)
+        ).toBeRejectedWithError(
+          FormatError,
+          "Bad bounds or encode for stitched function"
+        );
+      }
     });
 
     it("must reject an empty array of sub-functions", async function () {

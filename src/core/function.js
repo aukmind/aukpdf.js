@@ -345,6 +345,10 @@ class PDFFunction {
     const c1 = toNumberArray(dict.getArray("C1")) || [1];
     const n = dict.get("N");
 
+    if (c1.length < c0.length) {
+      throw new FormatError("Different lengths of C0 and C1");
+    }
+
     const diff = [];
     for (let i = 0, ii = c0.length; i < ii; ++i) {
       diff.push(c1[i] - c0[i]);
@@ -411,15 +415,18 @@ class PDFFunction {
     const range = toNumberArray(dict.getArray("Range"));
     const bounds = toNumberArray(dict.getArray("Bounds"));
     const encode = toNumberArray(dict.getArray("Encode"));
+    if (!bounds || !(encode?.length >= 2 * fns.length)) {
+      throw new FormatError("Bad bounds or encode for stitched function");
+    }
+    const lastIndex = Math.min(bounds.length, fns.length - 1);
     const tmpBuf = new Float32Array(1);
 
     function constructStitchedFn(src, srcOffset, dest, destOffset) {
       // Clamp to domain.
       const v = MathClamp(src[srcOffset], domain[0], domain[1]);
       // calculate which bound the value is in
-      const length = bounds.length;
       let i;
-      for (i = 0; i < length; ++i) {
+      for (i = 0; i < lastIndex; ++i) {
         if (v < bounds[i]) {
           break;
         }
@@ -427,7 +434,7 @@ class PDFFunction {
 
       // encode value into domain of function
       const dmin = i > 0 ? bounds[i - 1] : domain[0];
-      const dmax = i < length ? bounds[i] : domain[1];
+      const dmax = i < lastIndex ? bounds[i] : domain[1];
 
       tmpBuf[0] = interpolate(
         v,
