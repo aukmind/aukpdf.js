@@ -106,7 +106,7 @@ function composePage(
           }
 
           if (currentRenderTask === thisRenderTask) {
-            currentRenderTask.cancel();
+            currentRenderTask?.cancel();
             currentRenderTask = null;
           }
 
