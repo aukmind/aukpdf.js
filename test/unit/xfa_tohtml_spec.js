@@ -1708,6 +1708,57 @@ describe("XFAFactory", function () {
     expect(searchHtmlNode(pages.children[1], "value", "bar")).toBeNull();
   });
 
+  it("should only decorate the value of a field", async () => {
+    const getDecorations = async (font, captionFont) => {
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a")}</pageSet>
+        <field w="100pt" h="20pt">
+          <ui><textEdit/></ui>
+          <font ${font}/>
+          <caption>${captionFont}<value><text>CAP</text></value></caption>
+        </field>`);
+      const pages = await factory._createPagesHelper();
+      return ["xfaFont", "xfaTextfield", "xfaCaption"].map(name => {
+        const find = node =>
+          node.attributes?.class?.includes(name)
+            ? node
+            : node.children?.map(child => find(child)).find(x => x);
+        const { style } = find(pages).attributes;
+        return [style.textDecoration, style.textDecorationStyle]
+          .filter(x => x)
+          .join(" ");
+      });
+    };
+
+    expect(await getDecorations('underline="1"', "<font/>")).toEqual([
+      "",
+      "underline",
+      "",
+    ]);
+    expect(await getDecorations('underline="2"', "")).toEqual([
+      "",
+      "underline double",
+      "underline double",
+    ]);
+    expect(
+      await getDecorations('underline="1" lineThrough="2" overline="1"', "")
+    ).toEqual(["", ...Array(2).fill("line-through overline underline")]);
+  });
+
+  it("should not give the color of a field to a caption with a font", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <field w="100pt" h="20pt">
+        <ui><textEdit/></ui>
+        <font><fill><color value="255,0,0"/></fill></font>
+        <caption><font/><value><text>CAP</text></value></caption>
+      </field>`);
+    const pages = await factory._createPagesHelper();
+    expect(
+      searchHtmlNode(pages, "class", "xfaCaption,xfaFont", true)
+    ).not.toBeNull();
+  });
+
   it("should start a nested page set again with its parent", async () => {
     const xml = `
 <?xml version="1.0"?>

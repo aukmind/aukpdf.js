@@ -1639,7 +1639,7 @@ class Caption extends XFAObject {
       name: "div",
       attributes: {
         style,
-        class: ["xfaCaption"],
+        class: this.font ? ["xfaCaption", "xfaFont"] : ["xfaCaption"],
       },
       children,
     });
@@ -3300,6 +3300,25 @@ class Field extends XFAObject {
 
     ui.attributes.style ||= Object.create(null);
 
+    // The decoration is for the value, and for a caption without its own font.
+    const { textDecoration, textDecorationStyle } = style;
+    if (textDecoration) {
+      delete style.textDecoration;
+      delete style.textDecorationStyle;
+      const decoration = { textDecoration };
+      if (textDecorationStyle) {
+        decoration.textDecorationStyle = textDecorationStyle;
+      }
+      const input = ui.children?.[0];
+      if (input) {
+        Object.assign(input.attributes.style, decoration);
+      }
+      if (caption && !captionNode.font) {
+        Object.assign(caption.attributes.style, decoration);
+        fixTextDecoration(caption.attributes.style, caption.children[0]);
+      }
+    }
+
     let aElement = null;
 
     if (this.ui.button) {
@@ -3637,37 +3656,23 @@ class Font extends XFAObject {
     style.fontKerning = this.kerningMode === "none" ? "none" : "normal";
     style.letterSpacing = measureToString(this.letterSpacing);
 
-    if (this.lineThrough !== 0) {
-      style.textDecoration = "line-through";
-      if (this.lineThrough === 2) {
+    // TODO: lineThroughPeriod, overlinePeriod, underlinePeriod
+    const lines = [
+      ["line-through", this.lineThrough],
+      ["overline", this.overline],
+      ["underline", this.underline],
+    ].filter(([, count]) => count > 0);
+    if (lines.length > 0) {
+      style.textDecoration = lines.map(([name]) => name).join(" ");
+      if (lines.every(([, count]) => count === 2)) {
         style.textDecorationStyle = "double";
       }
     }
-
-    // TODO: lineThroughPeriod
-
-    if (this.overline !== 0) {
-      style.textDecoration = "overline";
-      if (this.overline === 2) {
-        style.textDecorationStyle = "double";
-      }
-    }
-
-    // TODO: overlinePeriod
 
     style.fontStyle = this.posture;
     style.fontSize = measureToString(0.99 * this.size);
 
     setFontFamily(this, this, this[$globalData].fontFinder, style);
-
-    if (this.underline !== 0) {
-      style.textDecoration = "underline";
-      if (this.underline === 2) {
-        style.textDecorationStyle = "double";
-      }
-    }
-
-    // TODO: underlinePeriod
 
     style.fontWeight = this.weight;
 
