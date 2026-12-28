@@ -18,6 +18,7 @@ import { buildSinglePagePdf } from "./test_utils.js";
 import { EventBus } from "../../web/event_utils.js";
 import { getDocument } from "../../src/display/api.js";
 import { PDFLinkService } from "../../web/pdf_link_service.js";
+import { PDFScriptingManager } from "../../web/pdf_scripting_manager.js";
 import { PdfTextExtractor } from "../../web/pdf_text_extractor.js";
 import { TextAccessibilityManager } from "../../web/text_accessibility.js";
 import { TextHighlighter } from "../../web/text_highlighter.js";
@@ -233,5 +234,59 @@ describe("Parts of the viewer", function () {
     expect(reportText.calls.allArgs()).toEqual([
       [{ text: "text", requestId: 2 }],
     ]);
+  });
+
+  it("only changes the icons of known buttons, once", async function () {
+    const eventBus = new EventBus();
+    const manager = new PDFScriptingManager({
+      eventBus,
+      externalServices: {
+        createScripting: () => ({
+          async createSandbox() {},
+          async dispatchEventInSandbox() {},
+          async destroySandbox() {},
+        }),
+      },
+      docProperties: async () => ({}),
+    });
+    const refresh = jasmine.createSpy("refresh");
+    manager.setViewer({
+      currentPageNumber: 1,
+      isInPresentationMode: false,
+      getPageView: () => null,
+      refresh,
+    });
+
+    const loadingTask = getDocument({
+      data: buildSinglePagePdf(
+        "/MediaBox [0 0 100 100] /Annots [4 0 R 5 0 R]",
+        ["a", "b"].map(
+          name =>
+            "<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 65536 /F 4 " +
+            `/Rect [10 10 90 30] /T (${name}) >>`
+        ),
+        "/AcroForm << /Fields [4 0 R 5 0 R] >>"
+      ),
+    });
+    const pdfDocument = await loadingTask.promise;
+    await manager.setDocument(pdfDocument);
+    const setIcon = id =>
+      eventBus.dispatch("updatefromsandbox", {
+        source: window,
+        detail: { id, icon: "5R" },
+      });
+    const { annotationStorage } = pdfDocument;
+
+    setIcon("pdfjs_internal_editor_0");
+    expect(annotationStorage.size).toEqual(0);
+    expect(refresh).not.toHaveBeenCalled();
+
+    setIcon("4R");
+    setIcon("4R");
+    expect(annotationStorage.getRawValue("4R")).toEqual({ icon: "5R" });
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    await manager.setDocument(null);
+    await loadingTask.destroy();
   });
 });

@@ -669,17 +669,20 @@ class PDFScriptingManager {
 
     const ids = siblings ? [id, ...siblings] : [id];
     const { icon } = detail;
-    if (icon) {
-      if (this.#objectIds?.has(icon)) {
-        for (const elementId of ids) {
-          this.#pdfDocument?.annotationStorage.setValue(elementId, { icon });
-        }
-        pdfViewer.refresh();
-      }
+    if (icon && !this.#objectIds?.has(icon)) {
       return;
     }
+    const storage = this.#pdfDocument?.annotationStorage;
+    let iconChanged = false;
     for (const elementId of ids) {
       if (!this.#objectIds?.has(elementId)) {
+        continue;
+      }
+      if (icon) {
+        if (storage && storage.getRawValue(elementId)?.icon !== icon) {
+          storage.setValue(elementId, { icon });
+          iconChanged = true;
+        }
         continue;
       }
       const element = document.querySelector(
@@ -689,8 +692,11 @@ class PDFScriptingManager {
         element.dispatchEvent(new CustomEvent("updatefromsandbox", { detail }));
       } else {
         // The element hasn't been rendered yet, use the AnnotationStorage.
-        this.#pdfDocument?.annotationStorage.setScriptValue(elementId, detail);
+        storage?.setScriptValue(elementId, detail);
       }
+    }
+    if (iconChanged) {
+      pdfViewer.refresh();
     }
   }
 
