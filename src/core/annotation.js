@@ -3450,7 +3450,7 @@ class TextWidgetAnnotation extends WidgetAnnotation {
           startChunk = lastSpacePosInStringEnd;
           i = lastSpacePos + 1;
           lastSpacePosInStringStart = -1;
-          currentWidth = 0;
+          currentWidth = glyphs[i].width * scale;
         } else {
           // Just break in the middle of the word
           chunks.push(line.substring(startChunk, start));

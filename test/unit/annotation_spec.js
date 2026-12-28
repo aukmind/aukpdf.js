@@ -2434,10 +2434,10 @@ describe("annotation", function () {
           "2 -6.93 Td (a aa aaa ) Tj\n" +
           "0 -8 Td (aaaa aaaaa ) Tj\n" +
           "0 -8 Td (aaaaaa ) Tj\n" +
-          "0 -8 Td (pneumonoultr) Tj\n" +
-          "0 -8 Td (amicroscopi) Tj\n" +
-          "0 -8 Td (csilicovolca) Tj\n" +
-          "0 -8 Td (noconiosis) Tj ET Q EMC"
+          "0 -8 Td (pneumonoul) Tj\n" +
+          "0 -8 Td (tramicrosco) Tj\n" +
+          "0 -8 Td (picsilicovolc) Tj\n" +
+          "0 -8 Td (anoconiosis) Tj ET Q EMC"
       );
     });
 
@@ -2473,6 +2473,23 @@ describe("annotation", function () {
         "/Tx BMC q BT /Helv 9 Tf 1 0 0 1 0 12.25 Tm " +
           "1 -8.59 Td (23.08.2026) Tj ET Q EMC"
       );
+    });
+
+    it("should count the first letter of a wrapped line", async function () {
+      textWidgetDict.set("Ff", AnnotationFieldFlag.MULTILINE);
+      textWidgetDict.set("DA", "/Helv 10 Tf");
+      textWidgetDict.set("Rect", [0, 0, 104, 50]);
+      const { getAppearance } = await createWidget(textWidgetDict, [
+        helvRefObj,
+      ]);
+
+      // A line has room for 10 letters.
+      const appearance = await getAppearance({ value: "aaaa WWWWWWWWWWWW" });
+      expect(appearance.match(/\([^()]+\)/g)).toEqual([
+        "(aaaa )",
+        "(WWWWWWWWWW)",
+        "(WW)",
+      ]);
     });
 
     it("should render multiline text in Japanese for printing", async function () {
@@ -2542,7 +2559,9 @@ describe("annotation", function () {
         "0 -8 Td " +
         "(Nulla consectetur, ligula in tincidunt placerat, velit ) Tj\n" +
         "0 -8 Td " +
-        "(augue consectetur orci, sed mattis libero nunc ut massa.) Tj\n" +
+        "(augue consectetur orci, sed mattis libero nunc ut ) Tj\n" +
+        "0 -8 Td " +
+        "(massa.) Tj\n" +
         "0 -8 Td " +
         "(Etiam facilisis tempus interdum.) Tj ET Q EMC";
 
