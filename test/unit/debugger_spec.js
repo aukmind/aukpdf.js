@@ -137,6 +137,67 @@ describe("Debugging tools", function () {
     });
   });
 
+  describe("TreeView", function () {
+    let treeView;
+
+    beforeEach(async function () {
+      const { TreeView } = await import("../../web/internal/tree_view.js");
+      treeView = new TreeView(container, { onMarkLoading() {} });
+    });
+
+    it("leaves the keys to the input fields", function () {
+      const input = document.createElement("input");
+      container.append(input);
+      for (const key of ["ArrowLeft", "ArrowUp", "Home", "End"]) {
+        const event = new KeyboardEvent("keydown", {
+          key,
+          bubbles: true,
+          cancelable: true,
+        });
+        input.dispatchEvent(event);
+        expect(event.defaultPrevented).withContext(key).toBeFalse();
+      }
+    });
+
+    it("shows the last requested object", async function () {
+      const slow = Promise.withResolvers();
+      const failing = Promise.withResolvers();
+      const doc = {
+        getRawData: ({ page }) =>
+          [slow.promise, failing.promise, "last"][page - 1],
+      };
+      const loads = [1, 2, 3].map(page => treeView.load({ page }, null, doc));
+      await loads[2];
+      slow.resolve("slow");
+      failing.reject(new Error("failing"));
+      await Promise.all(loads);
+
+      expect(container.textContent).toEqual('"last"');
+      expect(container.classList.contains("loading")).toBeFalse();
+    });
+
+    it("fetches a reference again after an error", async function () {
+      let calls = 0;
+      const doc = {
+        async getRawData({ ref }) {
+          if (!ref) {
+            return ["10 0 R"];
+          }
+          if (++calls === 1) {
+            throw new Error("network");
+          }
+          return "found";
+        },
+      };
+      for (const expected of ["Error: network", '"found"']) {
+        await treeView.load({ page: 1 }, null, doc);
+        container.querySelector(".ref").click();
+        await waitFor(() => !container.querySelector("[role='status']"));
+        expect(container.textContent).toContain(expected);
+      }
+    });
+  });
+
   describe("Internal viewer", function () {
     let frame;
 
@@ -200,6 +261,38 @@ describe("Debugging tools", function () {
       frame.style.width = "900px";
       await waitFor(() => scroller.clientWidth < clientWidth);
       expect(getHighlight(line)).toEqual(before);
+    });
+
+    it("closes the password dialog with Escape", async function () {
+      const doc = await open("pr6531_1.pdf");
+      const dialog = doc.getElementById("password-dialog");
+      await waitFor(() => dialog.open);
+      // What the browser does for Escape.
+      dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+      dialog.close();
+
+      const status = doc.getElementById("status");
+      await waitFor(() => dialog.open || status.textContent.includes("Error"));
+      expect(dialog.open).toBeFalse();
+      expect(status.textContent).toContain("Error");
+    });
+
+    it("shows the error of an object which cannot be read", async function () {
+      const doc = await open("tracemonkey.pdf");
+      const input = doc.getElementById("goto-input");
+      await waitFor(() => !input.disabled);
+      const { MessageHandler } = await frame.contentWindow.eval(
+        'import("pdfjs/shared/message_handler.js")'
+      );
+      spyOn(MessageHandler.prototype, "sendWithPromise").and.rejectWith(
+        new Error("broken")
+      );
+      input.value = "1";
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+
+      const status = doc.getElementById("status");
+      await waitFor(() => status.textContent);
+      expect(status.textContent).toEqual("Error: broken");
     });
   });
 });

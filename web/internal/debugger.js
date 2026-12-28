@@ -55,6 +55,11 @@ function parseRefInput(str) {
 
 let pdfDoc = null;
 
+let loadingTask = null;
+
+// Incremented by each navigation, so that a slower, older one can stop.
+let navigationId = 0;
+
 // Page number currently displayed in the tree (null when showing a
 // ref/trailer).
 let currentPage = null;
@@ -82,24 +87,24 @@ const treeView = new TreeView(treeEl, { onMarkLoading: markLoading });
 async function loadTree(data, rootLabel = null) {
   currentPage = typeof data.page === "number" ? data.page : null;
   debugButton.disabled = currentPage === null;
+  statusEl.textContent = "";
   pageView.reset();
   debugViewEl.hidden = true;
   treeEl.hidden = false;
   await treeView.load(data, rootLabel, pdfDoc);
 }
 
+// Returns false when another document was opened in the meantime.
 async function openDocument(source, name) {
+  const id = ++navigationId;
   statusEl.textContent = `Loading ${name}…`;
   pdfInfoEl.textContent = "";
-  treeView.clearCache();
+  treeView.reset();
+  pageView.reset();
+  pdfDoc = null;
+  loadingTask?.destroy();
 
-  if (pdfDoc) {
-    pageView.reset();
-    await pdfDoc.loadingTask.destroy();
-    pdfDoc = null;
-  }
-
-  const loadingTask = getDocument({
+  loadingTask = getDocument({
     ...source,
     cMapUrl:
       typeof PDFJSDev === "undefined" ? "../external/bcmaps/" : "../web/cmaps/",
@@ -130,6 +135,7 @@ async function openDocument(source, name) {
 
     const cleanup = () => {
       dialog.removeEventListener("close", onSubmit);
+      dialog.removeEventListener("cancel", onCancel);
       cancelButton.removeEventListener("click", onCancel);
     };
     const onSubmit = () => {
@@ -143,14 +149,27 @@ async function openDocument(source, name) {
     };
 
     dialog.addEventListener("close", onSubmit, { once: true });
+    dialog.addEventListener("cancel", onCancel, { once: true });
     cancelButton.addEventListener("click", onCancel, { once: true });
   };
-  pdfDoc = await loadingTask.promise;
+  try {
+    const doc = await loadingTask.promise;
+    if (id !== navigationId) {
+      return false;
+    }
+    pdfDoc = doc;
+  } catch (err) {
+    if (id !== navigationId) {
+      return false;
+    }
+    throw err;
+  }
   const plural = pdfDoc.numPages !== 1 ? "s" : "";
   pdfInfoEl.textContent = `${name} — ${pdfDoc.numPages} page${plural}`;
   statusEl.textContent = "";
   gotoInput.disabled = false;
   gotoInput.value = "";
+  return true;
 }
 
 function showError(err) {
@@ -168,8 +187,13 @@ document
       return;
     }
     try {
-      await openDocument({ data: await file.arrayBuffer() }, file.name);
-      await loadTree({ ref: null }, "Trailer");
+      const data = await file.arrayBuffer();
+      if (target.files[0] !== file) {
+        return;
+      }
+      if (await openDocument({ data }, file.name)) {
+        await loadTree({ ref: null }, "Trailer");
+      }
     } catch (err) {
       showError(err);
     }
@@ -183,7 +207,9 @@ document
     return;
   }
   try {
-    await openDocument({ url: fileUrl }, fileUrl.split("/").pop());
+    if (!(await openDocument({ url: fileUrl }, fileUrl.split("/").pop()))) {
+      return;
+    }
     const refStr = hashParams.get("ref");
     const pageStr = hashParams.get("page");
     if (refStr) {
@@ -208,23 +234,18 @@ document
   }
 })();
 
-gotoInput.addEventListener("keydown", async ({ key, target }) => {
-  if (key !== "Enter" || !pdfDoc) {
-    return;
-  }
+async function goTo(target) {
+  const id = ++navigationId;
   if (target.value.trim() === "") {
     target.removeAttribute("aria-invalid");
     await loadTree({ ref: null }, "Trailer");
     return;
   }
   const result = parseGoToInput(target.value);
-  if (!result) {
-    target.setAttribute("aria-invalid", "true");
-    return;
-  }
   if (
-    result.page !== undefined &&
-    (result.page < 1 || result.page > pdfDoc.numPages)
+    !result ||
+    (result.page !== undefined &&
+      (result.page < 1 || result.page > pdfDoc.numPages))
   ) {
     target.setAttribute("aria-invalid", "true");
     return;
@@ -238,6 +259,9 @@ gotoInput.addEventListener("keydown", async ({ key, target }) => {
         pdfDoc.cachedPageNumber(result.ref) ??
         (await pdfDoc.getPageIndex(result.ref)) + 1;
     } catch {}
+    if (id !== navigationId) {
+      return;
+    }
   }
   // If we're in debug view and navigating to a page, stay in debug view
   // without switching to the tree at all.
@@ -249,6 +273,17 @@ gotoInput.addEventListener("keydown", async ({ key, target }) => {
     await (result.page !== undefined
       ? loadTree({ page: result.page })
       : loadTree({ ref: result.ref }));
+  }
+}
+
+gotoInput.addEventListener("keydown", async ({ key, target }) => {
+  if (key !== "Enter" || !pdfDoc) {
+    return;
+  }
+  try {
+    await goTo(target);
+  } catch (err) {
+    showError(err);
   }
 });
 

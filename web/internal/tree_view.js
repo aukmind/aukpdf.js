@@ -37,6 +37,8 @@ class TreeView {
   // document.
   #refCache = new Map();
 
+  #loadGeneration = 0;
+
   constructor(treeEl, { onMarkLoading }) {
     this.#treeEl = treeEl;
     this.#onMarkLoading = onMarkLoading;
@@ -52,22 +54,29 @@ class TreeView {
    * @param {PDFDocumentProxy} doc
    */
   async load(data, rootLabel, doc) {
+    const generation = ++this.#loadGeneration;
     this.#treeEl.classList.add("loading");
     this.#onMarkLoading(1);
     try {
-      const rootNode = this.#renderNode(
-        rootLabel,
-        await doc.getRawData(data),
-        doc
-      );
+      const rawData = await doc.getRawData(data);
+      if (generation !== this.#loadGeneration) {
+        return;
+      }
+      const rootNode = this.#renderNode(rootLabel, rawData, doc);
       this.#treeEl.replaceChildren(rootNode);
       rootNode.querySelector("[role='button']")?.click();
       const firstTreeItem = this.#treeEl.querySelector("[role='treeitem']");
       if (firstTreeItem) {
         firstTreeItem.tabIndex = 0;
       }
+    } catch (err) {
+      if (generation === this.#loadGeneration) {
+        throw err;
+      }
     } finally {
-      this.#treeEl.classList.remove("loading");
+      if (generation === this.#loadGeneration) {
+        this.#treeEl.classList.remove("loading");
+      }
       this.#onMarkLoading(-1);
     }
   }
@@ -77,8 +86,10 @@ class TreeView {
     this.#treeEl.append(this.#makeErrorNode(message));
   }
 
-  /** Clear the ref cache (call when a new document is opened). */
-  clearCache() {
+  /** Forget the current document (call when a new one is opened). */
+  reset() {
+    this.#loadGeneration++;
+    this.#treeEl.classList.remove("loading");
     this.#refCache.clear();
   }
 
@@ -119,6 +130,9 @@ class TreeView {
 
   #setupKeyboardNav() {
     this.#treeEl.addEventListener("keydown", e => {
+      if (e.target.matches("input")) {
+        return;
+      }
       const { key } = e;
       if (
         key !== "ArrowDown" &&
@@ -738,9 +752,10 @@ class TreeView {
             childrenEl.replaceChildren();
             this.#buildChildren(result, doc, childrenEl);
           })
-          .catch(err =>
-            childrenEl.replaceChildren(this.#makeErrorNode(err.message))
-          )
+          .catch(err => {
+            this.#refCache.delete(cacheKey);
+            childrenEl.replaceChildren(this.#makeErrorNode(err.message));
+          })
           .finally(() => this.#onMarkLoading(-1));
       }
     );
