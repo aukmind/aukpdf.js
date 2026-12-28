@@ -2861,6 +2861,31 @@ describe("Highlight Editor", () => {
     });
   });
 
+  describe("Existing free highlight with an opacity", () => {
+    it("must keep it", async () => {
+      await withPages(
+        "issue20153.pdf",
+        ".inkAnnotation",
+        async (browserName, page) => {
+          await page.evaluate(() => {
+            const { annotationLayer } =
+              window.PDFViewerApplication.pdfViewer.getPageView(0);
+            const [annotation] =
+              annotationLayer.annotationLayer.getEditableAnnotations();
+            annotation.data.opacity = 0.5;
+          });
+          await switchToHighlight(page);
+          await page.waitForSelector(getEditorSelector(0));
+          const opacity = await page.$eval(
+            ".canvasWrapper svg.highlight",
+            el => getComputedStyle(el).fillOpacity
+          );
+          expect(opacity).withContext(`In ${browserName}`).toEqual("0.5");
+        }
+      );
+    });
+  });
+
   describe("Highlight must change their color when selected", () => {
     let pages;
 

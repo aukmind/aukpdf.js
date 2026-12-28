@@ -600,6 +600,7 @@ class HighlightEditor extends DrawingEditor {
           rect,
           id,
           color,
+          opacity,
           borderStyle: { rawWidth: thickness },
           popupRef,
           richText,
@@ -615,6 +616,7 @@ class HighlightEditor extends DrawingEditor {
       initialData = data = {
         annotationType: AnnotationEditorType.HIGHLIGHT,
         color: Array.from(color),
+        opacity,
         thickness,
         inkLists,
         pageIndex: pageNumber - 1,

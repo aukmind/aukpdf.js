@@ -8223,6 +8223,24 @@ describe("annotation", function () {
       expect(data.inkLists[1]).toEqual(Float32Array.from(inkList1));
     });
 
+    it("should only edit the highlights with one ink list", async function () {
+      const list = [1, 1, 1, 2];
+      for (const [it, lists, expected] of [
+        ["InkHighlight", [list], true],
+        ["InkHighlight", [list, list], false],
+        ["InkHighlight", [], false],
+        ["InkHighlight", null, false],
+        ["Ink", [list, list], true],
+      ]) {
+        const dict = new Dict();
+        dict.set("Subtype", Name.get("Ink"));
+        dict.set("IT", Name.get(it));
+        dict.set("InkList", lists);
+        const { data } = (await createWidget(dict)).annotation;
+        expect(data.isEditable).withContext(`${it}, ${lists}`).toBe(expected);
+      }
+    });
+
     it("should create a new Ink annotation", async function () {
       const xref = (partialEvaluator.xref = new XRefMock());
       const changes = new RefMap();
@@ -8510,6 +8528,7 @@ describe("annotation", function () {
       );
       expect(data.annotationType).toEqual(AnnotationType.HIGHLIGHT);
       expect(data.quadPoints).toBeNull();
+      expect(data.isEditable).toBeFalse();
     });
 
     it("should set quadpoints if defined", async function () {

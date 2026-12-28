@@ -1888,10 +1888,11 @@ class MarkupAnnotation extends Annotation {
   }
 
   _setEditable(dict) {
-    this.data.isEditable = !this.data.noHTML;
+    const { data } = this;
+    data.isEditable = !data.noHTML && !!data.quadPoints;
     // We want to be able to add mouse listeners to the annotation.
-    this.data.noHTML = false;
-    this.data.opacity = dict.get("CA") || 1;
+    data.noHTML = false;
+    data.opacity = dict.get("CA") || 1;
   }
 
   /**
@@ -5690,6 +5691,10 @@ class InkAnnotation extends MarkupAnnotation {
     this.data.opacity = dict.get("CA") || 1;
 
     const rawInkLists = dict.getArray("InkList");
+    if (this.data.it === "InkHighlight" && rawInkLists?.length !== 1) {
+      // The highlight editor only has one line.
+      this.data.isEditable = false;
+    }
     if (!Array.isArray(rawInkLists)) {
       return;
     }
@@ -5921,9 +5926,8 @@ class HighlightAnnotation extends MarkupAnnotation {
     super(params);
 
     const { dict, xref } = params;
-    this._setEditable(dict);
-
     const quadPoints = (this.data.quadPoints = getQuadPoints(dict, null));
+    this._setEditable(dict);
     if (quadPoints) {
       if (!this.appearance) {
         // Default color is yellow in Acrobat Reader
