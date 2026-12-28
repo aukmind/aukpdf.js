@@ -8241,6 +8241,26 @@ describe("annotation", function () {
       }
     });
 
+    it("should read a null opacity", async function () {
+      for (const [ca, opacity] of [
+        [0, 0],
+        [0.5, 0.5],
+        [undefined, 1],
+      ]) {
+        const inkDict = new Dict();
+        inkDict.set("Subtype", Name.get("Ink"));
+        const highlightDict = new Dict();
+        highlightDict.set("Subtype", Name.get("Highlight"));
+        highlightDict.set("QuadPoints", [10, 20, 20, 20, 10, 10, 20, 10]);
+        for (const dict of [inkDict, highlightDict]) {
+          dict.setIfNumber("CA", ca);
+          dict.set("Rect", [0, 0, 30, 30]);
+          const { data } = (await createWidget(dict)).annotation;
+          expect(data.opacity).toEqual(opacity);
+        }
+      }
+    });
+
     it("should create a new Ink annotation", async function () {
       const xref = (partialEvaluator.xref = new XRefMock());
       const changes = new RefMap();

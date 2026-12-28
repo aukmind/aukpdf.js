@@ -491,7 +491,7 @@ class HighlightEditor extends DrawingEditor {
       HighlightEditor;
     this._drawingOptions = HighlightEditor.getDefaultDrawingOptions({
       fill: Util.makeHexColor(...color),
-      "fill-opacity": opacity || _DEFAULT_OPACITY,
+      "fill-opacity": opacity ?? _DEFAULT_OPACITY,
       thickness: thickness || defaults.thickness,
       style: style || "highlight",
     });

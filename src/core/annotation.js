@@ -1892,7 +1892,7 @@ class MarkupAnnotation extends Annotation {
     data.isEditable = !data.noHTML && !!data.quadPoints;
     // We want to be able to add mouse listeners to the annotation.
     data.noHTML = false;
-    data.opacity = dict.get("CA") || 1;
+    data.opacity = dict.get("CA") ?? 1;
     if (data.quadPoints && !dict.has("Rotate")) {
       // Other programs don't save the rotation, but the first edge of their
       // quadpoints follows the text.
@@ -5695,7 +5695,7 @@ class InkAnnotation extends MarkupAnnotation {
     this.data.isEditable = !this.data.noHTML;
     // We want to be able to add mouse listeners to the annotation.
     this.data.noHTML = false;
-    this.data.opacity = dict.get("CA") || 1;
+    this.data.opacity = dict.get("CA") ?? 1;
 
     const rawInkLists = dict.getArray("InkList");
     if (this.data.it === "InkHighlight" && rawInkLists?.length !== 1) {
