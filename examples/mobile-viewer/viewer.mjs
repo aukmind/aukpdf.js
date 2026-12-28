@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-if (!pdfjsLib.getDocument || !pdfjsViewer.PDFViewer) {
+if (!globalThis.pdfjsLib?.getDocument || !globalThis.pdfjsViewer?.PDFViewer) {
   // eslint-disable-next-line no-alert
   alert("Please build the pdfjs-dist library using\n `gulp dist-install`");
 }
@@ -21,6 +21,8 @@ if (!pdfjsLib.getDocument || !pdfjsViewer.PDFViewer) {
 const TEXT_LAYER_MODE = 0; // DISABLE
 const CMAP_URL = "../../node_modules/pdfjs-dist/cmaps/";
 const CMAP_PACKED = true;
+const WASM_URL = "../../node_modules/pdfjs-dist/wasm/";
+const IMAGES_URL = "../../node_modules/pdfjs-dist/web/images/";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc =
   "../../node_modules/pdfjs-dist/build/pdf.worker.mjs";
@@ -53,11 +55,15 @@ const PDFViewerApplication = {
     const { url } = params;
     this.setTitleUsingUrl(url);
 
+    this.loadingBar.percent = 0;
+    this.loadingBar.show();
+
     // Loading document.
     const loadingTask = pdfjsLib.getDocument({
       url,
       cMapUrl: CMAP_URL,
       cMapPacked: CMAP_PACKED,
+      wasmUrl: WASM_URL,
     });
     this.pdfLoadingTask = loadingTask;
 
@@ -154,16 +160,12 @@ const PDFViewerApplication = {
         `] (PDF.js: ${pdfjsLib.version || "?"} [${pdfjsLib.build || "?"}])`
     );
 
-    let pdfTitle;
-    if (metadata?.has("dc:title")) {
-      const title = metadata.get("dc:title");
-      // Ghostscript sometimes returns 'Untitled', so prevent setting the
-      // title to 'Untitled.
-      if (title !== "Untitled") {
-        pdfTitle = title;
-      }
+    let pdfTitle = metadata?.get("dc:title");
+    // Ghostscript sometimes returns 'Untitled', so prevent setting the
+    // title to 'Untitled.
+    if (!pdfTitle || pdfTitle === "Untitled") {
+      pdfTitle = info?.Title;
     }
-    pdfTitle ||= info?.Title;
 
     if (pdfTitle) {
       this.setTitle(pdfTitle + " - " + document.title);
@@ -254,6 +256,7 @@ const PDFViewerApplication = {
       linkService,
       l10n: this.l10n,
       textLayerMode: TEXT_LAYER_MODE,
+      imageResourcesPath: IMAGES_URL,
     });
     this.pdfViewer = pdfViewer;
     linkService.setViewer(pdfViewer);
@@ -299,23 +302,21 @@ const PDFViewerApplication = {
         }
       });
 
+    const updatePageControls = () => {
+      const { page, pagesCount } = this;
+
+      document.getElementById("pageNumber").value = page;
+      document.getElementById("previous").disabled = page <= 1;
+      document.getElementById("next").disabled = page >= pagesCount;
+    };
+
     eventBus.on("pagesinit", function () {
       // We can use pdfViewer now, e.g. let's change default scale.
       pdfViewer.currentScaleValue = DEFAULT_SCALE_VALUE;
+      updatePageControls();
     });
 
-    eventBus.on(
-      "pagechanging",
-      function (evt) {
-        const page = evt.pageNumber;
-        const numPages = PDFViewerApplication.pagesCount;
-
-        document.getElementById("pageNumber").value = page;
-        document.getElementById("previous").disabled = page <= 1;
-        document.getElementById("next").disabled = page >= numPages;
-      },
-      true
-    );
+    eventBus.on("pagechanging", updatePageControls, true);
   },
 };
 
