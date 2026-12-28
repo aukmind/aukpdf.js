@@ -383,8 +383,11 @@ class InkDrawOutliner {
     if (!this.#lines) {
       return this.#outlines.setLastElement(element);
     }
-    this.#lines.push(element);
-    this.#lastSVGPath += lineToSVGPath(element.line);
+    // It's still there when undoing only removed the line being drawn.
+    if (this.#lines.at(-1) !== element) {
+      this.#lines.push(element);
+      this.#lastSVGPath += lineToSVGPath(element.line);
+    }
     return {
       path: {
         d: this.#lastSVGPath,

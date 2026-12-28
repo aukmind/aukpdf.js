@@ -518,6 +518,7 @@ export {
   isValidFetchUrl,
   layerFractionToClientPoint,
   noContextMenu,
+  normalizeRotation,
   PDFDateString,
   renderRichText,
   rotateFraction,

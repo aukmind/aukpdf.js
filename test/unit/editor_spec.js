@@ -904,8 +904,34 @@ describe("editor", function () {
         expect(outliner.end(430, 430).path.d).withContext(context).toEqual(d);
         expect(outliner.getLastElement()).withContext(context).toBe(element);
 
+        // Undoing has only removed the line being drawn.
+        expect(outliner.setLastElement(element).path.d)
+          .withContext(context)
+          .toEqual(d);
+
         outliner.removeLastElement();
         expect(outliner.add(400, 400).path.d).withContext(context).toEqual("");
+      }
+    });
+
+    it("must follow the pointer whatever the rotation of the viewport is", function () {
+      const reference = { clientX: 0, clientY: 0, offsetX: 50, offsetY: 60 };
+      const pointer = { clientX: 3, clientY: 4 };
+      try {
+        for (const [rotation, coords] of [
+          [-270, [54, 57]],
+          [450, [54, 57]],
+          [-90, [46, 63]],
+          [540, [47, 56]],
+          [360, [53, 64]],
+        ]) {
+          InkEditor._currentParent = { viewport: { rotation } };
+          expect(InkEditor._getPointerCoords(pointer, reference))
+            .withContext(rotation)
+            .toEqual(coords);
+        }
+      } finally {
+        InkEditor._currentParent = null;
       }
     });
 

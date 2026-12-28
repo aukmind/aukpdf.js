@@ -20,7 +20,7 @@
 
 import { AnnotationEditorParamsType, unreachable } from "../../shared/util.js";
 import { bindEvents, CurrentPointers } from "./tools.js";
-import { noContextMenu, stopEvent } from "../dom_utils.js";
+import { noContextMenu, normalizeRotation, stopEvent } from "../dom_utils.js";
 import { AnnotationEditor } from "./editor.js";
 
 class DrawingOptions {
@@ -1021,7 +1021,7 @@ class DrawingEditor extends AnnotationEditor {
 
     let deltaX = clientX - referenceEvent.clientX;
     let deltaY = clientY - referenceEvent.clientY;
-    switch (this._currentParent.viewport.rotation) {
+    switch (normalizeRotation(this._currentParent.viewport.rotation)) {
       case 90:
         [deltaX, deltaY] = [deltaY, -deltaX];
         break;
