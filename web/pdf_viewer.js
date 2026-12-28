@@ -1944,15 +1944,17 @@ class PDFViewer {
       height = 0,
       widthScale,
       heightScale;
-    const changeOrientation = pageView.rotation % 180 !== 0;
+    const { rotation, userUnit } = pageView.viewport;
+    const changeOrientation = rotation % 180 !== 0;
+    const unitScale = userUnit * PixelsPerInch.PDF_TO_CSS_UNITS;
     const pageWidth =
       (changeOrientation ? pageView.height : pageView.width) /
       pageView.scale /
-      PixelsPerInch.PDF_TO_CSS_UNITS;
+      unitScale;
     const pageHeight =
       (changeOrientation ? pageView.width : pageView.height) /
       pageView.scale /
-      PixelsPerInch.PDF_TO_CSS_UNITS;
+      unitScale;
     // The top left corner as displayed, i.e. with the rotation of the page.
     const [pageLeft, pageTop] = pageView.getPagePoint(0, 0);
     let scale = 0;
@@ -2006,11 +2008,11 @@ class PDFViewer {
         widthScale =
           (this.container.clientWidth - hPadding) /
           (changeOrientation ? height : width) /
-          PixelsPerInch.PDF_TO_CSS_UNITS;
+          unitScale;
         heightScale =
           (this.container.clientHeight - vPadding) /
           (changeOrientation ? width : height) /
-          PixelsPerInch.PDF_TO_CSS_UNITS;
+          unitScale;
         scale = Math.min(Math.abs(widthScale), Math.abs(heightScale));
         break;
       default:
@@ -2081,7 +2083,7 @@ class PDFViewer {
       return;
     }
     const [x1, x2, y1, y2] = area.map(
-      value => `calc(${value}px * var(--total-scale-factor))`
+      value => `calc(${value}px * var(--scale-factor))`
     );
     div.style.setProperty(
       "--highlighted-area",

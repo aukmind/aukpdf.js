@@ -22,6 +22,7 @@ import { getDocument } from "../../src/display/api.js";
 import { PDFLinkService } from "../../web/pdf_link_service.js";
 import { PDFPageView } from "../../web/pdf_page_view.js";
 import { PDFSinglePageViewer } from "../../web/pdf_single_page_viewer.js";
+import { PixelsPerInch } from "../../src/display/display_utils.js";
 
 describe("PDFViewer", function () {
   describe("Default values", function () {
@@ -70,6 +71,7 @@ describe("PDFViewer", function () {
   });
 
   describe("With a document", function () {
+    const { PDF_TO_CSS_UNITS } = PixelsPerInch;
     const DARK = { background: "#101010", foreground: "#e0e0e0" };
     let loadingTask, card, stylesheet, viewer;
 
@@ -379,6 +381,49 @@ describe("PDFViewer", function () {
       edit("delete", [1]);
       expect(detailView.id).toEqual(2);
       expect(detailView.renderingId).toEqual("detail2");
+    });
+
+    it("fits an area of a page with its own rotation or user unit", async function () {
+      const box = "/MediaBox [0 0 400 400]";
+      await openViewer({
+        pages: [box, `${box} /Rotate 90`, `${box} /UserUnit 2`],
+      });
+      const destArray = [null, { name: "FitR" }, 0, 0, 100, 200];
+      // The container without the padding is 400 by 400.
+      const scales = [2, 2, 1];
+      for (let i = 0; i < 3; i++) {
+        viewer.scrollPageIntoView({ pageNumber: i + 1, destArray });
+        expect(viewer.currentScale).toBeCloseTo(
+          scales[i] / PDF_TO_CSS_UNITS,
+          5
+        );
+      }
+
+      destArray[4] = 200;
+      destArray[5] = 100;
+      viewer.scrollPageIntoView({ pageNumber: 2, destArray });
+      expect(viewer.currentScale).toBeCloseTo(2 / PDF_TO_CSS_UNITS, 5);
+      destArray[4] = 400;
+      viewer.scrollPageIntoView({ pageNumber: 2, destArray });
+      expect(viewer.currentScale).toBeCloseTo(1 / PDF_TO_CSS_UNITS, 5);
+      destArray[4] = 100;
+      destArray[5] = 400;
+      viewer.scrollPageIntoView({ pageNumber: 2, destArray });
+      expect(viewer.currentScale).toBeCloseTo(1 / PDF_TO_CSS_UNITS, 5);
+    });
+
+    it("highlights an area where the page is scrolled to, with a user unit", async function () {
+      const { linkService } = await openViewer({
+        pages: ["/MediaBox [0 0 200 800] /UserUnit 2"],
+      });
+      linkService.setHash("page=1&highlight=10,50,500,520");
+      const { clipPath } = getComputedStyle(
+        viewer.getPageView(0).div,
+        "::before"
+      );
+      const top = parseFloat(clipPath.split(" ")[1]);
+      expect(top).toBeCloseTo(500 * PDF_TO_CSS_UNITS, 0);
+      expect(Math.abs(viewer.container.scrollTop - top)).toBeLessThan(80);
     });
 
     it("updates the color properties with the page colors", async function () {
