@@ -2780,7 +2780,7 @@ class PDFEditor {
     }
   }
 
-  async #collectPageLabels() {
+  #collectPageLabels() {
     // We can only preserve page labels when editing a single PDF file.
     // This is consistent with behavior in Adobe Acrobat.
     if (!this.isSingleFile) {
@@ -2801,22 +2801,30 @@ class PDFEditor {
     const oldPageIndices = new Set(
       this.oldPages.filter(Boolean).map(({ page: { pageIndex } }) => pageIndex)
     );
+    let sourceLabel = null;
+    let firstIndex = 0;
     let currentLabel = null;
-    let stFirstIndex = -1;
     for (let i = 0; i < numPages; i++) {
       const newLabel = pageLabels.get(i);
-      if (newLabel) {
-        currentLabel = newLabel;
-        stFirstIndex = currentLabel.has("St") ? i : -1;
+      if (newLabel instanceof Dict) {
+        sourceLabel = newLabel;
+        firstIndex = i;
+        currentLabel = null;
       }
       if (!oldPageIndices.has(i)) {
+        // The next kept page needs its own start value.
+        currentLabel = null;
         continue;
       }
-      if (stFirstIndex !== -1) {
-        const st = currentLabel.get("St");
-        currentLabel = this.cloneDict(currentLabel);
-        currentLabel.set("St", st + (i - stFirstIndex));
-        stFirstIndex = -1;
+      if (sourceLabel && !currentLabel) {
+        currentLabel = this.cloneDict(sourceLabel);
+        if (sourceLabel.has("S")) {
+          const st = sourceLabel.get("St");
+          currentLabel.set(
+            "St",
+            (Number.isInteger(st) ? st : 1) + i - firstIndex
+          );
+        }
       }
       labelsByPageIndex.set(i, currentLabel);
     }

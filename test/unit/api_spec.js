@@ -14607,6 +14607,38 @@ small scripts as well as for`);
     });
 
     describe("Page labels", function () {
+      it("keeps the numbers of a range after a removed page", async function () {
+        const page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>";
+        for (const start of ["", "/St 1"]) {
+          const pdfData = buildPdf([
+            "<< /Type /Catalog /Pages 2 0 R " +
+              `/PageLabels << /Nums [0 << /S /D ${start} >>] >> >>`,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R] /Count 4 >>",
+            page,
+            page,
+            page,
+            page,
+          ]);
+          for (const [includePages, expected] of [
+            [
+              [2, 3],
+              ["3", "4"],
+            ],
+            [
+              [1, 3],
+              ["2", "4"],
+            ],
+          ]) {
+            const data = await extract(pdfData, [
+              { document: null, includePages },
+            ]);
+            expect(await inspect(data, doc => doc.getPageLabels()))
+              .withContext(`Pages ${includePages}, "${start}"`)
+              .toEqual(expected);
+          }
+        }
+      });
+
       it("extract page and check labels", async function () {
         let loadingTask = getDocument(
           buildGetDocumentParams("labelled_pages.pdf")
@@ -14635,7 +14667,7 @@ small scripts as well as for`);
         loadingTask = getDocument({ data });
         const newPdfDoc = await loadingTask.promise;
         labels = await newPdfDoc.getPageLabels();
-        expect(labels).toEqual(["i", "ii", "1", "a", "5"]);
+        expect(labels).toEqual(["i", "ii", "2", "a", "5"]);
         await loadingTask.destroy();
       });
 
@@ -14670,7 +14702,7 @@ small scripts as well as for`);
         loadingTask = getDocument({ data });
         const newPdfDoc = await loadingTask.promise;
         const labels = await newPdfDoc.getPageLabels();
-        expect(labels).toEqual(["i", "ii", "3", "1"]);
+        expect(labels).toEqual(["i", "ii", "3", "2"]);
         await loadingTask.destroy();
       });
     });
