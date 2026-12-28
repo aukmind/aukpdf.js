@@ -437,6 +437,14 @@ describe("editor", function () {
         );
       }
     });
+
+    it("must keep a black ink black on a warm photo", function () {
+      const paper = "rgb(255 220 180)";
+      expect(extract(drawInk("rgb(75 55 38)", paper)).color).toBeUndefined();
+      expect(extract(drawInk("rgb(30 40 110)", paper)).color).toEqual(
+        "#1e286e"
+      );
+    });
   });
 
   describe("Keyboard Manager", function () {

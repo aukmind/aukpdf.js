@@ -482,22 +482,32 @@ class SignatureExtractor {
    */
   static #getInkColor(pixels, grayPixels, threshold) {
     const ink = [];
+    const paper = [];
     for (let i = 0, ii = grayPixels.length; i < ii; i++) {
       if (grayPixels[i] <= threshold) {
         ink.push(i);
+      } else {
+        paper.push(i);
       }
     }
     // The lightest pixels are the edges, which are mixed with the paper.
     ink.sort((a, b) => grayPixels[a] - grayPixels[b]);
     ink.length = Math.ceil(ink.length / 2);
 
-    const rgb = [0, 1, 2].map(channel =>
-      Math.round(
-        ink.reduce((sum, i) => sum + pixels[4 * i + channel], 0) / ink.length
-      )
-    );
+    const getMeanColor = indices =>
+      [0, 1, 2].map(channel =>
+        Math.round(
+          indices.reduce((sum, i) => sum + pixels[4 * i + channel], 0) /
+            indices.length
+        )
+      );
+    const rgb = getMeanColor(ink);
+    // The light of a photo tints the paper and the ink in the same way.
+    const paperRGB = getMeanColor(paper);
+    const maxPaper = Math.max(...paperRGB);
+    const untinted = rgb.map((c, i) => (c * maxPaper) / (paperRGB[i] || 1));
     // On a photo a black ink is a bit gray: keep it black.
-    return Math.max(...rgb) - Math.min(...rgb) < 30
+    return Math.max(...untinted) - Math.min(...untinted) < 30
       ? null
       : Util.makeHexColor(...rgb);
   }
