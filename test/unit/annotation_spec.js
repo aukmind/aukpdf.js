@@ -4837,6 +4837,68 @@ describe("annotation", function () {
       expect(parentData.data).toContain("/V /Off");
     });
 
+    it("should save the value of a radio group which is changed or reset", async function () {
+      const parentRef = Ref.get(456, 0);
+      const refs = [Ref.get(123, 0), Ref.get(124, 0)];
+      const parentDict = new Dict();
+      parentDict.set("FT", Name.get("Btn"));
+      parentDict.set("Ff", AnnotationFieldFlag.RADIO);
+      parentDict.set("T", "group");
+      parentDict.set("V", Name.get("1"));
+      parentDict.set("Kids", refs);
+      const objects = refs.map((ref, i) => {
+        const normalAppearanceDict = new Dict();
+        normalAppearanceDict.set(`${i + 1}`, Ref.get(314, 0));
+        const appearanceStatesDict = new Dict();
+        appearanceStatesDict.set("N", normalAppearanceDict);
+        const data = new Dict();
+        data.set("Subtype", Name.get("Widget"));
+        data.set("AP", appearanceStatesDict);
+        data.set("Parent", parentRef);
+        return { ref, data };
+      });
+      const xref = new XRefMock([
+        ...objects,
+        { ref: parentRef, data: parentDict },
+      ]);
+      for (const { data } of objects) {
+        data.xref = xref;
+      }
+      partialEvaluator.xref = xref;
+      const buttons = await Promise.all(
+        refs.map(ref =>
+          AnnotationFactory.create(
+            xref,
+            ref,
+            annotationGlobalsMock,
+            idFactoryMock
+          )
+        )
+      );
+
+      for (const [isSecondOn, expected] of [
+        [true, "2"],
+        [false, "Off"],
+      ]) {
+        const annotationStorage = new Map([
+          [buttons[0].data.id, { value: false }],
+          [buttons[1].data.id, { value: isSecondOn }],
+        ]);
+        for (const order of [buttons, buttons.toReversed()]) {
+          const changes = new RefMap();
+          for (const button of order) {
+            await button.save(
+              partialEvaluator,
+              new WorkerTask("test save"),
+              annotationStorage,
+              changes
+            );
+          }
+          expect(changes.get(parentRef).data.get("V").name).toEqual(expected);
+        }
+      }
+    });
+
     it("should save radio buttons without a field value", async function () {
       const appearanceStatesDict = new Dict();
       const normalAppearanceDict = new Dict();

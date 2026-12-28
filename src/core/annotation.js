@@ -3592,27 +3592,24 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     return this.data.checkBox || this.data.radioButton;
   }
 
+  // The field value when the check box or the radio button is on.
+  get #onValue() {
+    const { checkBox, exportValue, buttonValue } = this.data;
+    return checkBox ? exportValue : buttonValue;
+  }
+
   #getStoredState(annotationStorage) {
     const value = annotationStorage?.get(this.data.id)?.value;
     // A script gives the field value to the buttons which aren't rendered yet.
-    return typeof value === "string"
-      ? value ===
-          (this.data.checkBox ? this.data.exportValue : this.data.buttonValue)
-      : value;
+    return typeof value === "string" ? value === this.#onValue : value;
   }
 
   // Return null to use this.appearance, otherwise the checked state.
   #getAppearanceValue(annotationStorage) {
     const value = this.#getStoredState(annotationStorage) ?? null;
-    if (value === null && this.appearance) {
-      return null;
-    }
-    return (
-      value ??
-      (this.data.checkBox
-        ? this.data.fieldValue === this.data.exportValue
-        : this.data.fieldValue === this.data.buttonValue)
-    );
+    return value === null && this.appearance
+      ? null
+      : (value ?? this.data.fieldValue === this.#onValue);
   }
 
   // Draw the button again when a script changed its colors.
@@ -4028,73 +4025,45 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
   }
 
   async save(evaluator, task, annotationStorage, changes) {
-    if (this.data.checkBox) {
-      this._saveCheckbox(evaluator, task, annotationStorage, changes);
-      return;
-    }
-
-    if (this.data.radioButton) {
-      this._saveRadioButton(evaluator, task, annotationStorage, changes);
-      return;
-    }
-
     if (this.data.pushButton) {
       await this.#savePushButton(evaluator, task, annotationStorage, changes);
+      return;
     }
+    this.#saveToggleButton(evaluator.xref, annotationStorage, changes);
   }
 
-  async _saveCheckbox(evaluator, task, annotationStorage, changes) {
+  #saveToggleButton(xref, annotationStorage, changes) {
     if (!annotationStorage) {
       return;
     }
+    const onValue = this.#onValue;
+    const { fieldName, fieldValue } = this.data;
     const storageEntry = annotationStorage.get(this.data.id);
     const flags = this._buildFlags(storageEntry?.noView, storageEntry?.noPrint);
-    let rotation = storageEntry?.rotation,
-      value = this.#getStoredState(annotationStorage);
+    const rotation = storageEntry?.rotation;
+    const wasOn = fieldValue === onValue;
+    const value = this.#getStoredState(annotationStorage) ?? wasOn;
 
-    const hasNewColors = this.#updateAppearances(
-      evaluator.xref,
-      annotationStorage
-    );
-    if (rotation === undefined && flags === undefined && !hasNewColors) {
-      if (value === undefined) {
-        return;
-      }
-
-      const defaultValue = this.data.fieldValue === this.data.exportValue;
-      if (defaultValue === value) {
-        return;
-      }
+    const hasNewColors = this.#updateAppearances(xref, annotationStorage);
+    if (
+      rotation === undefined &&
+      flags === undefined &&
+      !hasNewColors &&
+      value === wasOn
+    ) {
+      return;
     }
 
-    let dict = evaluator.xref.fetchIfRef(this.ref);
+    let dict = xref.fetchIfRef(this.ref);
     if (!(dict instanceof Dict)) {
       return;
     }
     dict = dict.clone();
-
-    if (rotation === undefined) {
-      rotation = this.rotation;
-    }
-    if (value === undefined) {
-      value = this.data.fieldValue === this.data.exportValue;
-    }
-
-    const xfa = {
-      path: this.data.fieldName,
-      value: value ? this.data.exportValue : "",
-    };
 
     const name = Name.get(value ? this._onStateName : "Off");
     // Only the widget holding the field value can clear it.
-    if (value || this.data.fieldValue === this.data.exportValue) {
-      this.setValue(
-        dict,
-        name,
-        evaluator.xref,
-        changes,
-        /* overwrite = */ value
-      );
+    if (value || wasOn) {
+      this.setValue(dict, name, xref, changes, /* overwrite = */ value);
     }
 
     dict.set("AS", name);
@@ -4103,80 +4072,14 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
       dict.set("F", flags);
     }
 
-    this._setMKDict(dict, rotation);
+    this._setMKDict(dict, rotation ?? this.rotation);
     if (hasNewColors) {
-      this.#saveAppearances(evaluator.xref, dict, changes);
+      this.#saveAppearances(xref, dict, changes);
     }
 
     changes.put(this.ref, {
       data: dict,
-      xfa,
-      needAppearances: false,
-    });
-  }
-
-  async _saveRadioButton(evaluator, task, annotationStorage, changes) {
-    if (!annotationStorage) {
-      return;
-    }
-    const storageEntry = annotationStorage.get(this.data.id);
-    const flags = this._buildFlags(storageEntry?.noView, storageEntry?.noPrint);
-    let rotation = storageEntry?.rotation,
-      value = this.#getStoredState(annotationStorage);
-
-    const hasNewColors = this.#updateAppearances(
-      evaluator.xref,
-      annotationStorage
-    );
-    if (rotation === undefined && flags === undefined && !hasNewColors) {
-      if (value === undefined) {
-        return;
-      }
-
-      const defaultValue = this.data.fieldValue === this.data.buttonValue;
-      if (defaultValue === value) {
-        return;
-      }
-    }
-
-    let dict = evaluator.xref.fetchIfRef(this.ref);
-    if (!(dict instanceof Dict)) {
-      return;
-    }
-    dict = dict.clone();
-
-    if (value === undefined) {
-      value = this.data.fieldValue === this.data.buttonValue;
-    }
-
-    if (rotation === undefined) {
-      rotation = this.rotation;
-    }
-
-    const xfa = {
-      path: this.data.fieldName,
-      value: value ? this.data.buttonValue : "",
-    };
-
-    const name = Name.get(value ? this._onStateName : "Off");
-    if (value) {
-      this.setValue(dict, name, evaluator.xref, changes);
-    }
-
-    dict.set("AS", name);
-    dict.set("M", `D:${getModificationDate()}`);
-    if (flags !== undefined) {
-      dict.set("F", flags);
-    }
-
-    this._setMKDict(dict, rotation);
-    if (hasNewColors) {
-      this.#saveAppearances(evaluator.xref, dict, changes);
-    }
-
-    changes.put(this.ref, {
-      data: dict,
-      xfa,
+      xfa: { path: fieldName, value: value ? onValue : "" },
       needAppearances: false,
     });
   }
