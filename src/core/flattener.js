@@ -18,7 +18,6 @@ import {
   BBOX_INIT,
   OPS,
   RenderingIntentFlag,
-  transformedRectBoundingBox,
   Util,
   warn,
 } from "../shared/util.js";
@@ -531,17 +530,10 @@ class PageAnnotationFlattener {
     let bbox = originalBBox ?? size;
     const transform = getTransformMatrix(rect, bbox, matrix);
     const box = BBOX_INIT.slice();
-    transformedRectBoundingBox(bbox[0], bbox[1], bbox[2], bbox[3], matrix, box);
+    Util.axialAlignedBoundingBox(bbox, matrix, box);
     if (box[0] === box[2] || box[1] === box[3]) {
       bbox = BBOX_INIT.slice();
-      transformedRectBoundingBox(
-        0,
-        0,
-        size[2],
-        size[3],
-        Util.inverseTransform(matrix),
-        bbox
-      );
+      Util.axialAlignedBoundingBox(size, Util.inverseTransform(matrix), bbox);
       if (!bbox.every(Number.isFinite)) {
         bbox = size;
       }

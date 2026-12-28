@@ -847,7 +847,6 @@ class Util {
     p[1] = (-p0 * m[1] + p1 * m[0] + m[4] * m[1] - m[5] * m[0]) / d;
   }
 
-  // Unused here, but part of the public API.
   static axialAlignedBoundingBox(rect, transform, output) {
     const [x0, y0, x1, y1] = rect;
     transformedRectBoundingBox(x0, y0, x1, y1, transform, output);
