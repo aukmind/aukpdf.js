@@ -118,13 +118,16 @@ class PDFFunction {
       length *= s;
     }
 
+    const strBytes = stream.peekBytes();
+    // The samples missing from the stream are 0, see `constructSampledFn`.
+    length = Math.min(length, Math.ceil((strBytes.length * 8) / bps));
+
     const array = new Array(length);
     let codeSize = 0;
     let codeBuf = 0;
     // 32 is a valid bps so shifting won't work
     const sampleMul = 1.0 / (2.0 ** bps - 1);
 
-    const strBytes = stream.peekBytes(Math.ceil((length * bps) / 8));
     let strIdx = 0;
     for (let i = 0; i < length; i++) {
       while (codeSize < bps) {
@@ -311,7 +314,7 @@ class PDFFunction {
         // Weighted sum of the samples for this output.
         let rj = 0;
         for (let i = 0; i < numVertices; i++) {
-          rj += samples[vertices[i] + j] * vertexWeights[i];
+          rj += (samples[vertices[i] + j] ?? 0) * vertexWeights[i];
         }
 
         // getSampleArray already scales samples by 1 / (2^bps - 1).

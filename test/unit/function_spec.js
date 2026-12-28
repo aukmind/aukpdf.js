@@ -153,6 +153,20 @@ describe("function", function () {
       expect(evaluate(fn, ...new Array(numInputs).fill(0.5))).toEqual([0.2]);
     });
 
+    it("must not allocate the samples missing from the stream", async function () {
+      // More samples than an Array can have.
+      const fn = await createSampledFunction({
+        domain: [0, 1, 0, 1],
+        range: [0, 1],
+        size: [2, 0x7fffffff],
+        samples: [51, 255],
+      });
+
+      expect(evaluate(fn, 0, 0)).toEqual([0.2]);
+      expect(evaluate(fn, 1, 0)).toEqual([1]);
+      expect(evaluate(fn, 1, 0.5)).toEqual([0]);
+    });
+
     it("must interpret 32-bit samples as unsigned", async function () {
       const fn = await createSampledFunction({
         domain: [0, 1],
