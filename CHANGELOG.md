@@ -4,7 +4,8 @@ Each release of aukpdf.js is a version of PDF.js plus our fixes. Our version num
 
 | aukpdf.js                                                          | Date       | Built from                                                           | Based on PDF.js                                                                                                                               | Latest PDF.js release at the time |
 | ------------------------------------------------------------------ | ---------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| [v1.1.0](https://github.com/aukmind/aukpdf.js/releases/tag/v1.1.0) | 2026-12-28 | `main`                                                               | `master` at [`94483ba72`](https://github.com/mozilla/pdf.js/commit/94483ba72) (2026-12-27), 7.0 in development                                | v6.5.438                          |
+| [v1.2.0](https://github.com/aukmind/aukpdf.js/releases/tag/v1.2.0) | 2026-12-28 | `main`                                                               | `master` at [`94483ba72`](https://github.com/mozilla/pdf.js/commit/94483ba72) (2026-12-27), 7.0 in development                                | v6.5.438                          |
+| [v1.1.0](https://github.com/aukmind/aukpdf.js/releases/tag/v1.1.0) | 2026-12-28 | [`4db99cd81`](https://github.com/aukmind/aukpdf.js/commit/4db99cd81) | `master` at [`94483ba72`](https://github.com/mozilla/pdf.js/commit/94483ba72) (2026-12-27), 7.0 in development                                | v6.5.438                          |
 | [v1.0.0](https://github.com/aukmind/aukpdf.js/releases/tag/v1.0.0) | 2026-12-27 | [`05d97dbe3`](https://github.com/aukmind/aukpdf.js/commit/05d97dbe3) | `master` at [`b2da8b990`](https://github.com/mozilla/pdf.js/commit/b2da8b990042c965036c02cf3bca528b69fd158b) (2026-12-27), 7.0 in development | v6.5.438, 546 commits earlier     |
 
 ## Pull requests checked
@@ -36,6 +37,24 @@ Fixed here, fully or in part (166): [#22853](https://github.com/mozilla/pdf.js/i
 ## Project review
 
 The whole project was reviewed on 2026-12-28, in 37 parts: code, viewer, extension, tests, build and docs. It gave 1187 findings. After removing the duplicates and the ones that were not real or not worth a change, 1012 were left to fix. Each cause has its own commit, which says what went wrong.
+
+## v1.2.0
+
+Faster:
+
+- Content streams are read 2.8 times as fast
+- Documents with large object streams open faster: about 100 ms instead of 300 ms for `bug1978317.pdf`
+- More JPEGs are decoded by the browser, and repeated raw images are scaled once
+- The tile of a pattern is drawn once for all its image masks: `issue8078.pdf` needs about 1 GB of memory instead of more than 7 GB
+- The graphics state is copied instead of inherited: `perf_structure_forms.pdf` redraws in about 30% less time
+- Each part of a page is drawn without waiting for the next frame, up to 16 ms less for each page
+
+Fixed:
+
+- Glyphs of some fonts were cut off in partial renderings
+- The page drifted while pinching
+- Links to a rectangle left a part of it behind the scrollbar
+- The anti-aliasing depended on the timing in Chrome
 
 ## v1.1.0
 

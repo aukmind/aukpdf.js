@@ -8,6 +8,12 @@ Licensed under [Apache 2.0](LICENSE), like PDF.js.
 
 aukpdf.js is PDF.js `master` plus our fixes, one commit each. The API is the one of PDF.js, so it is a drop-in replacement.
 
+### 1.2.0
+
+- Faster rendering, up to 35 times on the first render of pages with transfer functions, see [Performance](#performance)
+- Large documents open faster, and pattern-filled text needs much less memory
+- Pinching no longer makes the page drift
+
 ### 1.1.0
 
 - Handled all pending PRs up to [#22865](https://github.com/mozilla/pdf.js/pull/22865)
@@ -60,7 +66,7 @@ The other files were picked because they were slow, so they don't tell anything 
 
 Drawing `issue8078.pdf` also needs about 1 GB of memory instead of 4 GB.
 
-Measured on 4 cores of an Intel Xeon at 2.10 GHz (virtual machine, 15 GB of memory, no GPU) with headless Chromium 159.0.8154.112, at a scale of 1.5. Both are `generic-legacy` builds, run in turn in the same browser: 7 times for the `perf_*` files, 5 times for the others. The times of all the runs are in a comment in the source of this file.
+Measured on 4 cores of an Intel Xeon at 2.10 GHz (virtual machine, 15 GB of memory, no GPU) with headless Chromium 159.0.8154.112, at a scale of 1.5. Both are `generic-legacy` builds, run in turn in the same browser, just before the last two drawing changes of 1.2.0: 7 times for the `perf_*` files, 5 times for the others. The times of all the runs are in a comment in the source of this file.
 
 <!--
 Raw data of the benchmark, 2026-12-28.
@@ -248,7 +254,7 @@ issue8078.pdf aukpdf 94.9/2269.8/1691.4 100.5/2210.2/1743.4 96.6/2293.7/1706.1 1
 The [releases](https://github.com/aukmind/aukpdf.js/releases) are laid out like `pdfjs-dist`. The [changelog](CHANGELOG.md) says which version of PDF.js each one is based on.
 
 ```js
-import * as pdfjs from "https://cdn.jsdelivr.net/gh/aukmind/aukpdf.js@v1.1.0/legacy/build/pdf.min.mjs";
+import * as pdfjs from "https://cdn.jsdelivr.net/gh/aukmind/aukpdf.js@v1.2.0/legacy/build/pdf.min.mjs";
 ```
 
 The API is the one of PDF.js, names included.
