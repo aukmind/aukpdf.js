@@ -383,6 +383,22 @@ describe("PDFViewer", function () {
       expect(detailView.renderingId).toEqual("detail2");
     });
 
+    it("doesn't redraw a cancelled detail view while scrolling", async function () {
+      await openViewer();
+      viewer.refresh(); // Clears the timeout of a previous scroll.
+      const spy = spyOn(viewer.renderingQueue, "getHighestPriority");
+      viewer.getPageView(0).detailView = {
+        renderingCancelled: true,
+        reset() {},
+      };
+      viewer.forceRendering();
+      expect(spy.calls.mostRecent().args[4]).toBeFalse();
+      spyOn(viewer, "update");
+      viewer._scrollUpdate();
+      viewer.forceRendering();
+      expect(spy.calls.mostRecent().args[4]).toBeTrue();
+    });
+
     it("fits an area of a page with its own rotation or user unit", async function () {
       const box = "/MediaBox [0 0 400 400]";
       await openViewer({

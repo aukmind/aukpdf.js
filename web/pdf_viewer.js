@@ -2345,7 +2345,9 @@ class PDFViewer {
       // Don't attempt to re-render it: this will be done once the user
       // stops scrolling.
       (this.#scrollTimeoutId !== null &&
-        visiblePages.views.some(page => page.detailView?.renderingCancelled));
+        visiblePages.views.some(
+          ({ view }) => view.detailView?.renderingCancelled
+        ));
 
     const pageView = this.renderingQueue.getHighestPriority(
       visiblePages,
