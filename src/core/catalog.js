@@ -147,6 +147,9 @@ class Catalog {
 
   pageKidsCountCache = new RefMap();
 
+  // For each /Kids array, the number of pages before the first kids.
+  #pageStarts = new WeakMap();
+
   systemFontCache = new Map();
 
   constructor(pdfManager, xref) {
@@ -1399,6 +1402,7 @@ class Catalog {
     this.globalColorSpaceCache.clear();
     this.globalImageCache.clear(/* onlyData = */ manuallyTriggered);
     this.pageKidsCountCache.clear();
+    this.#pageStarts = new WeakMap();
     this.pageIndexCache.clear();
     this.pageDictCache.clear();
     this.nonBlendModesSet.clear();
@@ -1413,8 +1417,46 @@ class Catalog {
     this.systemFontCache.clear();
   }
 
+  /**
+   * Skip the first kids with a known page count when the page can't be there.
+   * @returns {object} The position of the first kid to visit, and the number of
+   *   pages in the skipped ones.
+   */
+  #skipKnownKids(kids, numPages) {
+    const { pageKidsCountCache } = this;
+    let starts = this.#pageStarts.get(kids);
+    if (!starts) {
+      starts = [0];
+      this.#pageStarts.set(kids, starts);
+    }
+
+    // Only go as far as needed, `starts` has always one more entry than the
+    // number of kids whose count is known.
+    let last = starts.length - 1;
+    while (last < kids.length && starts[last] <= numPages) {
+      const kid = kids[last];
+      const count = kid instanceof Ref ? pageKidsCountCache.get(kid) : -1;
+      if (!(count >= 0)) {
+        break;
+      }
+      starts.push(starts[last++] + count);
+    }
+    // Find the last kid which starts at, or before, the page.
+    let pos = 0;
+    while (pos < last) {
+      const middle = (pos + last + 1) >> 1;
+      if (starts[middle] <= numPages) {
+        pos = middle;
+      } else {
+        last = middle - 1;
+      }
+    }
+    return { pos, count: starts[pos] };
+  }
+
   async getPageDict(pageIndex) {
-    const nodesToVisit = [this.toplevelPagesDict];
+    // The kids of a node are visited lazily, since there can be a lot of them.
+    const nodesToVisit = [{ kids: [this.toplevelPagesDict], pos: 0 }];
     const visitedNodes = new RefSet();
 
     const pagesRef = this.#catDict.getRaw("Pages");
@@ -1426,11 +1468,16 @@ class Catalog {
       pageIndexCache = this.pageIndexCache,
       pageDictCache = this.pageDictCache;
     // The kids of a node whose /Count says that they're all single pages.
-    const singlePages = new RefSet();
+    const singlePages = [];
     let currentPageIndex = 0;
 
     while (nodesToVisit.length) {
-      const currentNode = nodesToVisit.pop();
+      const siblings = nodesToVisit.at(-1);
+      if (siblings.pos >= siblings.kids.length) {
+        nodesToVisit.pop();
+        continue;
+      }
+      const currentNode = siblings.kids[siblings.pos++];
 
       if (currentNode instanceof Ref) {
         const count = pageKidsCountCache.get(currentNode);
@@ -1454,7 +1501,7 @@ class Catalog {
             ex instanceof AbortException ||
             !xref.isDocumentLoaded ||
             currentPageIndex === pageIndex ||
-            !singlePages.has(currentNode)
+            !singlePages.some(kids => kids.includes(currentNode))
           ) {
             throw ex;
           }
@@ -1487,7 +1534,7 @@ class Catalog {
             continue;
           }
         }
-        nodesToVisit.push(obj);
+        nodesToVisit.push({ kids: [obj], pos: 0 });
         continue;
       }
 
@@ -1543,23 +1590,28 @@ class Catalog {
       // Always check all `Kids` nodes, to avoid getting stuck in an empty
       // node further down in the tree (see issue5644.pdf, issue8088.pdf),
       // and to ensure that we actually find the correct `Page` dict.
-      for (let last = kids.length - 1; last >= 0; last--) {
-        const lastKid = kids[last];
-        nodesToVisit.push(lastKid);
-        if (lastKid instanceof Ref && count === kids.length) {
-          singlePages.put(lastKid);
-        }
-
-        // Launch all requests in parallel so we don't wait for each one in turn
-        // when looking for a page near the end, if all the pages are top level.
-        if (
-          currentNode === this.toplevelPagesDict &&
-          lastKid instanceof Ref &&
-          !pageDictCache.has(lastKid)
-        ) {
-          pageDictCache.put(lastKid, xref.fetchAsync(lastKid));
+      if (count === kids.length) {
+        singlePages.push(kids);
+      }
+      // Launch all requests in parallel so we don't wait for each one in turn
+      // when looking for a page near the end, if all the pages are top level.
+      if (
+        currentNode === this.toplevelPagesDict &&
+        !this.#pageStarts.has(kids)
+      ) {
+        for (let last = kids.length - 1; last >= 0; last--) {
+          const lastKid = kids[last];
+          if (lastKid instanceof Ref && !pageDictCache.has(lastKid)) {
+            pageDictCache.put(lastKid, xref.fetchAsync(lastKid));
+          }
         }
       }
+      const { pos, count: skipped } = this.#skipKnownKids(
+        kids,
+        pageIndex - currentPageIndex
+      );
+      currentPageIndex += skipped;
+      nodesToVisit.push({ kids, pos });
     }
 
     throw new Error(`Page index ${pageIndex} not found.`);

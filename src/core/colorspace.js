@@ -51,6 +51,23 @@ function resizeRgbImage(src, dest, w1, h1, w2, h2, alpha01) {
   for (let i = 0; i < w2; i++) {
     xScaled[i] = Math.floor(i * xRatio) * COMPONENTS;
   }
+  if (alpha01 === 1 && FeatureTest.isLittleEndian) {
+    // Write whole pixels, the alpha channel is already in `dest`.
+    const dest32 = new Uint32Array(dest.buffer, dest.byteOffset, w2 * h2);
+    for (let i = 0; i < h2; i++) {
+      const py = Math.floor(i * yRatio) * w1Scanline;
+      for (let j = 0; j < w2; j++) {
+        oldIndex = py + xScaled[j];
+        dest32[newIndex] =
+          (dest32[newIndex] & 0xff000000) |
+          (src[oldIndex + 2] << 16) |
+          (src[oldIndex + 1] << 8) |
+          src[oldIndex];
+        newIndex++;
+      }
+    }
+    return;
+  }
   for (let i = 0; i < h2; i++) {
     const py = Math.floor(i * yRatio) * w1Scanline;
     for (let j = 0; j < w2; j++) {
@@ -327,6 +344,15 @@ class ColorSpace {
         }
       }
     }
+  }
+
+  /**
+   * Convert, in place, little-endian RGBA pixels whose colors are the 8-bit
+   * components of this three-component color space.
+   * @param {Uint32Array} pixels
+   */
+  convertPixels(pixels) {
+    unreachable("Should not call ColorSpace.convertPixels");
   }
 
   /**

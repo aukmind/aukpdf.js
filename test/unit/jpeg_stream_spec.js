@@ -61,13 +61,25 @@ describe("jpeg_stream", function () {
     it("should report the frame dimensions", function () {
       expect(
         getJpegImageInfo(createJpeg({ width: 40000, height: 4000 }))
-      ).toEqual({ width: 40000, height: 4000, exifStart: 0, exifEnd: 0 });
+      ).toEqual({
+        width: 40000,
+        height: 4000,
+        exifStart: 0,
+        exifEnd: 0,
+        numComponents: 3,
+      });
 
       expect(
         getJpegImageInfo(
           createJpeg({ width: 123, height: 45, numComponents: 1 })
         )
-      ).toEqual({ width: 123, height: 45, exifStart: 0, exifEnd: 0 });
+      ).toEqual({
+        width: 123,
+        height: 45,
+        exifStart: 0,
+        exifEnd: 0,
+        numComponents: 1,
+      });
     });
 
     it("should report dimensions for each supported SOF marker", function () {
@@ -82,13 +94,19 @@ describe("jpeg_stream", function () {
           )
         )
           .withContext(sofMarker.toString(16))
-          .toEqual({ width: 40000, height: 4000, exifStart: 0, exifEnd: 0 });
+          .toEqual({
+            width: 40000,
+            height: 4000,
+            exifStart: 0,
+            exifEnd: 0,
+            numComponents: 3,
+          });
       }
     });
 
     it("should report a zero SOF height", function () {
       expect(getJpegImageInfo(createJpeg({ width: 40000, height: 0 }))).toEqual(
-        { width: 40000, height: 0, exifStart: 0, exifEnd: 0 }
+        { width: 40000, height: 0, exifStart: 0, exifEnd: 0, numComponents: 3 }
       );
     });
 
@@ -104,6 +122,7 @@ describe("jpeg_stream", function () {
         height: 4000,
         exifStart: 12,
         exifEnd: 12 + payload.length,
+        numComponents: 3,
       });
     });
 

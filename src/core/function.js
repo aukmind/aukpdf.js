@@ -356,11 +356,28 @@ class PDFFunction {
       diff.push(c1[i] - c0[i]);
     }
     const length = diff.length;
+    const xMin = domain ? domain[0] : -Infinity,
+      xMax = domain ? domain[1] : Infinity;
+    // Within [0, 1] the outputs stay between C0 and C1.
+    const needsClip =
+      !!range &&
+      !(
+        n > 0 &&
+        xMin >= 0 &&
+        xMax <= 1 &&
+        c0.every(
+          (v, i) =>
+            Math.min(v, c1[i]) >= range[2 * i] &&
+            Math.max(v, c1[i]) <= range[2 * i + 1]
+        )
+      );
 
     function constructInterpolatedFn(src, srcOffset, dest, destOffset) {
       let x = src[srcOffset];
-      if (domain) {
-        x = MathClamp(x, domain[0], domain[1]);
+      if (x < xMin) {
+        x = xMin;
+      } else if (x > xMax) {
+        x = xMax;
       }
       if (n !== 1) {
         x **= n;
@@ -369,7 +386,7 @@ class PDFFunction {
       for (let j = 0; j < length; ++j) {
         dest[destOffset + j] = c0[j] + x * diff[j];
       }
-      if (range) {
+      if (needsClip) {
         clip(dest, destOffset, length, range);
       }
     }
@@ -486,10 +503,17 @@ class PDFFunction {
 
     function constructPostScriptFn(src, srcOffset, dest, destOffset) {
       for (let i = 0; i < numInputs; i++) {
-        input[i] = src[srcOffset + i];
+        const v = src[srcOffset + i];
+        if (v < domain[2 * i] || v > domain[2 * i + 1]) {
+          for (let j = 0; j < numInputs; j++) {
+            input[j] = src[srcOffset + j];
+          }
+          clip(input, 0, numInputs, domain);
+          psFn(input, 0, dest, destOffset);
+          return;
+        }
       }
-      clip(input, 0, numInputs, domain);
-      psFn(input, 0, dest, destOffset);
+      psFn(src, srcOffset, dest, destOffset);
     }
     return setArity(constructPostScriptFn, numInputs, numOutputs);
   }

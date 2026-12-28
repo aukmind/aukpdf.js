@@ -19,6 +19,9 @@ import { DecodeStream } from "./decode_stream.js";
 import { Dict } from "./primitives.js";
 import { getJpegImageInfo } from "./jpeg_utils.js";
 
+// The JS decoder is fast enough for smaller images, in pixels.
+const MIN_NATIVE_DECODE_AREA = 2 ** 18;
+
 /**
  * For JPEG's we use a library to decode these images and the stream behaves
  * like all the other DecodeStreams.
@@ -94,6 +97,13 @@ class JpegStream extends DecodeStream {
       return this.buffer;
     }
     bytes = this.#skipUselessBytes(bytes || this.bytes);
+    const nativeData = await this.#decodeNatively(bytes);
+    if (nativeData) {
+      this.buffer = nativeData;
+      this.bufferLength = nativeData.length;
+      this.eof = true;
+      return this.buffer;
+    }
     const { JpegImage } = await import(
       /* webpackChunkName: "jpeg" */ "./jpg.js"
     );
@@ -121,6 +131,100 @@ class JpegStream extends DecodeStream {
     this.eof = true;
 
     return this.buffer;
+  }
+
+  /**
+   * Decode a large image with the decoder of the browser, which runs in
+   * parallel and is a lot faster than the JS one.
+   * @param {number} width - The expected width.
+   * @param {number} height - The expected height.
+   * @param {Uint8Array} [data]
+   * @returns {Promise<object|null>} The RGBA pixels and the number of
+   *   components of the image, or `null` if it isn't possible.
+   */
+  async getNativePixels(width, height, data = null) {
+    if (
+      !(width * height >= MIN_NATIVE_DECODE_AREA) ||
+      !this.#pdfManager.evaluatorOptions.isImageDecoderSupported ||
+      !(await JpegStream.canUseImageDecoder)
+    ) {
+      return null;
+    }
+    let decoder, frame;
+    try {
+      data ||= this.#skipUselessBytes(
+        (this.canAsyncDecodeImageFromBuffer &&
+          (await this.stream.asyncGetBytes())) ||
+          this.bytes
+      );
+      const info = getJpegImageInfo(data, this.jpegOptions.colorTransform);
+      if (info?.width !== width || info.height !== height) {
+        return null;
+      }
+      const { exifStart, exifEnd, numComponents } = info;
+      if (numComponents !== 1 && numComponents !== 3) {
+        return null;
+      }
+      // Always use a copy, since the original data is still needed.
+      data = data.slice();
+      // Ignore the orientation, see `getTransferableImage`.
+      data.fill(0x00, exifStart, exifEnd);
+
+      decoder = new ImageDecoder({
+        data,
+        type: "image/jpeg",
+        preferAnimation: false,
+        // The color space comes from the PDF.
+        colorSpaceConversion: "none",
+        transfer: [data.buffer],
+      });
+      frame = (await decoder.decode()).image;
+      if (frame.displayWidth !== width || frame.displayHeight !== height) {
+        return null;
+      }
+      const options = { format: "RGBA" };
+      const size = width * height * 4;
+      if (frame.allocationSize(options) !== size) {
+        return null;
+      }
+      const rgba = new Uint8ClampedArray(size);
+      const [{ offset, stride }] = await frame.copyTo(rgba, options);
+      return offset === 0 && stride === width * 4
+        ? { rgba, numComponents }
+        : null;
+    } catch (reason) {
+      warn(`getNativePixels - failed: "${reason}".`);
+      return null;
+    } finally {
+      frame?.close();
+      decoder?.close();
+    }
+  }
+
+  async #decodeNatively(data) {
+    const { drawWidth, drawHeight, forceRGBA, forceRGB } = this;
+    const image = await this.getNativePixels(drawWidth, drawHeight, data);
+    if (!image) {
+      return null;
+    }
+    const { rgba, numComponents } = image;
+    if (forceRGBA) {
+      return rgba;
+    }
+    const step = numComponents === 1 && !forceRGB ? 1 : 3;
+    const components = new Uint8Array((rgba.length / 4) * step);
+    if (step === 1) {
+      for (let i = 0, ii = components.length; i < ii; i++) {
+        components[i] = rgba[i << 2];
+      }
+    } else {
+      for (let i = 0, j = 0, ii = rgba.length; i < ii; i += 4, j += 3) {
+        components[j] = rgba[i];
+        components[j + 1] = rgba[i + 1];
+        components[j + 2] = rgba[i + 2];
+      }
+    }
+    return new Uint8ClampedArray(components.buffer);
   }
 
   get canAsyncDecodeImageFromBuffer() {

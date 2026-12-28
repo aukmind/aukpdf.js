@@ -62,6 +62,8 @@ const MAX_FONT_SIZE = 100;
 // while rendering, i.e. at most 4 MB.
 const MAX_CACHED_SCALED_DIM = 64;
 const MAX_CACHED_SCALED_IMAGES = 256;
+// Only the last one of the larger images is kept, up to 16 MB.
+const MAX_CACHED_SCALED_AREA = 2 ** 22;
 
 // Defines the time the `executeOperatorList`-method is going to be executing
 // before it stops and schedules a continue of execution.
@@ -626,6 +628,8 @@ class CanvasGraphics {
   // The least recently used image comes first.
   #scaledImages = new Map();
 
+  #lastScaledImage = null;
+
   // Only used in rescaleAndStroke. The goal is to avoid
   // creating a new DOMMatrix object each time we need it.
   static #SCALE_MATRIX = null;
@@ -940,6 +944,7 @@ class CanvasGraphics {
       this.canvasFactory.destroy(entry);
     }
     this.#scaledImages.clear();
+    this.#clearLastScaledImage();
 
     this.#restoreInitialState();
 
@@ -1094,6 +1099,13 @@ class CanvasGraphics {
     }
   }
 
+  #clearLastScaledImage() {
+    if (this.#lastScaledImage) {
+      this.canvasFactory.destroy(this.#lastScaledImage.tmpCanvas);
+      this.#lastScaledImage = null;
+    }
+  }
+
   _scaleImage(img, inverseTransform, canCache = false) {
     // Vertical or horizontal scaling shall not be more than 2 to not lose the
     // pixels during drawImage operation, painting on the temporary canvas(es)
@@ -1137,6 +1149,26 @@ class CanvasGraphics {
 
     if (scaleSteps.length === 0) {
       return { img, paintWidth: width, paintHeight: height, tmpCanvas: null };
+    }
+
+    // Large images are sometimes painted through many small clips.
+    if (
+      canCache &&
+      (pw > MAX_CACHED_SCALED_DIM || ph > MAX_CACHED_SCALED_DIM) &&
+      pw * ph <= MAX_CACHED_SCALED_AREA
+    ) {
+      const last = this.#lastScaledImage;
+      if (last?.img !== img || last.width !== pw || last.height !== ph) {
+        this.#clearLastScaledImage();
+        const { tmpCanvas } = this._scaleImage(img, inverseTransform);
+        this.#lastScaledImage = { img, width: pw, height: ph, tmpCanvas };
+      }
+      return {
+        img: this.#lastScaledImage.tmpCanvas.canvas,
+        paintWidth: pw,
+        paintHeight: ph,
+        tmpCanvas: null,
+      };
     }
 
     // Small images are often repeated many times, e.g. the symbols of a map.
@@ -1893,12 +1925,17 @@ class CanvasGraphics {
         Math.ceil(clipBox[3]) + 1 - y
       );
     }
-    const knockoutMaskEntry = this.#createKnockoutMaskCanvas(
-      surfaceCanvas,
-      reuseMaskEntry,
-      knockoutAlpha,
-      clipPath
-    );
+    // The painted alpha is the shape coverage when alpha_s is 1.
+    const knockoutMaskEntry =
+      Math.round(knockoutAlpha * 255) >= 255
+        ? null
+        : this.#createKnockoutMaskCanvas(
+            surfaceCanvas,
+            reuseMaskEntry,
+            knockoutAlpha,
+            clipPath
+          );
+    const knockoutMask = knockoutMaskEntry?.canvas ?? surfaceCanvas;
     const sourceCompositeOperation = destCtx.globalCompositeOperation;
 
     destCtx.save();
@@ -1913,7 +1950,7 @@ class CanvasGraphics {
 
     // Erase prior group content wherever the new surface has any coverage.
     destCtx.globalCompositeOperation = "destination-out";
-    destCtx.drawImage(knockoutMaskEntry.canvas, 0, 0);
+    destCtx.drawImage(knockoutMask, 0, 0);
 
     if (backdropCanvas) {
       // Non-isolated: refill the just-erased footprint with the backdrop,
@@ -1943,7 +1980,7 @@ class CanvasGraphics {
         height
       );
       backdropCtx.globalCompositeOperation = "destination-in";
-      backdropCtx.drawImage(knockoutMaskEntry.canvas, 0, 0);
+      backdropCtx.drawImage(knockoutMask, 0, 0);
       // Reset the clip and GCO so the pooled entry is in a known state.
       backdropCtx.restore();
 
@@ -1961,9 +1998,24 @@ class CanvasGraphics {
     destCtx.drawImage(surfaceCanvas, 0, 0);
 
     destCtx.restore();
-    if (!reuseMaskEntry) {
+    if (knockoutMaskEntry && !reuseMaskEntry) {
       this.canvasFactory.destroy(knockoutMaskEntry);
     }
+  }
+
+  /**
+   * An opaque path painted with the Normal blend mode replaces what is below
+   * its shape, hence it already knocks out the earlier elements.
+   */
+  #canPaintKnockoutDirectly(alpha) {
+    const { ctx } = this;
+    return (
+      alpha === 1 &&
+      !this.inSMaskMode &&
+      !this.current.activeSMask &&
+      ctx.globalCompositeOperation === "source-over" &&
+      (!ctx.filter || ctx.filter === "none")
+    );
   }
 
   /**
@@ -1972,13 +2024,16 @@ class CanvasGraphics {
    * not) rather than against the running group result. We render onto a temp
    * canvas; path/clip/transform ops are mirrored back to the group canvas so
    * its state stays in sync for the next element.
+   * @param {number} [alpha] - the constant alpha of the element.
+   * @param {boolean} [isSolidPath] - true for a path without any pattern.
    * @returns {boolean} true if a knockout element was started.
    */
-  #beginKnockoutElement(alpha = 1) {
+  #beginKnockoutElement(alpha = 1, isSolidPath = false) {
     if (
       this.#knockoutGroupLevel === 0 ||
       this.#knockoutElementDepth > 0 ||
-      !this.contentVisible
+      !this.contentVisible ||
+      (isSolidPath && this.#canPaintKnockoutDirectly(alpha))
     ) {
       return false;
     }
@@ -2550,7 +2605,11 @@ class CanvasGraphics {
 
   stroke(opIdx, path, consumePath = true) {
     const started =
-      consumePath && this.#beginKnockoutElement(this.current.strokeAlpha);
+      consumePath &&
+      this.#beginKnockoutElement(
+        this.current.strokeAlpha,
+        !this.current.patternStroke
+      );
     const ctx = this.ctx;
     const strokeColor = this.current.strokeColor;
     // For stroke we want to temporarily change the global alpha to the
@@ -2588,7 +2647,11 @@ class CanvasGraphics {
 
   fill(opIdx, path, consumePath = true) {
     const started =
-      consumePath && this.#beginKnockoutElement(this.current.fillAlpha);
+      consumePath &&
+      this.#beginKnockoutElement(
+        this.current.fillAlpha,
+        !this.current.patternFill
+      );
     const ctx = this.ctx;
     const fillColor = this.current.fillColor;
     const isPatternFill = this.current.patternFill;
@@ -2675,7 +2738,8 @@ class CanvasGraphics {
     // mask towards 1) but keeps the mask coverage at least as large as the
     // union of fill+stroke shapes, which is what KO erasure wants.
     const started = this.#beginKnockoutElement(
-      Math.min(this.current.fillAlpha, this.current.strokeAlpha)
+      Math.min(this.current.fillAlpha, this.current.strokeAlpha),
+      !this.current.patternFill && !this.current.patternStroke
     );
     this.fill(opIdx, path, false);
     this.stroke(opIdx, path, false);

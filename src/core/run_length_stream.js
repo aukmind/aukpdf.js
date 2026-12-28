@@ -25,6 +25,43 @@ class RunLengthStream extends DecodeStream {
     this.dict = str.dict;
   }
 
+  /**
+   * Check, without decoding the data, that all of its bytes have one value.
+   * @param {number} value
+   * @param {number} length - The minimum number of decoded bytes.
+   * @returns {boolean}
+   */
+  isUniform(value, length) {
+    const { stream } = this;
+    if (stream.isAsync || this.bufferLength > 0) {
+      return false;
+    }
+    const data = stream.getBytes();
+    stream.reset();
+
+    let decoded = 0;
+    for (let i = 0, ii = data.length; i < ii && decoded < length;) {
+      const n = data[i++];
+      if (n === 128) {
+        break;
+      }
+      if (n > 128) {
+        if (data[i++] !== value) {
+          return false;
+        }
+        decoded += 257 - n;
+        continue;
+      }
+      for (const end = i + n + 1; i < end; i++) {
+        if (data[i] !== value) {
+          return false;
+        }
+      }
+      decoded += n + 1;
+    }
+    return decoded >= length;
+  }
+
   readBlock() {
     // The repeatHeader has following format. The first byte defines type of run
     // and amount of bytes to repeat/copy: n = 0 through 127 - copy next n bytes

@@ -30,6 +30,10 @@ const MAX_ERROR = 128;
 // Side of the largest square canvas in Chromium-based browsers.
 const COMMON_MAX_SIDE = 16384;
 
+// Limits of the canvases in Chromium-based browsers.
+const CHROMIUM_MAX_DIM = 65535;
+const CHROMIUM_MAX_AREA = COMMON_MAX_SIDE ** 2;
+
 // Large images are encoded in using the BMP format (it's a way faster than
 // encoding in PNG because there are no checksums to compute).
 // Unfortunately, createImageBitmap will create a task in the main thread in
@@ -179,10 +183,24 @@ class ImageResizer {
     return this.#maxArea ?? ImageResizer.MAX_AREA;
   }
 
+  // Only Chromium-based browsers have `userAgentData`. The memory can be lower
+  // than the limits on mobile, hence they aren't trusted there.
+  static get #isDesktopChromium() {
+    return globalThis.navigator?.userAgentData?.mobile === false;
+  }
+
   static _areGoodDims(width, height) {
     if (typeof OffscreenCanvas === "undefined") {
       // There's no canvas to limit the size of the image, e.g. in Node.js.
       return true;
+    }
+    if (this.#isDesktopChromium) {
+      // The limits are known, and allocating a canvas close to them is slow.
+      return (
+        width <= CHROMIUM_MAX_DIM &&
+        height <= CHROMIUM_MAX_DIM &&
+        width * height <= CHROMIUM_MAX_AREA
+      );
     }
     try {
       // This code is working in either Firefox or Chrome.

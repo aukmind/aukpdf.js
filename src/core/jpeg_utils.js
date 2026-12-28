@@ -87,6 +87,7 @@ function getJpegImageInfo(data, colorTransform = -1) {
     height: 0,
     exifStart: 0,
     exifEnd: 0,
+    numComponents: 0,
   };
   let offset = 0;
   let numComponents = null;
@@ -156,6 +157,7 @@ function getJpegImageInfo(data, colorTransform = -1) {
   if (numComponents === 3 && colorTransform === 0) {
     return null;
   }
+  info.numComponents = numComponents;
   // A zero SOF height means that a later DNL marker defines it.
   return info;
 }

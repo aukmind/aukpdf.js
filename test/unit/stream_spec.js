@@ -160,6 +160,24 @@ describe("stream", function () {
       const stream = new RunLengthStream(new StringStream("\x09AB"));
       expect(stream.getString()).toEqual("AB");
     });
+
+    it("should tell if all of the bytes have the same value", function () {
+      const check = (data, length) =>
+        new RunLengthStream(new StringStream(data)).isUniform(0xff, length);
+
+      // A run of 128 bytes, a copy of 2 bytes and the end of the data.
+      const data = "\x81\xff\x01\xff\xff\x80";
+      expect(check(data, 130)).toEqual(true);
+      expect(check(data, 131)).toEqual(false);
+      expect(check("\x81\xff\x01\xff\xfe\x80", 130)).toEqual(false);
+      expect(check("\x81\xff\x81\x00\x80", 256)).toEqual(false);
+      expect(check("\x81\xff\x05\xff", 130)).toEqual(false);
+
+      // The data can still be decoded.
+      const stream = new RunLengthStream(new StringStream(data));
+      stream.isUniform(0xff, 130);
+      expect(stream.getBytes()).toEqual(new Uint8Array(130).fill(0xff));
+    });
   });
 
   describe("LZWStream", function () {

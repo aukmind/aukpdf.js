@@ -109,7 +109,29 @@ function buildHuffmanTable(codeLengths, values) {
       p = q;
     }
   }
-  return code[0].children;
+  const tree = code[0].children;
+  tree.lookup = buildHuffmanLookup(tree);
+  return tree;
+}
+
+// Map the next 8 bits to (code length << 8) | value, or to 0 when the code is
+// longer (or invalid).
+function buildHuffmanLookup(tree) {
+  const lookup = new Uint16Array(256);
+  for (let bits = 0; bits < 256; bits++) {
+    let node = tree;
+    for (let length = 1; length <= 8; length++) {
+      node = node[(bits >> (8 - length)) & 1];
+      if (typeof node === "number") {
+        lookup[bits] = (length << 8) | node;
+        break;
+      }
+      if (typeof node !== "object") {
+        break;
+      }
+    }
+  }
+  return lookup;
 }
 
 function getBlockBufferOffset(component, row, col) {
@@ -191,6 +213,23 @@ function decodeScan(
   }
 
   function decodeHuffman(tree) {
+    // Peek at the next bits when they're all in ordinary bytes, the markers
+    // are only handled when they're really reached, in `readBit`.
+    if (bitsCount < 8) {
+      const next = data[offset];
+      if (next < 0xff) {
+        bitsData = ((bitsData & 0xff) << 8) | next;
+        bitsCount += 8;
+        offset++;
+      }
+    }
+    if (bitsCount >= 8) {
+      const entry = tree.lookup[(bitsData >> (bitsCount - 8)) & 0xff];
+      if (entry !== 0) {
+        bitsCount -= entry >> 8;
+        return entry & 0xff;
+      }
+    }
     let node = tree;
     while (true) {
       node = node[readBit()];
@@ -205,6 +244,10 @@ function decodeScan(
   }
 
   function receive(length) {
+    if (length <= bitsCount) {
+      bitsCount -= length;
+      return (bitsData >> bitsCount) & ((1 << length) - 1);
+    }
     let n = 0;
     while (length > 0) {
       n = (n << 1) | readBit();
@@ -427,6 +470,9 @@ function decodeScan(
     }
 
     // find marker
+    if (bitsCount >= 8) {
+      offset--; // The last byte was only peeked at, see `decodeHuffman`.
+    }
     bitsCount = 0;
     fileMarker = findNextFileMarker(data, view, offset);
     if (!fileMarker) {
@@ -466,6 +512,25 @@ function quantizeAndInverse(component, blockBufferOffset, p) {
 
   if (!qt) {
     throw new JpegError("missing required Quantization Table.");
+  }
+
+  // A block with only a DC coefficient, e.g. in a flat area, has one value.
+  let last = 63;
+  while (last > 0 && blockData[blockBufferOffset + last] === 0) {
+    last--;
+  }
+  if (last === 0) {
+    t = (dctSqrt2 * blockData[blockBufferOffset] * qt[0] + 512) >> 10;
+    t = (dctSqrt2 * t + 8192) >> 14;
+    if (t < -2040) {
+      t = 0;
+    } else if (t >= 2024) {
+      t = 255;
+    } else {
+      t = (t + 2056) >> 4;
+    }
+    blockData.fill(t, blockBufferOffset, blockBufferOffset + 64);
+    return;
   }
 
   // inverse DCT on rows
@@ -732,6 +797,47 @@ function prepareComponents(frame) {
   }
   frame.mcusPerLine = mcusPerLine;
   frame.mcusPerColumn = mcusPerColumn;
+}
+
+// Position of each pixel of a row, relative to the first block of the row.
+function getBlockOffsets(width, scale) {
+  const offsets = new Uint32Array(width);
+  for (let x = 0; x < width; x++) {
+    const j = 0 | (x * scale);
+    offsets[x] = ((j >> 3) << 6) | (j & 7);
+  }
+  // One sample per pixel, the blocks can be copied as they are.
+  return { offsets, isContiguous: scale === 1 };
+}
+
+function fillRow(
+  row,
+  { output, blocksPerLine },
+  line,
+  { offsets, isContiguous }
+) {
+  const width = row.length;
+  let index = ((blocksPerLine + 1) << 6) * (line >> 3) + ((line & 7) << 3);
+  let x = 0;
+  if (isContiguous) {
+    for (const end = width - 7; x < end; x += 8, index += 64) {
+      row[x] = output[index];
+      row[x + 1] = output[index + 1];
+      row[x + 2] = output[index + 2];
+      row[x + 3] = output[index + 3];
+      row[x + 4] = output[index + 4];
+      row[x + 5] = output[index + 5];
+      row[x + 6] = output[index + 6];
+      row[x + 7] = output[index + 7];
+    }
+    for (; x < width; x++) {
+      row[x] = output[index++];
+    }
+    return;
+  }
+  for (; x < width; x++) {
+    row[x] = output[index + offsets[x]];
+  }
 }
 
 class JpegImage {
@@ -1060,47 +1166,64 @@ class JpegImage {
     return undefined;
   }
 
-  #getLinearizedBlockData(width, height) {
+  /**
+   * Interleave three components while converting them from YCbCr, one row at a
+   * time to avoid going through the whole image twice.
+   */
+  #getRgbFromYcc(width, height, forceRGBA) {
     const scaleX = this.width / width,
       scaleY = this.height / height;
+    const step = forceRGBA ? 4 : 3;
+    const out = new Uint8ClampedArray(width * height * step);
+    const rows = [],
+      offsets = [];
+    for (const { scaleX: componentScaleX } of this.components) {
+      rows.push(new Uint8Array(width));
+      offsets.push(getBlockOffsets(width, componentScaleX * scaleX));
+    }
+    const [rowY, rowCb, rowCr] = rows;
 
-    let component, componentScaleX, componentScaleY, blocksPerScanline;
-    let x, y, i, j;
-    let offset = 0;
-    const numComponents = this.components.length;
-    const dataLength = width * height * numComponents;
-    const data = new Uint8ClampedArray(dataLength);
-    const xScaleBlockOffset = new Uint32Array(width);
-    const mask3LSB = 0xfffffff8; // used to clear the 3 LSBs
-    let lastComponentScaleX;
-
-    for (i = 0; i < numComponents; i++) {
-      component = this.components[i];
-      componentScaleX = component.scaleX * scaleX;
-      componentScaleY = component.scaleY * scaleY;
-      offset = i;
-      const output = component.output;
-      blocksPerScanline = (component.blocksPerLine + 1) << 3;
-      // Precalculate the `xScaleBlockOffset`. Since it doesn't depend on the
-      // component data, that's only necessary when `componentScaleX` changes.
-      if (componentScaleX !== lastComponentScaleX) {
-        for (x = 0; x < width; x++) {
-          j = 0 | (x * componentScaleX);
-          xScaleBlockOffset[x] = ((j & mask3LSB) << 3) | (j & 7);
-        }
-        lastComponentScaleX = componentScaleX;
+    let j = 0;
+    for (let y = 0; y < height; y++) {
+      for (let i = 0; i < 3; i++) {
+        const component = this.components[i];
+        const line = 0 | (y * component.scaleY * scaleY);
+        fillRow(rows[i], component, line, offsets[i]);
       }
-      // linearize the blocks of the component
-      for (y = 0; y < height; y++) {
-        j = 0 | (y * componentScaleY);
-        const index = (blocksPerScanline * (j & mask3LSB)) | ((j & 7) << 3);
-        for (x = 0; x < width; x++) {
-          data[offset] = output[index + xScaleBlockOffset[x]];
-          offset += numComponents;
+      for (let x = 0; x < width; x++, j += step) {
+        const Y = rowY[x],
+          Cb = rowCb[x],
+          Cr = rowCr[x];
+        out[j] = Y - 179.456 + 1.402 * Cr;
+        out[j + 1] = Y + 135.459 - 0.344 * Cb - 0.714 * Cr;
+        out[j + 2] = Y - 226.816 + 1.772 * Cb;
+        if (step === 4) {
+          out[j + 3] = 255;
         }
       }
     }
+    return out;
+  }
 
+  #getLinearizedBlockData(width, height) {
+    const scaleX = this.width / width,
+      scaleY = this.height / height;
+    const numComponents = this.components.length;
+    const data = new Uint8ClampedArray(width * height * numComponents);
+    const row = new Uint8Array(width);
+
+    for (let i = 0; i < numComponents; i++) {
+      const component = this.components[i];
+      const offsets = getBlockOffsets(width, component.scaleX * scaleX);
+      const componentScaleY = component.scaleY * scaleY;
+      let offset = i;
+      for (let y = 0; y < height; y++) {
+        fillRow(row, component, 0 | (y * componentScaleY), offsets);
+        for (let x = 0; x < width; x++, offset += numComponents) {
+          data[offset] = row[x];
+        }
+      }
+    }
     return data;
   }
 
@@ -1134,32 +1257,6 @@ class JpegImage {
       return true;
     }
     return false;
-  }
-
-  _convertYccToRgb(data) {
-    let Y, Cb, Cr;
-    for (let i = 0, ii = data.length; i < ii; i += 3) {
-      Y = data[i];
-      Cb = data[i + 1];
-      Cr = data[i + 2];
-      data[i] = Y - 179.456 + 1.402 * Cr;
-      data[i + 1] = Y + 135.459 - 0.344 * Cb - 0.714 * Cr;
-      data[i + 2] = Y - 226.816 + 1.772 * Cb;
-    }
-    return data;
-  }
-
-  _convertYccToRgba(data, out) {
-    for (let i = 0, j = 0, ii = data.length; i < ii; i += 3, j += 4) {
-      const Y = data[i];
-      const Cb = data[i + 1];
-      const Cr = data[i + 2];
-      out[j] = Y - 179.456 + 1.402 * Cr;
-      out[j + 1] = Y + 135.459 - 0.344 * Cb - 0.714 * Cr;
-      out[j + 2] = Y - 226.816 + 1.772 * Cb;
-      out[j + 3] = 255;
-    }
-    return out;
   }
 
   _convertYcckToCmyk(data) {
@@ -1202,6 +1299,9 @@ class JpegImage {
     if (this.numComponents > 4) {
       throw new JpegError("Unsupported color mode");
     }
+    if (this.numComponents === 3 && this._isColorConversionNeeded) {
+      return this.#getRgbFromYcc(width, height, forceRGBA);
+    }
     // Type of data: Uint8ClampedArray(width * height * numComponents)
     const data = this.#getLinearizedBlockData(width, height);
 
@@ -1220,18 +1320,11 @@ class JpegImage {
       }
       return rgbaData;
     } else if (this.numComponents === 3) {
-      const isYcc = this._isColorConversionNeeded;
       if (forceRGBA) {
         const rgbaData = new Uint8ClampedArray((data.length / 3) * 4);
-        if (isYcc) {
-          return this._convertYccToRgba(data, rgbaData);
-        }
         const dest = new Uint32Array(rgbaData.buffer);
         convertRGBToRGBA({ src: data, dest, width, height });
         return rgbaData;
-      }
-      if (isYcc) {
-        return this._convertYccToRgb(data);
       }
     } else if (this.numComponents === 4) {
       if (this._isColorConversionNeeded) {

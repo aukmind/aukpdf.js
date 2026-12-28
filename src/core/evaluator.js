@@ -91,6 +91,7 @@ import {
   LocalTilingPatternCache,
   RegionalImageCache,
 } from "./image_utils.js";
+import { MIN_REDUCED_AREA, PDFImage } from "./image.js";
 import { BaseStream } from "./base_stream.js";
 import { CharCodeMap } from "./char_code_map.js";
 import { ColorSpace } from "./colorspace.js";
@@ -102,7 +103,6 @@ import { Hellbox } from "./hellbox.js";
 import { JpxStream } from "./jpx_stream.js";
 import { MathClamp } from "../shared/proposals.js";
 import { MurmurHash3_64 } from "../shared/murmurhash3.js";
-import { PDFImage } from "./image.js";
 import { Stream } from "./stream.js";
 import { stringToPDFString } from "./string_utils.js";
 
@@ -599,6 +599,34 @@ class PartialEvaluator {
     );
   }
 
+  /**
+   * Only decode a masked image at the size it's drawn at when that's worth it,
+   * since a reduced image can't be re-used in other pages.
+   */
+  #canReduceMaskedImage(dict, drawnSize) {
+    if (!drawnSize) {
+      return false;
+    }
+    const mask = dict.get("SMask") || dict.get("Mask");
+    if (!(mask instanceof BaseStream)) {
+      return false; // Color key masks need all of the pixels.
+    }
+    const width = Math.max(
+      dict.get("W", "Width"),
+      mask.dict.get("W", "Width") || 0
+    );
+    const height = Math.max(
+      dict.get("H", "Height"),
+      mask.dict.get("H", "Height") || 0
+    );
+    const scale = 2 * this.imageScale;
+    return (
+      width * height >= MIN_REDUCED_AREA &&
+      width >= drawnSize.width * scale &&
+      height >= drawnSize.height * scale
+    );
+  }
+
   async buildPaintImageXObject({
     resources,
     image,
@@ -772,9 +800,10 @@ class PartialEvaluator {
 
     if (
       !this.imageScale ||
-      !(image instanceof JpxStream) ||
-      hasMask ||
-      this.parsingType3Font
+      this.parsingType3Font ||
+      !(hasMask
+        ? this.#canReduceMaskedImage(dict, drawnSize)
+        : image instanceof JpxStream)
     ) {
       drawnSize = null;
     }

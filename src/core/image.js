@@ -32,9 +32,23 @@ import { BaseStream } from "./base_stream.js";
 import { ColorSpace } from "./colorspace.js";
 import { ColorSpaceUtils } from "./colorspace_utils.js";
 import { DecodeStream } from "./decode_stream.js";
+import { IccColorSpace } from "./icc_colorspace.js";
 import { JpegStream } from "./jpeg_stream.js";
 import { JpxImage } from "./jpx.js";
 import { MathClamp } from "../shared/proposals.js";
+import { RunLengthStream } from "./run_length_stream.js";
+
+// Smaller masked images are always decoded at their full size, in pixels.
+const MIN_REDUCED_AREA = 2 ** 20;
+
+// Larger ones are reduced without a full-size RGBA buffer, in pixels.
+const MAX_FULL_SIZE_AREA = 2 ** 25;
+
+// Number of bits set in each byte.
+const BIT_COUNTS = new Uint8Array(256);
+for (let i = 1; i < 256; i++) {
+  BIT_COUNTS[i] = BIT_COUNTS[i >> 1] + (i & 1);
+}
 
 /**
  * Configuration for {@linkcode PDFImage.fillGrayBuffer}.
@@ -93,7 +107,14 @@ function sumOpaqueRow(sums, rgbRow, rgbX) {
 function sumTransparentRow(sums, rgbRow, rgbX, alpha, alphaOffset, alphaX) {
   for (let x = 0, k = 0, ii = rgbX.length; x < ii; x++, k += 4) {
     const opacity = alpha[alphaOffset + alphaX[x]];
-    if (opacity !== 0) {
+    if (opacity === 255) {
+      // The usual case, in integers.
+      const i = rgbX[x];
+      sums[k] += rgbRow[i] * 255;
+      sums[k + 1] += rgbRow[i + 1] * 255;
+      sums[k + 2] += rgbRow[i + 2] * 255;
+      sums[k + 3] += 255;
+    } else if (opacity !== 0) {
       const i = rgbX[x];
       sums[k] += rgbRow[i] * opacity;
       sums[k + 1] += rgbRow[i + 1] * opacity;
@@ -101,6 +122,49 @@ function sumTransparentRow(sums, rgbRow, rgbX, alpha, alphaOffset, alphaX) {
       sums[k + 3] += opacity;
     }
   }
+}
+
+/**
+ * Downscale an RGBA image by averaging blocks of pixels, with the colors
+ * weighted by their opacity.
+ */
+function downscaleRgba(src, srcWidth, srcHeight, width, height) {
+  const dest = new Uint8ClampedArray(width * height * 4);
+  const xBounds = new Uint32Array(width + 1);
+  for (let x = 0; x <= width; x++) {
+    xBounds[x] = Math.floor((x * srcWidth) / width) * 4;
+  }
+  const rowBytes = srcWidth * 4;
+  for (let row = 0, destIndex = 0; row < height; row++) {
+    const start = Math.floor((row * srcHeight) / height) * rowBytes,
+      end = Math.floor(((row + 1) * srcHeight) / height) * rowBytes;
+    for (let col = 0; col < width; col++, destIndex += 4) {
+      const x0 = xBounds[col],
+        x1 = xBounds[col + 1];
+      let r = 0,
+        g = 0,
+        b = 0,
+        a = 0;
+      for (let y = start; y < end; y += rowBytes) {
+        for (let i = y + x0, ii = y + x1; i < ii; i += 4) {
+          const alpha = src[i + 3];
+          if (alpha !== 0) {
+            r += src[i] * alpha;
+            g += src[i + 1] * alpha;
+            b += src[i + 2] * alpha;
+            a += alpha;
+          }
+        }
+      }
+      if (a !== 0) {
+        dest[destIndex] = r / a;
+        dest[destIndex + 1] = g / a;
+        dest[destIndex + 2] = b / a;
+        dest[destIndex + 3] = (a * 4 * rowBytes) / ((x1 - x0) * (end - start));
+      }
+    }
+  }
+  return dest;
 }
 
 /**
@@ -150,7 +214,9 @@ function isIndexedColorSpace(dict) {
 class PDFImage {
   #imageResizer;
 
-  // Size of a JPX image decoded at a lower resolution, relative to the target.
+  #targetSize = null;
+
+  // Size of an image decoded at a lower resolution, relative to the target.
   reducedRatio = 0;
 
   async #initialize({
@@ -167,6 +233,7 @@ class PDFImage {
     targetSize = null,
   }) {
     this.image = image;
+    this.#targetSize = targetSize;
     this.#imageResizer = xref.pdfManager.imageResizer;
     const dict = image.dict;
 
@@ -443,6 +510,10 @@ class PDFImage {
         this.mask = mask;
       }
     }
+    if (this.smask?.#isOpaqueMask) {
+      // Don't upscale the image to the size of a useless mask.
+      this.smask = null;
+    }
     return this;
   }
 
@@ -569,6 +640,17 @@ class PDFImage {
     }
 
     return { data, width, height, interpolate };
+  }
+
+  get #isOpaqueMask() {
+    const { image, bpc, width, height } = this;
+    return (
+      image instanceof RunLengthStream &&
+      bpc === 8 &&
+      this.numComps === 1 &&
+      !this.needsDecode &&
+      image.isUniform(255, width * height)
+    );
   }
 
   get drawWidth() {
@@ -804,6 +886,57 @@ class PDFImage {
     );
   }
 
+  /**
+   * Decode a large JPEG image and its JPEG soft mask at the same time with the
+   * decoder of the browser, and combine them in one go.
+   * @param {number} destWidth
+   * @param {number} destHeight
+   * @returns {Promise<Uint8ClampedArray|null>} `null` if it isn't possible.
+   */
+  async #getMaskedJpegPixels(destWidth, destHeight) {
+    const { image, smask, width, height, colorSpace } = this;
+    const isRgb = colorSpace.name === "DeviceRGB";
+    if (
+      !FeatureTest.isLittleEndian ||
+      !(image instanceof JpegStream && smask.image instanceof JpegStream) ||
+      !(
+        isRgb ||
+        (colorSpace instanceof IccColorSpace && this.numComps === 3)
+      ) ||
+      smask.numComps !== 1 ||
+      smask.matte ||
+      this.bpc !== 8 ||
+      smask.bpc !== 8 ||
+      this.needsDecode ||
+      smask.needsDecode ||
+      smask.width !== width ||
+      smask.height !== height
+    ) {
+      return null;
+    }
+    const [color, alpha] = await Promise.all([
+      image.getNativePixels(width, height),
+      smask.image.getNativePixels(width, height),
+    ]);
+    if (color?.numComponents !== 3 || alpha?.numComponents !== 1) {
+      return null;
+    }
+    let { rgba } = color;
+    let pixels = new Uint32Array(rgba.buffer);
+    const opacities = new Uint32Array(alpha.rgba.buffer);
+    for (let i = 0, ii = pixels.length; i < ii; i++) {
+      pixels[i] = (pixels[i] & 0xffffff) | (opacities[i] << 24);
+    }
+    if (destWidth !== width || destHeight !== height) {
+      rgba = downscaleRgba(rgba, width, height, destWidth, destHeight);
+      pixels = new Uint32Array(rgba.buffer);
+    }
+    if (!isRgb) {
+      colorSpace.convertPixels(pixels);
+    }
+    return rgba;
+  }
+
   async createImageData(forceRGBA = false, isOffscreenCanvasSupported = false) {
     const imageResizer = this.#imageResizer;
     const drawWidth = this.drawWidth;
@@ -969,15 +1102,44 @@ class PDFImage {
       }
     }
 
-    if (mustBeResized && !Array.isArray(this.mask)) {
+    const targetPower =
+      isOffscreenCanvasSupported && hasMask && !Array.isArray(this.mask)
+        ? this.#getTargetPower()
+        : 0;
+    const reducePower = Math.max(
+      mustBeResized ? imageResizer.getReducePower(drawWidth, drawHeight) : 0,
+      targetPower
+    );
+    const reducedWidth = Math.max(1, drawWidth >> reducePower);
+    const reducedHeight = Math.max(1, drawHeight >> reducePower);
+
+    if (isOffscreenCanvasSupported && this.smask) {
+      const rgba = await this.#getMaskedJpegPixels(reducedWidth, reducedHeight);
+      if (rgba) {
+        return this.createBitmap(
+          ImageKind.RGBA_32BPP,
+          reducedWidth,
+          reducedHeight,
+          rgba
+        );
+      }
+    }
+
+    if (
+      (mustBeResized ||
+        (targetPower > 0 && drawWidth * drawHeight > MAX_FULL_SIZE_AREA)) &&
+      !Array.isArray(this.mask)
+    ) {
       // Avoid a full-size RGBA buffer and BMP conversion (see issue16263.pdf).
       // Color-key masks use the existing path to mask source components.
-      const reducePower = imageResizer.getReducePower(drawWidth, drawHeight);
-      const width = Math.max(1, drawWidth >> reducePower);
-      const height = Math.max(1, drawHeight >> reducePower);
-      const rgba = new Uint8ClampedArray(width * height * 4);
-      await this._fillDownscaledRgba(rgba, width, height);
-      return this.createBitmap(ImageKind.RGBA_32BPP, width, height, rgba);
+      const rgba = new Uint8ClampedArray(reducedWidth * reducedHeight * 4);
+      await this._fillDownscaledRgba(rgba, reducedWidth, reducedHeight);
+      return this.createBitmap(
+        ImageKind.RGBA_32BPP,
+        reducedWidth,
+        reducedHeight,
+        rgba
+      );
     }
 
     const imgArray = await this.getImageBytes(originalHeight * rowBytes, {
@@ -1027,6 +1189,14 @@ class PDFImage {
     );
     this.undoPreblend(data, drawWidth, actualHeight);
 
+    if (targetPower > 0) {
+      return this.createBitmap(
+        kind,
+        reducedWidth,
+        reducedHeight,
+        downscaleRgba(data, drawWidth, drawHeight, reducedWidth, reducedHeight)
+      );
+    }
     return finishImage(kind, data);
   }
 
@@ -1108,6 +1278,40 @@ class PDFImage {
     }
     // we aren't using a colorspace so we need to scale the value
     const scale = 255 / ((1 << bpc) - 1);
+    if (bpc <= 8) {
+      const length = outputWidth * rows;
+      if (
+        bpc === 8 &&
+        mask === 0 &&
+        stride === 1 &&
+        !xScaled &&
+        comps.length >= length
+      ) {
+        buffer.set(comps.subarray(0, length), offset);
+        return;
+      }
+      const values = new Uint8Array(1 << bpc);
+      for (let i = 0, ii = values.length; i < ii; i++) {
+        values[i] = (scale * i) ^ mask;
+      }
+      let destIndex = offset;
+      for (let row = 0; row < rows; row++) {
+        const py = (xScaled ? Math.floor(row * yRatio) : row) * srcWidth;
+        if (xScaled) {
+          for (let col = 0; col < outputWidth; col++) {
+            // Missing components are handled as zeros.
+            buffer[destIndex] = values[comps[py + xScaled[col]] | 0];
+            destIndex += stride;
+          }
+        } else {
+          for (let i = py, ii = py + outputWidth; i < ii; i++) {
+            buffer[destIndex] = values[comps[i] | 0];
+            destIndex += stride;
+          }
+        }
+      }
+      return;
+    }
     if (xScaled) {
       const xMap = xScaled;
       let destIndex = offset;
@@ -1122,6 +1326,144 @@ class PDFImage {
       const length = outputWidth * rows;
       for (let i = 0; i < length; ++i) {
         buffer[i * stride + offset] = (scale * comps[i]) ^ mask;
+      }
+    }
+  }
+
+  /**
+   * How many times the image can be halved while still being large enough for
+   * the size it's drawn at.
+   */
+  #getTargetPower() {
+    const { drawWidth, drawHeight } = this;
+    const targetSize = this.#targetSize;
+    if (!targetSize || drawWidth * drawHeight < MIN_REDUCED_AREA) {
+      return 0;
+    }
+    const ratio = Math.min(
+      drawWidth / targetSize.width,
+      drawHeight / targetSize.height
+    );
+    const power = Math.floor(Math.log2(ratio));
+    if (!(power > 0 && power < 16)) {
+      return 0;
+    }
+    this.reducedRatio = Math.min(
+      this.reducedRatio || Infinity,
+      ratio / 2 ** power
+    );
+    return power;
+  }
+
+  /**
+   * Fill the alpha channel with the average opacity of each block of a 1-bit
+   * mask, without unpacking its data.
+   * @returns {Promise<boolean>} Whether it was possible.
+   */
+  async #fillDownscaledBitmask(dest, width, height, invertOutput) {
+    const { width: srcWidth, height: srcHeight } = this;
+    if (this.bpc !== 1 || this.numComps !== 1) {
+      return false;
+    }
+    const rowBytes = (srcWidth + 7) >> 3;
+    const data = await this.getImageBytes(srcHeight * rowBytes, {
+      internal: true,
+    });
+    if (data.length < srcHeight * rowBytes) {
+      return false;
+    }
+    let inverted = invertOutput;
+    if (this.needsDecode) {
+      // See `decodeBuffer`.
+      const [addend] = this.decodeAddends,
+        [coefficient] = this.decodeCoefficients;
+      const zero = Math.round(MathClamp(addend, 0, 1)),
+        one = Math.round(MathClamp(addend + coefficient, 0, 1));
+      if (zero === one) {
+        return false;
+      }
+      inverted = inverted !== (zero === 1);
+    }
+
+    const xBounds = new Uint32Array(width + 1);
+    for (let x = 0; x <= width; x++) {
+      xBounds[x] = Math.floor((x * srcWidth) / width);
+    }
+    // The first block which ends after a byte, to skip the empty ones.
+    const nextBlock = new Uint32Array(rowBytes + 1);
+    for (let i = 0, x = 0; i <= rowBytes; i++) {
+      while (x < width && xBounds[x + 1] <= i * 8) {
+        x++;
+      }
+      nextBlock[i] = x;
+    }
+    const empty = inverted ? 0xff : 0;
+    const counts = new Uint32Array(width);
+
+    for (let y = 0, destIndex = 3; y < height; y++) {
+      const y0 = Math.floor((y * srcHeight) / height),
+        y1 = Math.floor(((y + 1) * srcHeight) / height);
+      counts.fill(0);
+      for (let srcY = y0; srcY < y1; srcY++) {
+        const row = srcY * rowBytes;
+        for (let i = 0; i < rowBytes; i++) {
+          if (data[row + i] === empty) {
+            continue;
+          }
+          const byte = data[row + i] ^ empty;
+          // Distribute the bits of the byte among the blocks it overlaps.
+          const start = i << 3,
+            end = Math.min(start + 8, srcWidth);
+          for (let x = nextBlock[i]; x < width && xBounds[x] < end; x++) {
+            const first = Math.max(xBounds[x] - start, 0),
+              last = Math.min(xBounds[x + 1], end) - start;
+            counts[x] += BIT_COUNTS[byte & (0xff >> first) & (0xff00 >> last)];
+          }
+        }
+      }
+      const scale = 255 / (y1 - y0);
+      for (let x = 0; x < width; x++, destIndex += 4) {
+        const count = counts[x];
+        if (count !== 0) {
+          dest[destIndex] = (count * scale) / (xBounds[x + 1] - xBounds[x]);
+        }
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Set the colors of the pixels which aren't transparent, from an image which
+   * isn't larger than the destination.
+   */
+  #fillNearestColors(dest, comps, width, height, rows) {
+    const { width: srcWidth, height: srcHeight, bpc, colorSpace } = this;
+    const rgb = new Uint8ClampedArray(srcWidth * srcHeight * 3);
+    colorSpace.fillRgb(
+      rgb,
+      srcWidth,
+      srcHeight,
+      srcWidth,
+      srcHeight,
+      srcHeight,
+      bpc,
+      comps,
+      /* alpha01 = */ 0
+    );
+    const xMap = new Uint32Array(width);
+    for (let x = 0; x < width; x++) {
+      xMap[x] = Math.floor(((x + 0.5) * srcWidth) / width) * 3;
+    }
+    dest.fill(0, rows * width * 4);
+    for (let y = 0, destIndex = 0; y < rows; y++) {
+      const row = Math.floor(((y + 0.5) * srcHeight) / height) * srcWidth * 3;
+      for (let x = 0; x < width; x++, destIndex += 4) {
+        if (dest[destIndex + 3] !== 0) {
+          const i = row + xMap[x];
+          dest[destIndex] = rgb[i];
+          dest[destIndex + 1] = rgb[i + 1];
+          dest[destIndex + 2] = rgb[i + 2];
+        }
       }
     }
   }
@@ -1206,6 +1548,21 @@ class PDFImage {
     }
 
     const alphaImage = this.smask || this.mask;
+    if (
+      alphaImage &&
+      !this.smask?.matte &&
+      srcWidth <= width &&
+      srcHeight <= height &&
+      (await alphaImage.#fillDownscaledBitmask(
+        dest,
+        width,
+        height,
+        /* invertOutput = */ !this.smask
+      ))
+    ) {
+      this.#fillNearestColors(dest, comps, width, height, rows);
+      return;
+    }
     let alpha = null,
       alphaWidth = 0,
       alphaHeight = 0;
@@ -1400,4 +1757,4 @@ class PDFImage {
   }
 }
 
-export { PDFImage };
+export { MIN_REDUCED_AREA, PDFImage };
