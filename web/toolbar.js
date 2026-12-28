@@ -42,6 +42,10 @@ import { internalOpt } from "./internal_evt.js";
  * @property {HTMLButtonElement} zoomOut - Button to zoom out the pages.
  * @property {HTMLButtonElement} editorFreeTextButton - Button to switch to
  *   FreeText editing.
+ * @property {HTMLButtonElement} [editorEraserButton] - Button to switch to
+ *   the eraser.
+ * @property {HTMLDivElement} [editorEraserParamsToolbar] - Container for the
+ *   options of the eraser.
  * @property {HTMLButtonElement} download - Button to download the document.
  */
 
