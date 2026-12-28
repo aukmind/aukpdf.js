@@ -44,6 +44,8 @@ import {
   getRGBA,
   makePathFromDrawOPS,
   PixelsPerInch,
+  trackTransform,
+  untrackTransform,
 } from "./display_utils.js";
 import {
   getShadingPattern,
@@ -795,12 +797,14 @@ class CanvasGraphics {
       this.compositeCtx = this.ctx;
       ({ canvas: this.transparentCanvas, context: this.ctx } =
         transparentCanvas);
+      trackTransform(this.ctx);
       this.ctx.save();
       // The transform can be applied before rendering, transferring it to
       // the new canvas.
       this.ctx.transform(...getCurrentTransform(this.compositeCtx));
     }
 
+    trackTransform(this.ctx);
     this.ctx.save();
     resetCtxToDefault(this.ctx);
     if (transform) {
@@ -920,6 +924,7 @@ class CanvasGraphics {
 
     this.current.activeSMask = null;
     this.ctx.restore();
+    untrackTransform(this.ctx);
 
     if (this.transparentCanvas) {
       this.ctx = this.compositeCtx;
@@ -3780,6 +3785,7 @@ class CanvasGraphics {
 
     // Since we created a new canvas that is just the size of the bounding box
     // we have to translate the group ctx.
+    trackTransform(groupCtx);
     groupCtx.translate(-offsetX, -offsetY);
     groupCtx.transform(...currentTransform);
 
@@ -3879,6 +3885,7 @@ class CanvasGraphics {
       // the parent canvas, see issue 7998.
       this.#convertGroupToGray(groupCtx);
     }
+    untrackTransform(groupCtx);
 
     this.ctx = ctx;
     // Turn off image smoothing to avoid sub pixel interpolation which can
@@ -4140,6 +4147,7 @@ class CanvasGraphics {
         }
         this.annotationCanvas.savedCtx = this.ctx;
         this.ctx = context;
+        trackTransform(this.ctx);
         this.ctx.save();
         this.ctx.setTransform(XY[0], 0, 0, -XY[1], 0, height * XY[1]);
 
@@ -4171,6 +4179,7 @@ class CanvasGraphics {
   endAnnotation(opIdx) {
     if (this.annotationCanvas) {
       this.ctx.restore();
+      untrackTransform(this.ctx);
       this.#drawFilter();
 
       this.ctx = this.annotationCanvas.savedCtx;

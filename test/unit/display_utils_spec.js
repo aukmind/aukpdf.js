@@ -16,13 +16,91 @@
 import {
   applyOpacity,
   findContrastColor,
+  getCurrentTransform,
   getRGB,
   getRGBA,
   relativeLuminance,
+  trackTransform,
+  untrackTransform,
 } from "../../src/display/display_utils.js";
 import { isNodeJS } from "../../src/shared/util.js";
 
 describe("display_utils", function () {
+  describe("trackTransform", function () {
+    // Like a canvas context, whose methods are the ones of the prototype.
+    class ContextMock {
+      m = [1, 0, 0, 1, 0, 0];
+
+      stack = [];
+
+      numCalls = 0;
+
+      save() {
+        this.stack.push(this.m);
+      }
+
+      restore() {
+        this.m = this.stack.pop() || this.m;
+      }
+
+      setTransform(...args) {
+        this.m = args;
+      }
+
+      getTransform() {
+        this.numCalls++;
+        const [a, b, c, d, e, f] = this.m;
+        return { a, b, c, d, e, f };
+      }
+    }
+
+    it("should follow all the changes of the transform", function () {
+      const ctx = new ContextMock();
+      ctx.save();
+      ctx.setTransform(2, 0, 0, 2, 10, 20);
+
+      trackTransform(ctx);
+      expect(ctx.numCalls).toEqual(1);
+      expect(getCurrentTransform(ctx)).toEqual([2, 0, 0, 2, 10, 20]);
+
+      ctx.save();
+      ctx.translate(5, 6);
+      expect(getCurrentTransform(ctx)).toEqual([2, 0, 0, 2, 20, 32]);
+      ctx.scale(3, -4);
+      expect(getCurrentTransform(ctx)).toEqual([6, 0, 0, -8, 20, 32]);
+      ctx.transform(0, 1, -1, 0, 1, 2);
+      expect(getCurrentTransform(ctx)).toEqual([0, -8, -6, 0, 26, 16]);
+      // The whole transform is always set.
+      expect(ctx.m).toEqual([0, -8, -6, 0, 26, 16]);
+      ctx.setTransform({ a: 1, b: 2, c: 3, d: 4, e: 5, f: 6 });
+      expect(getCurrentTransform(ctx)).toEqual([1, 2, 3, 4, 5, 6]);
+      ctx.resetTransform();
+      expect(getCurrentTransform(ctx)).toEqual([1, 0, 0, 1, 0, 0]);
+
+      ctx.restore();
+      expect(getCurrentTransform(ctx)).toEqual([2, 0, 0, 2, 10, 20]);
+      expect(ctx.numCalls).toEqual(1);
+
+      // Saved before the tracking.
+      ctx.restore();
+      expect(getCurrentTransform(ctx)).toEqual([1, 0, 0, 1, 0, 0]);
+    });
+
+    it("should leave the context as it was", function () {
+      const ctx = new ContextMock();
+      const save = (ctx.save = () => {});
+      trackTransform(ctx);
+      expect(ctx.save).not.toBe(save);
+      untrackTransform(ctx);
+
+      expect(ctx.save).toBe(save);
+      expect(ctx.restore).toBe(ContextMock.prototype.restore);
+      expect(Object.hasOwn(ctx, "scale")).toBeFalse();
+      ctx.setTransform(1, 2, 3, 4, 5, 6);
+      expect(getCurrentTransform(ctx)).toEqual([1, 2, 3, 4, 5, 6]);
+    });
+  });
+
   describe("getRGBA", function () {
     it("parses a 6-digit hex color as fully opaque", function () {
       expect(getRGBA("#ff0000")).toEqual([255, 0, 0, 1]);

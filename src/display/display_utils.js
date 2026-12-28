@@ -98,7 +98,101 @@ function getRGB(color) {
   return rgba.slice(0, 3);
 }
 
+// The transforms of the contexts passed to `trackTransform`.
+const trackedTransforms = new WeakMap();
+const untrackFunctions = new WeakMap();
+
+/**
+ * Follow the transform of a context, until `untrackTransform` is called, since
+ * `getTransform` is slow. In the meantime the canvas mustn't be resized.
+ *
+ * The whole transform is also set each time. Chrome multiplies the relative
+ * ones with 32-bit numbers, but not when it restores them in a new frame, hence
+ * the anti-aliasing would depend on the timing.
+ */
+function trackTransform(ctx) {
+  if (trackedTransforms.has(ctx)) {
+    return;
+  }
+  const { restore, save, setTransform } = ctx;
+  const stack = [];
+  const set = (a, b, c, d, e, f) => {
+    trackedTransforms.set(ctx, [a, b, c, d, e, f]);
+    setTransform.call(ctx, a, b, c, d, e, f);
+  };
+  const concat = (a, b, c, d, e, f) => {
+    const m = trackedTransforms.get(ctx);
+    set(
+      m[0] * a + m[2] * b,
+      m[1] * a + m[3] * b,
+      m[0] * c + m[2] * d,
+      m[1] * c + m[3] * d,
+      m[0] * e + m[2] * f + m[4],
+      m[1] * e + m[3] * f + m[5]
+    );
+  };
+  trackedTransforms.set(ctx, getCurrentTransform(ctx));
+
+  const methods = {
+    save() {
+      stack.push(trackedTransforms.get(ctx));
+      save.call(ctx);
+    },
+    restore() {
+      restore.call(ctx);
+      let transform = stack.pop();
+      if (!transform) {
+        // Saved before tracking the transform.
+        const { a, b, c, d, e, f } = ctx.getTransform();
+        transform = [a, b, c, d, e, f];
+      }
+      trackedTransforms.set(ctx, transform);
+    },
+    setTransform(a = 1, b = 0, c = 0, d = 1, e = 0, f = 0) {
+      if (typeof a === "object") {
+        ({ a, b, c, d, e, f } = a);
+      }
+      set(a, b, c, d, e, f);
+    },
+    resetTransform() {
+      set(1, 0, 0, 1, 0, 0);
+    },
+    transform: concat,
+    translate(x, y) {
+      concat(1, 0, 0, 1, x, y);
+    },
+    scale(x, y) {
+      concat(x, 0, 0, y, 0, 0);
+    },
+    rotate(angle) {
+      const cos = Math.cos(angle),
+        sin = Math.sin(angle);
+      concat(cos, sin, -sin, cos, 0, 0);
+    },
+  };
+  // Usually empty, since the methods are the ones of the prototype.
+  const ownMethods = Object.entries(ctx).filter(([name]) => name in methods);
+  Object.assign(ctx, methods);
+
+  untrackFunctions.set(ctx, () => {
+    for (const name in methods) {
+      delete ctx[name];
+    }
+    Object.assign(ctx, Object.fromEntries(ownMethods));
+  });
+}
+
+function untrackTransform(ctx) {
+  trackedTransforms.delete(ctx);
+  untrackFunctions.get(ctx)?.();
+  untrackFunctions.delete(ctx);
+}
+
 function getCurrentTransform(ctx) {
+  const transform = trackedTransforms.get(ctx);
+  if (transform) {
+    return transform.slice();
+  }
   const { a, b, c, d, e, f } = ctx.getTransform();
   return [a, b, c, d, e, f];
 }
@@ -353,5 +447,7 @@ export {
   PixelsPerInch,
   relativeLuminance,
   RenderingCancelledException,
+  trackTransform,
+  untrackTransform,
   yieldToEventLoop,
 };
