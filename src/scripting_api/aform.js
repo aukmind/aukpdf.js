@@ -49,15 +49,20 @@ class AForm {
   }
 
   #parseDate(cFormat, cDate) {
-    let date = null;
-    try {
-      date = Util.readDate(this.#util, cFormat, cDate);
-    } catch {}
-    if (date) {
-      return isNaN(date) ? null : date;
+    // Date.parse reads a date like 2020-01-05 as UTC and not as local time.
+    const formats = /^\d{4}-\d{2}-\d{2}$/.test(cDate)
+      ? [cFormat, "yyyy-mm-dd"]
+      : [cFormat];
+    for (const format of formats) {
+      try {
+        const date = Util.readDate(this.#util, format, cDate);
+        if (date) {
+          return isNaN(date) ? null : date;
+        }
+      } catch {}
     }
 
-    date = Date.parse(cDate);
+    const date = Date.parse(cDate);
     return isNaN(date) ? null : new Date(date);
   }
 

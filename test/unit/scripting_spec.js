@@ -3790,6 +3790,17 @@ describe("Scripting", function () {
       });
     });
 
+    describe("AFDate_FormatEx", function () {
+      it("should keep the day of an ISO date in every time zone", async () => {
+        const value = await myeval(`["2020-01-05", "2020-02-31"].map(value => {
+          globalThis.event = { value };
+          AFDate_FormatEx("mm/dd/yyyy");
+          return event.value;
+        })`);
+        expect(value).toEqual(["01/05/2020", "2020-02-31"]);
+      });
+    });
+
     describe("AFDate_KeystrokeEx", function () {
       it("should reject a date which doesn't exist", async () => {
         const refId = createSandboxWithField({
