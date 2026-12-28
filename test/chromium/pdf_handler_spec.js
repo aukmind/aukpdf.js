@@ -16,52 +16,160 @@
 import fs from "fs";
 import vm from "vm";
 
-const PDF_HANDLER_PATH = "extensions/chromium/pdfHandler.js";
-const pdfHandlerScript = new vm.Script(
-  fs.readFileSync(
-    new URL(`../../${PDF_HANDLER_PATH}`, import.meta.url),
-    "utf8"
-  ),
-  { filename: PDF_HANDLER_PATH, displayErrors: true }
-);
+const loadScript = name => {
+  const path = `extensions/chromium/${name}`;
+  return new vm.Script(
+    fs.readFileSync(new URL(`../../${path}`, import.meta.url), "utf8"),
+    { filename: path, displayErrors: true }
+  );
+};
+// In the order of background.js.
+const scripts = [
+  "pdf-opening-preference.js",
+  "preserve-referer.js",
+  "pdfHandler.js",
+  "extension-router.js",
+].map(loadScript);
 
 const EXTENSION_ID = "oemmndcbldboiebfnladdacbdfmadadm";
 
-// Evaluate pdfHandler.js in a minimal mock of the extension environment and
-// return its runtime.onMessage listener.
-function loadPdfHandler() {
-  let onMessageListener = null;
+// An extension event, on which the scripts add their listeners.
+class MockEvent {
+  listeners = [];
+
+  addListener(listener) {
+    this.listeners.push(listener);
+  }
+
+  dispatch(...args) {
+    for (const listener of this.listeners) {
+      listener(...args);
+    }
+  }
+}
+
+class MockStorageArea {
+  constructor(name, onChanged) {
+    this.name = name;
+    this.onChanged = onChanged;
+    this.data = {};
+  }
+
+  async get(key) {
+    return key in this.data ? { [key]: this.data[key] } : {};
+  }
+
+  async set(items) {
+    const changes = {};
+    for (const [key, newValue] of Object.entries(items)) {
+      if (this.data[key] !== newValue) {
+        changes[key] = { newValue };
+      }
+    }
+    Object.assign(this.data, items);
+    if (Object.keys(changes).length) {
+      this.onChanged.dispatch(changes, this.name);
+    }
+  }
+}
+
+// Evaluate the background scripts in a minimal mock of the extension
+// environment.
+function loadBackground({ local = {}, managed, sessionRules = [] } = {}) {
   const noop = () => {};
-  const sandbox = {
-    console: { error: noop, log: noop },
-    chrome: {
-      runtime: {
-        getURL: path => `chrome-extension://${EXTENSION_ID}/${path}`,
-        onMessage: {
-          addListener(listener) {
-            onMessageListener = listener;
-          },
-        },
-      },
-      storage: {
-        session: {
-          // Report the redirect rules as already registered for this session,
-          // which keeps the asynchronous initialization a no-op.
-          get: (defaults, callback) => callback({ hasPdfRedirector: true }),
-        },
-      },
-      webNavigation: { onBeforeNavigate: { addListener: noop } },
+  const timeouts = [];
+  const onChanged = new MockEvent();
+  const storage = { onChanged };
+  for (const name of ["local", "session", "sync"]) {
+    storage[name] = new MockStorageArea(name, onChanged);
+  }
+  Object.assign(storage.local.data, local);
+  storage.managed = { get: () => managed ?? Promise.resolve({}) };
+
+  const background = {
+    dynamicRules: [],
+    listeners: {},
+    sessionRules: new Map(sessionRules.map(rule => [rule.id, rule])),
+    storage,
+    updatedTabs: [],
+    // Let the pending promises settle.
+    settle: () =>
+      new Promise(resolve => {
+        setTimeout(resolve);
+      }),
+    runTimeouts() {
+      for (const callback of timeouts.splice(0)) {
+        callback();
+      }
     },
   };
-  pdfHandlerScript.runInNewContext(sandbox);
-  return onMessageListener;
+  const { listeners, sessionRules: rules } = background;
+  const createEvent = name => (listeners[name] = new MockEvent());
+
+  const sandbox = {
+    console: { error: noop, log: noop, warn: noop },
+    clearTimeout: noop,
+    location: { hostname: EXTENSION_ID },
+    Response: { redirect: url => url },
+    setTimeout: callback => timeouts.push(callback),
+    chrome: {
+      declarativeNetRequest: {
+        getDynamicRules: async () => background.dynamicRules,
+        async updateDynamicRules({ addRules }) {
+          background.dynamicRules = addRules;
+        },
+        async updateSessionRules({ removeRuleIds = [], addRules = [] }) {
+          const ids = new Set(rules.keys()).difference(new Set(removeRuleIds));
+          for (const { id, condition } of addRules) {
+            if (ids.has(id) || condition.responseHeaders?.length === 0) {
+              throw new Error("Invalid rule");
+            }
+          }
+          for (const id of removeRuleIds) {
+            rules.delete(id);
+          }
+          for (const rule of addRules) {
+            rules.set(rule.id, rule);
+          }
+        },
+      },
+      runtime: {
+        getURL: path =>
+          `chrome-extension://${EXTENSION_ID}/${path.replace(/^\//, "")}`,
+        onConnect: createEvent("connect"),
+        onMessage: createEvent("message"),
+      },
+      storage,
+      tabs: {
+        update: (tabId, { url }) => background.updatedTabs.push([tabId, url]),
+      },
+      webNavigation: {
+        onBeforeNavigate: createEvent("beforeNavigate"),
+        onErrorOccurred: createEvent("navigationError"),
+      },
+      webRequest: { onSendHeaders: createEvent("sendHeaders") },
+    },
+  };
+  sandbox.self = {
+    addEventListener: (name, listener) =>
+      createEvent(name).addListener(listener),
+  };
+  vm.createContext(sandbox);
+  for (const script of scripts) {
+    script.runInContext(sandbox);
+  }
+  return background;
 }
 
 function getParentOrigin(sender) {
   let response;
-  loadPdfHandler()({ action: "getParentOrigin" }, sender, value => {
-    response = value;
-  });
+  loadBackground().listeners.message.dispatch(
+    { action: "getParentOrigin" },
+    sender,
+    value => {
+      response = value;
+    }
+  );
   return response;
 }
 
