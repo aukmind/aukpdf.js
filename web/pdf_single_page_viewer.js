@@ -23,12 +23,18 @@ class PDFSinglePageViewer extends PDFViewer {
     this._spreadMode = SpreadMode.NONE;
   }
 
-  // eslint-disable-next-line accessor-pairs
+  get scrollMode() {
+    return super.scrollMode;
+  }
+
   set scrollMode(mode) {}
 
   _updateScrollMode() {}
 
-  // eslint-disable-next-line accessor-pairs
+  get spreadMode() {
+    return super.spreadMode;
+  }
+
   set spreadMode(mode) {}
 
   _updateSpreadMode() {}
