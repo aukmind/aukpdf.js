@@ -411,6 +411,16 @@ describe("stream", function () {
       }
     });
 
+    it("should keep a row with an unknown tag", function () {
+      const dict = new Dict();
+      dict.set("Predictor", 12);
+      dict.set("Columns", 2);
+
+      const input = new Stream(new Uint8Array([0, 1, 2, 9, 3, 4, 2, 1, 1]));
+      const stream = new PredictorStream(input, /* length = */ 9, dict);
+      expect(stream.getBytes()).toEqual(new Uint8Array([1, 2, 3, 4, 4, 5]));
+    });
+
     it("should not allocate the size of a row before reading it", function () {
       const dict = new Dict();
       dict.set("Predictor", 12);

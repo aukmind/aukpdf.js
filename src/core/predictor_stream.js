@@ -13,9 +13,9 @@
  * limitations under the License.
  */
 
+import { FormatError, info } from "../shared/util.js";
 import { DecodeStream } from "./decode_stream.js";
 import { Dict } from "./primitives.js";
-import { FormatError } from "../shared/util.js";
 
 class PredictorStream extends DecodeStream {
   constructor(str, maybeLength, params) {
@@ -162,11 +162,6 @@ class PredictorStream extends DecodeStream {
       up,
       c;
     switch (predictor) {
-      case 0:
-        for (i = 0; i < rowBytes; ++i) {
-          buffer[j++] = rawBytes[i];
-        }
-        break;
       case 1:
         for (i = 0; i < pixBytes; ++i) {
           buffer[j++] = rawBytes[i];
@@ -229,7 +224,10 @@ class PredictorStream extends DecodeStream {
         }
         break;
       default:
-        throw new FormatError(`Unsupported predictor: ${predictor}`);
+        if (predictor !== 0) {
+          info(`Unsupported predictor: ${predictor}`);
+        }
+        buffer.set(rawBytes, bufferLength);
     }
     this.bufferLength += rowBytes;
   }
