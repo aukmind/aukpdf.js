@@ -120,7 +120,7 @@ async function refreshIndex() {
 
   let response;
   try {
-    console.log(`Fetching per-test index from ${PER_TEST_INDEX_URL} ...`);
+    console.error(`Fetching per-test index from ${PER_TEST_INDEX_URL} ...`);
     response = await fetch(PER_TEST_INDEX_URL, { headers });
   } catch (error) {
     fallbackOrFail(error.message);
@@ -128,7 +128,7 @@ async function refreshIndex() {
   }
 
   if (response.status === 304) {
-    console.log("Per-test index is up to date.");
+    console.error("Per-test index is up to date.");
     return;
   }
   if (!response.ok) {
@@ -174,7 +174,7 @@ async function refreshIndex() {
     fallbackOrFail(error.message);
     return;
   }
-  console.log(`Per-test index updated (${serialized.length} bytes).`);
+  console.error(`Per-test index updated (${serialized.length} bytes).`);
 }
 
 await refreshIndex();
