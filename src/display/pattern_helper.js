@@ -17,6 +17,7 @@ import {
   BBOX_INIT,
   FormatError,
   info,
+  transformedRectBoundingBox,
   unreachable,
   Util,
 } from "../shared/util.js";
@@ -653,7 +654,7 @@ class TilingPattern {
   updatePatternDims(clippedBBox, dims) {
     // Two diagonal corners aren't enough when the pattern matrix is rotated.
     const bbox = BBOX_INIT.slice();
-    Util.transformedRectBoundingBox(
+    transformedRectBoundingBox(
       clippedBBox[0],
       clippedBBox[1],
       clippedBBox[2],
@@ -977,7 +978,7 @@ class TilingPattern {
     const bboxHeight = y1 - y0;
     const clip = new Path2D();
     clip.rect(x0, y0, bboxWidth, bboxHeight);
-    Util.transformedRectBoundingBox(
+    transformedRectBoundingBox(
       x0,
       y0,
       x1,

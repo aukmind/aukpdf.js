@@ -15,7 +15,7 @@
 
 /** @typedef {import("./page_viewport").PageViewport} PageViewport */
 
-import { BBOX_INIT, Util } from "../shared/util.js";
+import { BBOX_INIT, transformedRectBoundingBox, Util } from "../shared/util.js";
 
 const BBOX_EPSILON = 1e-6;
 
@@ -110,7 +110,7 @@ class OperatorBBoxes {
     const scaleX = (x1 - x0 || 1) / 256;
     const scaleY = (y1 - y0 || 1) / 256;
     const bbox = BBOX_INIT.slice();
-    Util.transformedRectBoundingBox(
+    transformedRectBoundingBox(
       x0 + data[offset] * scaleX,
       y0 + data[offset + 1] * scaleY,
       x0 + (data[offset + 2] + 1) * scaleX,
@@ -157,7 +157,7 @@ class OperatorBBoxes {
    */
   getFilter(viewport, rect) {
     const bbox = BBOX_INIT.slice();
-    Util.transformedRectBoundingBox(
+    transformedRectBoundingBox(
       rect[0] - AREA_PADDING,
       rect[1] - AREA_PADDING,
       rect[2] + AREA_PADDING,

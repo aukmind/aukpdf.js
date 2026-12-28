@@ -18,6 +18,7 @@ import {
   FONT_IDENTITY_MATRIX,
   OPS,
   TextRenderingMode,
+  transformedRectBoundingBox,
   Util,
   warn,
 } from "../shared/util.js";
@@ -128,7 +129,7 @@ function unionBBox(boxes, target, source) {
 function transformRect(x0, y0, x1, y1, matrix, output) {
   output[0] = output[1] = Infinity;
   output[2] = output[3] = -Infinity;
-  Util.transformedRectBoundingBox(x0, y0, x1, y1, matrix, output);
+  transformedRectBoundingBox(x0, y0, x1, y1, matrix, output);
   return isValidBBox(output);
 }
 
@@ -854,14 +855,7 @@ class OperatorListBBoxTracker {
           if (axisAligned) {
             Util.rectBoundingBox(x0, y0, x1, y1, runBBox);
           } else {
-            Util.transformedRectBoundingBox(
-              x0,
-              y0,
-              x1,
-              y1,
-              baseTransform,
-              runBBox
-            );
+            transformedRectBoundingBox(x0, y0, x1, y1, baseTransform, runBBox);
           }
         }
       }
@@ -960,7 +954,7 @@ class OperatorListBBoxTracker {
     const { ctm } = this.#state;
     const bbox = BBOX_INIT.slice();
     for (const { transform } of images || []) {
-      Util.transformedRectBoundingBox(
+      transformedRectBoundingBox(
         0,
         0,
         1,
@@ -981,7 +975,7 @@ class OperatorListBBoxTracker {
       const y = positions[i + 1];
       transform[4] = ctm[0] * x + ctm[2] * y + ctm[4];
       transform[5] = ctm[1] * x + ctm[3] * y + ctm[5];
-      Util.transformedRectBoundingBox(0, 0, 1, 1, transform, bbox);
+      transformedRectBoundingBox(0, 0, 1, 1, transform, bbox);
     }
     return isValidBBox(bbox) ? bbox : null;
   }

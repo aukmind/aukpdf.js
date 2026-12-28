@@ -31,6 +31,7 @@ import {
   OPS,
   shadow,
   TextRenderingMode,
+  transformedRectBoundingBox,
   unreachable,
   Util,
   warn,
@@ -979,11 +980,7 @@ class CanvasGraphics {
       return;
     }
     let box = F32_BBOX_INIT.slice();
-    Util.transformedRectBoundingBox(
-      ...rect,
-      getCurrentTransform(this.ctx),
-      box
-    );
+    transformedRectBoundingBox(...rect, getCurrentTransform(this.ctx), box);
     box = Util.intersect(box, this.current.clipBox);
     for (let i = this.#groupStackMeta.length - 1; i >= 0 && box; i--) {
       const meta = this.#groupStackMeta[i];
@@ -1272,7 +1269,7 @@ class CanvasGraphics {
     ]);
     maskToCanvas = Util.transform(maskToCanvas, [1, 0, 0, 1, 0, -height]);
     const minMax = F32_BBOX_INIT.slice();
-    Util.transformedRectBoundingBox(0, 0, width, height, maskToCanvas, minMax);
+    transformedRectBoundingBox(0, 0, width, height, maskToCanvas, minMax);
     // Round the edges like for the other shapes, except for the cached masks
     // whose size can't depend on the position.
     const [minX, minY, maxX, maxY] = cache ? minMax : minMax.map(Math.round);
@@ -2412,7 +2409,7 @@ class CanvasGraphics {
         return null;
       }
       let box = [Infinity, Infinity, -Infinity, -Infinity];
-      Util.transformedRectBoundingBox(x0, y0, x2, y2, transform, box);
+      transformedRectBoundingBox(x0, y0, x2, y2, transform, box);
       let [left, top, right, bottom] = box;
       const width = right - left,
         height = bottom - top;
@@ -2422,7 +2419,7 @@ class CanvasGraphics {
         [top, bottom] = snapToPixels(top, bottom);
       }
       box = [Infinity, Infinity, -Infinity, -Infinity];
-      Util.transformedRectBoundingBox(left, top, right, bottom, inverse, box);
+      transformedRectBoundingBox(left, top, right, bottom, inverse, box);
       // Keep the direction, since it can make a hole in another rectangle.
       const isReversed = (x1 - x0) * (y2 - y1) < (y1 - y0) * (x2 - x1);
       const [minX, minY, maxX, maxY] = box;
@@ -2462,7 +2459,7 @@ class CanvasGraphics {
     ) {
       path = this.#snapRectangles(data[0]) || path;
     }
-    Util.transformedRectBoundingBox(
+    transformedRectBoundingBox(
       minMax[0],
       minMax[1],
       minMax[2],
@@ -3488,7 +3485,7 @@ class CanvasGraphics {
     if (inv) {
       const { width, height } = ctx.canvas;
       const minMax = F32_BBOX_INIT.slice();
-      Util.transformedRectBoundingBox(0, 0, width, height, inv, minMax);
+      transformedRectBoundingBox(0, 0, width, height, inv, minMax);
       const [x0, y0, x1, y1] = minMax;
 
       this.ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
@@ -3603,7 +3600,7 @@ class CanvasGraphics {
     if (group.bbox) {
       bounds = F32_BBOX_INIT.slice();
       const [x0, y0, x1, y1] = group.bbox;
-      Util.transformedRectBoundingBox(
+      transformedRectBoundingBox(
         x0,
         y0,
         x1,
@@ -3800,7 +3797,7 @@ class CanvasGraphics {
       this.ctx.save();
       this.ctx.setTransform(...currentMtx);
       const dirtyBox = F32_BBOX_INIT.slice();
-      Util.transformedRectBoundingBox(
+      transformedRectBoundingBox(
         0,
         0,
         groupCtx.canvas.width,
@@ -4475,14 +4472,7 @@ class CanvasGraphics {
       transform = Util.transform(transform, matrix);
     }
     this.ctx.clip(clip);
-    Util.transformedRectBoundingBox(
-      x0,
-      y0,
-      x1,
-      y1,
-      transform,
-      this.current.minMax
-    );
+    transformedRectBoundingBox(x0, y0, x1, y1, transform, this.current.minMax);
     this.current.updateClipFromPath();
   }
 

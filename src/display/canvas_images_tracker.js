@@ -13,7 +13,12 @@
  * limitations under the License.
  */
 
-import { BBOX_INIT, FeatureTest, Util } from "../shared/util.js";
+import {
+  BBOX_INIT,
+  FeatureTest,
+  transformedRectBoundingBox,
+  Util,
+} from "../shared/util.js";
 import { getCurrentTransform } from "./display_utils.js";
 
 /**
@@ -48,7 +53,7 @@ class CanvasImagesTracker {
     let coords;
 
     const bbox = BBOX_INIT.slice();
-    Util.transformedRectBoundingBox(0, -height, width, 0, transform, bbox);
+    transformedRectBoundingBox(0, -height, width, 0, transform, bbox);
 
     const finalBBox = Util.intersect(clipBox, bbox);
     if (!finalBBox) {

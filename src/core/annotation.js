@@ -33,6 +33,7 @@ import {
   OPS,
   RenderingIntentFlag,
   shadow,
+  transformedRectBoundingBox,
   unreachable,
   Util,
   warn,
@@ -702,7 +703,7 @@ function getQuadPoints(dict, rect) {
 function getTransformMatrix(rect, bbox, matrix) {
   // 12.5.5: Algorithm: Appearance streams
   const minMax = F32_BBOX_INIT.slice();
-  Util.transformedRectBoundingBox(
+  transformedRectBoundingBox(
     bbox[0],
     bbox[1],
     bbox[2],

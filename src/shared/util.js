@@ -720,6 +720,47 @@ class FeatureTest {
   }
 }
 
+// Applies the transform to the rectangle and finds the minimum axially
+// aligned bounding box.
+function transformedRectBoundingBox(x0, y0, x1, y1, transform, minMax) {
+  const m0 = transform[0];
+  const m1 = transform[1];
+  const m2 = transform[2];
+  const m3 = transform[3];
+  const m4 = transform[4];
+  const m5 = transform[5];
+
+  let a0 = m0 * x0 + m4;
+  let a2 = a0;
+  let a1 = m0 * x1 + m4;
+  let a3 = a1;
+  let b0 = m3 * y0 + m5;
+  let b2 = b0;
+  let b1 = m3 * y1 + m5;
+  let b3 = b1;
+
+  if (m1 !== 0 || m2 !== 0) {
+    // Non-scaling matrix: shouldn't be frequent.
+    const m1x0 = m1 * x0;
+    const m1x1 = m1 * x1;
+    const m2y0 = m2 * y0;
+    const m2y1 = m2 * y1;
+    a0 += m2y0;
+    a3 += m2y0;
+    a1 += m2y1;
+    a2 += m2y1;
+    b0 += m1x0;
+    b3 += m1x0;
+    b1 += m1x1;
+    b2 += m1x1;
+  }
+
+  minMax[0] = Math.min(minMax[0], a0, a1, Math.min(a2, a3));
+  minMax[1] = Math.min(minMax[1], b0, b1, Math.min(b2, b3));
+  minMax[2] = Math.max(minMax[2], a0, a1, Math.max(a2, a3));
+  minMax[3] = Math.max(minMax[3], b0, b1, Math.max(b2, b3));
+}
+
 class Util {
   static get hexNums() {
     return shadow(
@@ -806,51 +847,10 @@ class Util {
     p[1] = (-p0 * m[1] + p1 * m[0] + m[4] * m[1] - m[5] * m[0]) / d;
   }
 
-  // Applies the transform to the rectangle and finds the minimum axially
-  // aligned bounding box.
-  static transformedRectBoundingBox(x0, y0, x1, y1, transform, minMax) {
-    const m0 = transform[0];
-    const m1 = transform[1];
-    const m2 = transform[2];
-    const m3 = transform[3];
-    const m4 = transform[4];
-    const m5 = transform[5];
-
-    let a0 = m0 * x0 + m4;
-    let a2 = a0;
-    let a1 = m0 * x1 + m4;
-    let a3 = a1;
-    let b0 = m3 * y0 + m5;
-    let b2 = b0;
-    let b1 = m3 * y1 + m5;
-    let b3 = b1;
-
-    if (m1 !== 0 || m2 !== 0) {
-      // Non-scaling matrix: shouldn't be frequent.
-      const m1x0 = m1 * x0;
-      const m1x1 = m1 * x1;
-      const m2y0 = m2 * y0;
-      const m2y1 = m2 * y1;
-      a0 += m2y0;
-      a3 += m2y0;
-      a1 += m2y1;
-      a2 += m2y1;
-      b0 += m1x0;
-      b3 += m1x0;
-      b1 += m1x1;
-      b2 += m1x1;
-    }
-
-    minMax[0] = Math.min(minMax[0], a0, a1, Math.min(a2, a3));
-    minMax[1] = Math.min(minMax[1], b0, b1, Math.min(b2, b3));
-    minMax[2] = Math.max(minMax[2], a0, a1, Math.max(a2, a3));
-    minMax[3] = Math.max(minMax[3], b0, b1, Math.max(b2, b3));
-  }
-
   // Unused here, but part of the public API.
   static axialAlignedBoundingBox(rect, transform, output) {
     const [x0, y0, x1, y1] = rect;
-    Util.transformedRectBoundingBox(x0, y0, x1, y1, transform, output);
+    transformedRectBoundingBox(x0, y0, x1, y1, transform, output);
   }
 
   static inverseTransform(m) {
@@ -1250,6 +1250,7 @@ export {
   stripPath,
   SVG_NS,
   TextRenderingMode,
+  transformedRectBoundingBox,
   UnknownErrorException,
   unreachable,
   updateUrlHash,

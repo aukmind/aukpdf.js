@@ -19,6 +19,7 @@ import {
   ImageKind,
   OPS,
   RenderingIntentFlag,
+  transformedRectBoundingBox,
   Util,
   warn,
 } from "../shared/util.js";
@@ -523,7 +524,7 @@ addState(
 
     if (minMax) {
       const newBBox = F32_BBOX_INIT.slice();
-      Util.transformedRectBoundingBox(
+      transformedRectBoundingBox(
         minMax[0],
         minMax[1],
         minMax[2],

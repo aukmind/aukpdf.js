@@ -13,7 +13,12 @@
  * limitations under the License.
  */
 
-import { BBOX_INIT, makeMap, stringToBytes, Util } from "../shared/util.js";
+import {
+  BBOX_INIT,
+  makeMap,
+  stringToBytes,
+  transformedRectBoundingBox,
+} from "../shared/util.js";
 import { createCmapTable, createNameTable, createPostTable } from "./fonts.js";
 import {
   getJoiningForms,
@@ -347,7 +352,7 @@ function getAscentRatio(
     // FontBBox (bug 1245391).
     const bounds = BBOX_INIT.slice();
     const [x0, y0, x1, y1] = glyphBBox ?? bbox;
-    Util.transformedRectBoundingBox(x0, y0, x1, y1, fontMatrix, bounds);
+    transformedRectBoundingBox(x0, y0, x1, y1, fontMatrix, bounds);
     bbox = bounds;
   }
   const [, yMin, , yMax] = bbox;
