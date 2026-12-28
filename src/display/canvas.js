@@ -2402,8 +2402,7 @@ class CanvasGraphics {
    * @returns {Path2D | null} - null if there's something else than rectangles,
    *   or if a hole would hide the edge of a thin frame.
    */
-  #snapRectangles(data, isEvenOdd = false, isClip = false) {
-    const transform = getCurrentTransform(this.ctx);
+  #snapRectangles(data, transform, isEvenOdd = false, isClip = false) {
     const [a, b, c, d] = transform;
     const isAligned = (b === 0 && c === 0) || (a === 0 && d === 0);
     if (!isAligned || !data || data.length % 13 !== 0) {
@@ -2492,6 +2491,7 @@ class CanvasGraphics {
         (op === OPS.fill || op === OPS.eoFill) && hasOnlyLines(data[0]);
       this._pathCache.set(opIdx, path);
     }
+    const transform = getCurrentTransform(this.ctx);
     let snappedPath = null;
     if (
       !path.isLine &&
@@ -2501,14 +2501,14 @@ class CanvasGraphics {
     ) {
       const isEvenOdd = op === OPS.eoFill || this.pendingClip === EO_CLIP;
       const isClip = op === OPS.endPath;
-      snappedPath = this.#snapRectangles(data[0], isEvenOdd, isClip);
+      snappedPath = this.#snapRectangles(data[0], transform, isEvenOdd, isClip);
     }
     transformedRectBoundingBox(
       minMax[0],
       minMax[1],
       minMax[2],
       minMax[3],
-      getCurrentTransform(this.ctx),
+      transform,
       this.current.minMax
     );
 
@@ -2534,10 +2534,9 @@ class CanvasGraphics {
 
     if (snappedPath) {
       const { ctx } = this;
-      const savedTransform = ctx.getTransform();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       this[op](opIdx, snappedPath);
-      ctx.setTransform(savedTransform);
+      ctx.setTransform(...transform);
       return;
     }
     this[op](opIdx, path);
@@ -4419,9 +4418,9 @@ class CanvasGraphics {
       return;
     }
     const started = this.#beginKnockoutElement(this.current.fillAlpha);
-    const data = getRectangleOps(0, 0, 1, 1);
-    const path = this.#snapRectangles(data);
     const { ctx } = this;
+    const data = getRectangleOps(0, 0, 1, 1);
+    const path = this.#snapRectangles(data, getCurrentTransform(ctx));
     ctx.save();
     if (path) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -4480,23 +4479,34 @@ class CanvasGraphics {
 
   _clipRect(x0, y0, x1, y1, matrix = null) {
     const { ctx, current } = this;
-    const savedTransform = ctx.getTransform();
+    const savedTransform = getCurrentTransform(ctx);
+    let transform = savedTransform;
     if (matrix) {
       ctx.transform(...matrix);
+      transform = getCurrentTransform(ctx);
     }
-    const box = F32_BBOX_INIT.slice();
-    transformedRectBoundingBox(x0, y0, x1, y1, getCurrentTransform(ctx), box);
+    const box = current.minMax;
+    box.set(F32_BBOX_INIT);
+    transformedRectBoundingBox(x0, y0, x1, y1, transform, box);
     const isThin = box[2] - box[0] < 1 || box[3] - box[1] < 1;
-    const data = getRectangleOps(x0, y0, x1, y1);
-    const path =
+    let path =
       isThin &&
-      this.#snapRectangles(data, /* isEvenOdd = */ false, /* isClip = */ true);
+      this.#snapRectangles(
+        getRectangleOps(x0, y0, x1, y1),
+        transform,
+        /* isEvenOdd = */ false,
+        /* isClip = */ true
+      );
     if (path) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
+    } else {
+      path = new Path2D();
+      path.rect(x0, y0, x1 - x0, y1 - y0);
     }
-    ctx.clip(path || makePathFromDrawOPS(data));
-    ctx.setTransform(savedTransform);
-    current.minMax.set(box);
+    ctx.clip(path);
+    if (isThin || matrix) {
+      ctx.setTransform(...savedTransform);
+    }
     current.updateClipFromPath();
   }
 
