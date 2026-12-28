@@ -26,6 +26,7 @@ import {
   getSerialized,
   kbDelete,
   kbRedo,
+  kbSelectAll,
   kbUndo,
   loadAndWait,
   scrollIntoView,
@@ -299,6 +300,28 @@ describe("Eraser", () => {
           expect(path.height)
             .withContext(`In ${browserName}`)
             .toBeGreaterThan(10 * path.width);
+        })
+      );
+    });
+
+    it("must not show the toolbar of a selected drawing", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await drawLine(page);
+          const toolbarSelector = `${inkSelector} .editToolbar:not(.hidden)`;
+          await page.waitForSelector(toolbarSelector, { visible: true });
+          await switchToEraser(page);
+          await kbSelectAll(page);
+          await page.waitForSelector(`${inkSelector}.selectedEditor`);
+          await page.waitForSelector(toolbarSelector);
+          expect(
+            await page.$eval(
+              toolbarSelector,
+              el => getComputedStyle(el).display
+            )
+          )
+            .withContext(`In ${browserName}`)
+            .toEqual("none");
         })
       );
     });
