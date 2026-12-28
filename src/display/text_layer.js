@@ -120,6 +120,8 @@ class TextLayer {
 
   static #minFontSize = null;
 
+  static #textZoom = 1;
+
   static #pendingTextLayers = new Set();
 
   /**
@@ -467,7 +469,7 @@ class TextLayer {
     // Increase the CSS font size to compensate for the browser minimum and
     // undo the multiplier in the span transform.
     const fontSizeScale = TextLayer.#minFontSize;
-    divStyle.fontSize = `${fontSize * fontSizeScale}px`;
+    divStyle.fontSize = `${(fontSize * fontSizeScale) / TextLayer.#textZoom}px`;
     divStyle.fontFamily = fontFamily;
     if (hasTextLayerFont && geom.textLayerLigature) {
       divStyle.fontFeatureSettings = `"${geom.textLayerLigature}"`;
@@ -688,6 +690,9 @@ class TextLayer {
     // the height matches the line height (which, when set to 1,
     // matches the actual font size).
     this.#minFontSize = div.getBoundingClientRect().height;
+    // The browser can also enlarge all text, e.g. to follow the OS setting.
+    div.style.fontSize = "100px";
+    this.#textZoom = div.getBoundingClientRect().height / 100;
     div.remove();
   }
 

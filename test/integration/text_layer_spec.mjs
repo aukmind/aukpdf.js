@@ -1827,17 +1827,17 @@ describe("Text layer", () => {
     });
   });
 
-  describeFirefoxOnly("when the browser enforces a minimum font size", () => {
+  describeFirefoxOnly("when the browser changes the font size", () => {
     let browser;
     let page;
 
-    beforeEach(async () => {
+    async function start(extraPrefsFirefox) {
       // Only testing in Firefox because, while Chrome has a setting similar to
       // font.minimum-size.x-western, it is not exposed through its API.
       browser = await startBrowser({
         browserName: "firefox",
         startUrl: "",
-        extraPrefsFirefox: { "font.minimum-size.x-western": 40 },
+        extraPrefsFirefox,
       });
       page = await browser.newPage();
       await page.goto(
@@ -1848,13 +1848,13 @@ describe("Text layer", () => {
         `.page[data-page-number = "1"] .endOfContent`,
         { timeout: 0 }
       );
-    }, DEDICATED_BROWSER_TIMEOUT);
+    }
 
     afterEach(async () => {
       await closeDedicatedBrowser(browser, page);
     }, DEDICATED_BROWSER_TIMEOUT);
 
-    dedicatedBrowserTest("renders spans with the right size", async () => {
+    async function checkSize() {
       const rect = await getSpanRectFromText(
         page,
         1,
@@ -1866,7 +1866,26 @@ describe("Text layer", () => {
 
       expect(getPercentDiff(rect.width, 315)).toBeLessThan(0.03);
       expect(getPercentDiff(rect.height, 12)).toBeLessThan(0.03);
-    });
+    }
+
+    dedicatedBrowserTest(
+      "renders spans with the right size, with a minimum font size",
+      async () => {
+        await start({ "font.minimum-size.x-western": 40 });
+        await checkSize();
+      }
+    );
+
+    dedicatedBrowserTest(
+      "renders spans with the right size, with larger text (issue 16164)",
+      async () => {
+        await start({
+          "browser.display.os-zoom-behavior": 2,
+          "ui.textScaleFactor": 128,
+        });
+        await checkSize();
+      }
+    );
   });
 
   it("keeps auto-closed marked content at the text layer root (bug 1898053)", async () => {
