@@ -1286,6 +1286,54 @@ describe("XFAFactory", function () {
     ]);
   });
 
+  it("should use the nested page sets after the page areas", async () => {
+    const occur = '<occur max="1"/>';
+    const factory = createFactory(`
+      <pageSet>
+        ${createPageArea("a", [20], occur)}
+        <pageSet>${occur}${createPageArea("b", [20], occur)}</pageSet>
+        <pageSet>${createPageArea("c", [20])}</pageSet>
+      </pageSet>
+      ${["1", "2", "3", "4"].map(text => createDraw(text)).join("")}`);
+
+    expect(await getLayout(factory)).toEqual(["a{1}", "b{2}", "c{3}", "c{4}"]);
+  });
+
+  it("should choose the page areas from the page number", async () => {
+    const getPageArea = (name, attributes) =>
+      createPageArea(name, [20], "", attributes);
+    const draws = ["1", "2", "3"].map(text => createDraw(text)).join("");
+
+    for (const [relation, pageAreas, expected] of [
+      [
+        "duplexPaginated",
+        getPageArea("odd", 'oddOrEven="odd"') +
+          getPageArea("blank", 'oddOrEven="even" blankOrNotBlank="blank"') +
+          getPageArea("even", 'oddOrEven="even"'),
+        ["odd{1}", "even{2}", "odd{3}"],
+      ],
+      [
+        "simplexPaginated",
+        getPageArea("rest", 'pagePosition="rest"') +
+          getPageArea("first", 'pagePosition="first"'),
+        ["first{1}", "rest{2}", "rest{3}"],
+      ],
+      // Only a nested page set.
+      [
+        "duplexPaginated",
+        `<pageSet><occur max="1"/>
+           ${createPageArea("a", [20], '<occur max="1"/>')}
+         </pageSet>`,
+        ["a{1}", "a{2}", "a{3}"],
+      ],
+    ]) {
+      const factory = createFactory(
+        `<pageSet relation="${relation}">${pageAreas}</pageSet>${draws}`
+      );
+      expect(await getLayout(factory)).toEqual(expected);
+    }
+  });
+
   it("should support the overflow attributes of a break element", async () => {
     const factory = createFactory(`
       <pageSet>${createPageArea("a")}${createPageArea("b")}</pageSet>

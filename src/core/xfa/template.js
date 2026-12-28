@@ -4328,7 +4328,10 @@ class PageSet extends XFAObject {
       pageSetIndex: -1,
     };
 
-    if (this.relation === "orderedOccurrence") {
+    if (
+      this.relation === "orderedOccurrence" ||
+      this.pageArea.children.length === 0
+    ) {
       if (this[$extra].pageIndex + 1 < this.pageArea.children.length) {
         this[$extra].pageIndex += 1;
         const pageArea = this.pageArea.children[this[$extra].pageIndex];
@@ -4359,28 +4362,27 @@ class PageSet extends XFAObject {
       delete this[$extra];
       return this[$getNextPage]();
     }
-    const pageNumber = this[$getTemplateRoot]()[$extra].pageNumber;
+    const { pageNumber } = this[$getTemplateRoot]()[$extra];
     const parity = pageNumber % 2 === 0 ? "even" : "odd";
-    const position = pageNumber === 0 ? "first" : "rest";
-
-    let page = this.pageArea.children.find(
-      p => p.oddOrEven === parity && p.pagePosition === position
+    const position = pageNumber === 1 ? "first" : "rest";
+    const isAllowed = (value, wanted) => value === "any" || value === wanted;
+    const pageAreas = this.pageArea.children.filter(
+      p =>
+        isAllowed(p.oddOrEven, parity) &&
+        isAllowed(p.pagePosition, position) &&
+        p.blankOrNotBlank !== "blank"
     );
-    if (page) {
-      return page;
-    }
 
-    page = this.pageArea.children.find(
-      p => p.oddOrEven === "any" && p.pagePosition === position
+    // The position is more specific than the parity.
+    return (
+      pageAreas.find(
+        p => p.pagePosition === position && p.oddOrEven === parity
+      ) ||
+      pageAreas.find(p => p.pagePosition === position) ||
+      pageAreas.find(p => p.oddOrEven === parity) ||
+      pageAreas[0] ||
+      this.pageArea.children[0]
     );
-    if (page) {
-      return page;
-    }
-
-    page = this.pageArea.children.find(
-      p => p.oddOrEven === "any" && p.pagePosition === "any"
-    );
-    return page ?? this.pageArea.children[0];
   }
 }
 
@@ -5599,9 +5601,6 @@ class Template extends XFAObject {
       currentPageArea: null,
       noLayoutFailure: false,
       pageNumber: 1,
-      pagePosition: "first",
-      oddOrEven: "odd",
-      blankOrNotBlank: "nonBlank",
       paraStack: [],
       ids: new Map(),
     };
@@ -5624,15 +5623,7 @@ class Template extends XFAObject {
       children: [],
     };
 
-    // The first page area can be in a nested page set.
-    let pageSet = root.pageSet;
-    while (pageSet.pageArea.children.length === 0) {
-      pageSet[$extra] = { numberOfUse: 1, pageIndex: -1, pageSetIndex: 0 };
-      pageSet = pageSet.pageSet.children[0];
-    }
-    pageSet[$extra] = { numberOfUse: 1, pageIndex: 0, pageSetIndex: 0 };
-    let pageArea = pageSet.pageArea.children[0];
-    pageArea[$extra] = { numberOfUse: 1 };
+    let pageArea = root.pageSet[$getNextPage]();
 
     let targetPageArea;
     let leader = null;
