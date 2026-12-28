@@ -275,7 +275,17 @@ class Toolbar {
         }
       });
     }
-    this.#opts.container.addEventListener("keydown", moveFocus);
+    // After a mouse click the arrow keys still turn the pages. Checked here,
+    // since a key press makes any focused button match `:focus-visible`.
+    let isKeyboardFocus = false;
+    this.#opts.container.addEventListener("focusin", ({ target }) => {
+      isKeyboardFocus = target.matches(":focus-visible");
+    });
+    this.#opts.container.addEventListener("keydown", evt => {
+      if (isKeyboardFocus) {
+        moveFocus(evt);
+      }
+    });
 
     // The non-button elements within the toolbar.
     pageNumber.addEventListener("click", function () {

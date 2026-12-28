@@ -3746,6 +3746,31 @@ describe("PDF viewer", () => {
       );
     });
 
+    it("must turn the page with the arrow keys after a click on a button", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const waitForPage = number =>
+            page.waitForFunction(
+              n => window.PDFViewerApplication.page === n,
+              {},
+              number
+            );
+          await waitAndClick(page, "#next");
+          await waitForPage(2);
+          await page.keyboard.press("ArrowRight");
+          await waitForPage(3);
+          await page.keyboard.press("ArrowLeft");
+          await waitForPage(2);
+          expect(await page.evaluate(() => document.activeElement.id))
+            .withContext(`In ${browserName}`)
+            .toEqual("next");
+        },
+        { zoom: "page-fit" }
+      );
+    });
+
     it("must use the same font size everywhere (issue 16024)", async () => {
       await withPages(
         "empty.pdf",
