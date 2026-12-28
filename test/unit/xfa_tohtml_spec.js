@@ -1888,6 +1888,33 @@ describe("XFAFactory", function () {
     expect(convertTiffToBmp(createTiff({ 256: 1, 259: 7 }, [0]))).toBeNull();
   });
 
+  it("should not fail on the images it cannot show", async () => {
+    const getValue = content =>
+      `<value><image contentType="image/png">${content}</image></value>`;
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <draw w="50pt" h="20pt">${getValue("!!!!")}</draw>
+      <field w="10pt" h="10pt">
+        <ui><textEdit/></ui>
+        ${getValue("AAAA")}
+      </field>
+      ${createDraw("foo")}`);
+
+    expect(await getLayout(factory)).toEqual(["a{foo}"]);
+  });
+
+  it("should show the image of a field without an ui", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <field w="10pt" h="10pt">
+        <value><image contentType="image/png">AAAA</image></value>
+      </field>`);
+
+    const pages = await factory._createPagesHelper();
+    expect(searchHtmlNode(pages, "name", "img")).not.toBeNull();
+    expect(searchHtmlNode(pages, "name", "input")).toBeNull();
+  });
+
   it("should restore the saved state of a form", async () => {
     const field = (name, extra = "") => `
       <field name="${name}" w="100pt" h="10pt">

@@ -2886,6 +2886,11 @@ class Field extends XFAObject {
       // way to guess the correct ui type.
       switch (this.items.children.length) {
         case 0:
+          if (this.value?.image) {
+            node = new ImageEdit({ data: "embed" });
+            this.ui.imageEdit = node;
+            break;
+          }
           node = new TextEdit({});
           this.ui.textEdit = node;
           break;
@@ -3106,7 +3111,7 @@ class Field extends XFAObject {
         } else {
           const htmlValue = this.value[$toHTML]().html;
           if (htmlValue !== null) {
-            value = htmlValue.children[0].value;
+            value = htmlValue.children?.[0]?.value;
           }
         }
         if (this.ui.textEdit && this.value.text?.maxChars) {
@@ -3553,7 +3558,11 @@ class Image extends StringObject {
     }
 
     if (!buffer && this.transferEncoding === "base64") {
-      buffer = Uint8Array.fromBase64(this[$content]);
+      try {
+        buffer = Uint8Array.fromBase64(this[$content]);
+      } catch (ex) {
+        warn(`XFA - Invalid base64 image: "${ex}".`);
+      }
     }
 
     if (!buffer) {
