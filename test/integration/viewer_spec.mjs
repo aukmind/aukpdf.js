@@ -2656,6 +2656,97 @@ describe("PDF viewer", () => {
       );
     });
 
+    it("prints a page at a lower resolution when its canvas is too large", async () => {
+      pages = await loadPrintTest(
+        "empty.pdf",
+        ".textLayer .endOfContent",
+        () => {
+          // Like a browser with a limit of five million pixels.
+          const { toBlob } = HTMLCanvasElement.prototype;
+          HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+            if (this.width * this.height > 5e6) {
+              setTimeout(callback, 0, null);
+            } else {
+              toBlob.call(this, callback, ...args);
+            }
+          };
+          window._capturePrint = () =>
+            Array.from(
+              document.querySelectorAll("#printContainer img"),
+              img => img.naturalWidth
+            );
+        }
+      );
+
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await page.evaluate(() => {
+            window.PDFViewerApplicationOptions.set("printResolution", 300);
+          });
+          const printed = await printAndCapture(page);
+          // 612pt at 150 dpi.
+          expect(printed).withContext(`In ${browserName}`).toEqual([1275]);
+        })
+      );
+    });
+
+    for (const when of ["encoded", "loaded"]) {
+      it(`can be cancelled while an image is being ${when}`, async () => {
+        pages = await loadPrintTest(
+          "basicapi.pdf",
+          ".textLayer .endOfContent",
+          () => {}
+        );
+
+        await Promise.all(
+          pages.map(async ([browserName, page]) => {
+            const result = await page.evaluate(async encoded => {
+              const cancel = () =>
+                document.getElementById("printCancel").click();
+              const urls = new Set();
+              const { createObjectURL, revokeObjectURL } = URL;
+              URL.createObjectURL = blob => {
+                const url = createObjectURL.call(URL, blob);
+                urls.add(url);
+                if (!encoded) {
+                  // Once the image has its URL.
+                  Promise.resolve().then(cancel);
+                }
+                return url;
+              };
+              URL.revokeObjectURL = url => {
+                urls.delete(url);
+                revokeObjectURL.call(URL, url);
+              };
+              const errors = [];
+              window.addEventListener("unhandledrejection", ({ reason }) =>
+                errors.push(reason.message)
+              );
+
+              const { toBlob } = HTMLCanvasElement.prototype;
+              await new Promise(resolve => {
+                HTMLCanvasElement.prototype.toBlob = function (callback) {
+                  toBlob.call(this, blob => {
+                    if (encoded) {
+                      cancel();
+                    }
+                    callback(blob);
+                    setTimeout(resolve, 200);
+                  });
+                };
+                document.getElementById("printButton").click();
+              });
+
+              return { urls: urls.size, errors };
+            }, when === "encoded");
+            expect(result)
+              .withContext(`In ${browserName}`)
+              .toEqual({ urls: 0, errors: [] });
+          })
+        );
+      });
+    }
+
     for (const name of ["button", "shortcut"]) {
       it(`waits for the document to be loaded, with the ${name} (issue 6031)`, async () => {
         pages = await loadPrintTest(

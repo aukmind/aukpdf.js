@@ -26,6 +26,8 @@ import {
   getXfaHtmlForPrinting,
 } from "./print_utils.js";
 
+const MIN_CANVAS_LIMIT = 2 ** 22; // in pixels
+
 let activeService = null;
 let dialog = null;
 let overlayManager = null;
@@ -170,55 +172,70 @@ class PDFPrintService {
     });
   }
 
-  renderPages() {
+  async renderPages() {
     if (this.pdfDocument.isPureXfa) {
       getXfaHtmlForPrinting(
         this.printContainer,
         this.pdfDocument,
         this.pagesOverview
       );
-      return Promise.resolve();
+      return;
     }
 
     const pageCount = this.pagesOverview.length;
-    const renderNextPage = (resolve, reject) => {
+    while (++this.currentPage < pageCount) {
+      renderProgress(this.currentPage, pageCount);
+      await this.useRenderedPage(await this.#renderToBlob());
       this.throwIfInactive();
-      if (++this.currentPage >= pageCount) {
-        renderProgress(pageCount, pageCount);
-        resolve();
-        return;
-      }
-      const index = this.currentPage;
-      renderProgress(index, pageCount);
-      renderPage(
-        this,
-        this.pdfDocument,
-        this.pagesOverview[index].pageNumber,
-        this.pagesOverview[index],
-        this._printResolution,
-        this._optionalContentConfigPromise,
-        this._printAnnotationStoragePromise
-      )
-        .then(this.useRenderedPage.bind(this))
-        .then(function () {
-          renderNextPage(resolve, reject);
-        }, reject);
-    };
-    return new Promise(renderNextPage);
+    }
+    renderProgress(pageCount, pageCount);
   }
 
-  useRenderedPage() {
-    this.throwIfInactive();
+  async #renderToBlob() {
+    const page = this.pagesOverview[this.currentPage];
+    const { scratchCanvas } = this;
+    let resolution = this._printResolution;
+
+    while (true) {
+      let blob, error;
+      try {
+        await renderPage(
+          this,
+          this.pdfDocument,
+          page.pageNumber,
+          page,
+          resolution,
+          this._optionalContentConfigPromise,
+          this._printAnnotationStoragePromise
+        );
+        this.throwIfInactive();
+        blob = await new Promise(resolve => {
+          scratchCanvas.toBlob(resolve);
+        });
+      } catch (ex) {
+        error = ex;
+      }
+      this.throwIfInactive();
+      if (blob) {
+        return blob;
+      }
+      // Above the canvas limit of the browser, either the rendering fails or
+      // the blob is null. Smaller canvases work everywhere.
+      if (scratchCanvas.width * scratchCanvas.height < MIN_CANVAS_LIMIT) {
+        throw error ?? new Error("Cannot create the image of a printed page.");
+      }
+      resolution /= 2;
+    }
+  }
+
+  async useRenderedPage(blob) {
     const img = document.createElement("img");
-    this.scratchCanvas.toBlob(blob => {
-      const blobURL = URL.createObjectURL(blob);
-      img.src = blobURL;
-      // Defer revocation until after printing completes (in destroy()) to avoid
-      // broken print images in Firefox when a service worker is registered,
-      // since Firefox re-fetches blob URLs when rendering the print dialog.
-      // See https://github.com/mozilla/pdf.js/issues/19988
-      (this._blobURLs ??= []).push(blobURL);
-    });
+    const blobURL = URL.createObjectURL(blob);
+    // Defer revocation until after printing completes (in destroy()) to avoid
+    // broken print images in Firefox when a service worker is registered,
+    // since Firefox re-fetches blob URLs when rendering the print dialog.
+    // See https://github.com/mozilla/pdf.js/issues/19988
+    (this._blobURLs ??= []).push(blobURL);
 
     const wrapper = document.createElement("div");
     wrapper.className = "printedPage";
@@ -235,6 +252,7 @@ class PDFPrintService {
     const { promise, resolve, reject } = createPromiseCapability();
     img.onload = resolve;
     img.onerror = reject;
+    img.src = blobURL;
 
     return promise;
   }
