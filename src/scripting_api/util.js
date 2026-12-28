@@ -376,7 +376,7 @@ class Util {
     const actions = [];
 
     cFormat.replaceAll(
-      /(d+)|(m+)|(y+)|([Hh]+)|(M+)|(s+)/g,
+      /dddd?|(dd?)|(m+)|(y+)|([Hh]+)|(M+)|(s+)/g,
       function (_, d, m, y, H, M, s) {
         if (d) {
           actions.push((n, data) => {
@@ -516,15 +516,11 @@ class Util {
       },
       dddd: {
         pattern: `(${days.join("|")})`,
-        action: (value, data) => {
-          data.day = days.indexOf(value);
-        },
+        action: () => {},
       },
       ddd: {
         pattern: `(${days.map(day => day.substring(0, 3)).join("|")})`,
-        action: (value, data) => {
-          data.day = days.findIndex(day => day.substring(0, 3) === value);
-        },
+        action: () => {},
       },
       dd: {
         pattern: "(\\d{2})",

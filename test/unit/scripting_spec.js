@@ -2248,6 +2248,26 @@ describe("Scripting", function () {
         );
       });
 
+      it("should ignore the weekday", async () => {
+        const scandDate = (cFormat, cDate) =>
+          myeval(
+            `util.printd("yyyy-mm-dd", util.scand("${cFormat}", "${cDate}"))`
+          );
+
+        for (const [cFormat, cDate] of [
+          ["d mmmm yyyy, dddd", "20 January 2020, Monday"],
+          ["d mmm yyyy ddd", "20 Jan 2020 Mon"],
+          ["dddd, d mmmm yyyy", "Monday, 20 January 2020"],
+          // These ones don't match the format.
+          ["dddd, d mmmm yyyy", "monday, 20 january 2020"],
+          ["ddd d/m/yyyy", "20-1-2020"],
+        ]) {
+          expect(await scandDate(cFormat, cDate))
+            .withContext(cDate)
+            .toEqual("2020-01-20");
+        }
+      });
+
       it("should handle a format with repeated specifiers", async () => {
         const cFormat = "Hm".repeat(40);
         const cDate = `${"1".repeat(84)}x`;
