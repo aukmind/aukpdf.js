@@ -57,7 +57,7 @@ const editComment = async (page, editorSelector, comment) => {
   await page.type(textInputSelector, comment);
   await waitAndClick(page, "#commentManagerSaveButton");
   await page.waitForSelector("#commentManagerDialog", {
-    visible: false,
+    hidden: true,
   });
 };
 
@@ -719,7 +719,7 @@ describe("Comment", () => {
 
           // Click again to unselect the comment.
           await waitAndClick(page, firstElementSelector);
-          await page.waitForSelector(popupSelector, { visible: false });
+          await page.waitForSelector(popupSelector, { hidden: true });
         })
       );
     });
@@ -1828,7 +1828,7 @@ describe("Comment", () => {
           await page.keyboard.up("Control");
 
           await page.waitForSelector("#commentManagerDialog", {
-            visible: false,
+            hidden: true,
           });
 
           await page.hover(commentButtonSelector);

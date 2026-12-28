@@ -35,11 +35,11 @@ const FIELDS = [
 
 async function openDocumentProperties(page) {
   await page.click("#secondaryToolbarToggleButton");
-  await page.waitForSelector("#secondaryToolbar", { hidden: false });
+  await page.waitForSelector("#secondaryToolbar", { visible: true });
 
   await page.click("#documentProperties");
   await page.waitForSelector("#documentPropertiesDialog", {
-    hidden: false,
+    visible: true,
   });
 }
 

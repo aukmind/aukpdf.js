@@ -1575,7 +1575,7 @@ describe("PDF viewer", () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {
           await page.click("#secondaryToolbarToggleButton");
-          await page.waitForSelector("#secondaryToolbar", { hidden: false });
+          await page.waitForSelector("#secondaryToolbar", { visible: true });
 
           for (let i = 1; i <= 4; i++) {
             const secondaryToolbarIsOpen = await page.evaluate(
@@ -2213,10 +2213,10 @@ describe("PDF viewer", () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {
           await page.click("#secondaryToolbarToggleButton");
-          await page.waitForSelector("#secondaryToolbar", { hidden: false });
+          await page.waitForSelector("#secondaryToolbar", { visible: true });
           await page.click("#documentProperties");
           await page.waitForSelector("#documentPropertiesDialog", {
-            hidden: false,
+            visible: true,
           });
 
           expect(await twoFingerDrag(page, -150))
@@ -4151,7 +4151,7 @@ describe("PDF viewer", () => {
           await page.click("#viewsManagerToggleButton");
           await page.waitForSelector("#viewsManager:not([hidden])");
           await setHash(page, "navpanes=0");
-          await page.waitForSelector("#viewsManager[hidden]", {
+          await page.waitForSelector("#viewsManager", {
             hidden: true,
           });
           expect(await getTop())

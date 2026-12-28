@@ -2333,7 +2333,7 @@ describe("Highlight Editor", () => {
           });
           await switchToHighlight(page, /* disable */ true);
           await page.waitForSelector("#highlightParamsToolbarContainer", {
-            visible: false,
+            hidden: true,
           });
         })
       );

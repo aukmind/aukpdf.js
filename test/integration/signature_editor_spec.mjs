@@ -30,6 +30,7 @@ import {
   selectEditor,
   switchToEditor,
   unselectEditor,
+  waitForNoElement,
   waitForPointerUp,
   waitForSelectedEditor,
   waitForSerialized,
@@ -79,12 +80,13 @@ describe("Signature Editor", () => {
 
           // An invisible editor is created but invisible.
           const editorSelector = getEditorSelector(0);
-          await page.waitForSelector(editorSelector, { visible: false });
+          await page.waitForSelector(editorSelector);
+          await page.waitForSelector(editorSelector, { hidden: true });
 
           await page.click("#addSignatureCancelButton");
 
           // The editor should have been removed.
-          await page.waitForSelector(`:not(${editorSelector})`);
+          await waitForNoElement(page, editorSelector);
         })
       );
     });
@@ -188,7 +190,7 @@ describe("Signature Editor", () => {
 
           await page.click("#addSignatureAddButton");
           await page.waitForSelector("#addSignatureDialog", {
-            visible: false,
+            hidden: true,
           });
 
           const editorSelector = getEditorSelector(0);
@@ -256,7 +258,7 @@ describe("Signature Editor", () => {
           await page.waitForSelector(`${addButtonSelector}:not(:disabled)`);
           await page.click(addButtonSelector);
           await page.waitForSelector("#addSignatureDialog", {
-            visible: false,
+            hidden: true,
           });
 
           const editorSelector = getEditorSelector(0);
@@ -320,7 +322,7 @@ describe("Signature Editor", () => {
 
           await page.click("#addSignatureAddButton");
           await page.waitForSelector("#addSignatureDialog", {
-            visible: false,
+            hidden: true,
           });
 
           await page.waitForSelector(
@@ -378,7 +380,7 @@ describe("Signature Editor", () => {
 
           await page.click("#addSignatureAddButton");
           await page.waitForSelector("#addSignatureDialog", {
-            visible: false,
+            hidden: true,
           });
 
           await page.waitForSelector(
@@ -734,7 +736,7 @@ describe("Signature Editor", () => {
               svg.innerHTML,
             ]);
             await page.keyboard.press("Escape");
-            await page.waitForSelector(dialog, { visible: false });
+            await page.waitForSelector(dialog, { hidden: true });
             return preview;
           };
           const expected = await getPreview(0);
@@ -977,7 +979,7 @@ describe("Signature Editor", () => {
           );
           await page.waitForSelector("#addSignatureError", { visible: true });
           await page.click("#addSignatureErrorCloseButton");
-          await page.waitForSelector("#addSignatureError", { visible: false });
+          await page.waitForSelector("#addSignatureError", { hidden: true });
 
           await input.uploadFile(
             `${path.join(__dirname, "./stamp_editor_spec.mjs")}`
@@ -988,7 +990,7 @@ describe("Signature Editor", () => {
           await page.waitForSelector(
             "#addSignatureTypeButton[aria-selected=true]"
           );
-          await page.waitForSelector("#addSignatureError", { visible: false });
+          await page.waitForSelector("#addSignatureError", { hidden: true });
           await page.click("#addSignatureCancelButton");
         })
       );
@@ -1178,7 +1180,7 @@ describe("Signature Editor", () => {
           );
           await page.click("#addSignatureAddButton");
           await page.waitForSelector("#addSignatureDialog", {
-            visible: false,
+            hidden: true,
           });
           const { width, height } = await getRect(
             page,
@@ -1231,7 +1233,7 @@ describe("Signature Editor", () => {
             }
             await page.click("#addSignatureAddButton");
             await page.waitForSelector("#addSignatureDialog", {
-              visible: false,
+              hidden: true,
             });
           }
         })
@@ -1296,7 +1298,7 @@ describe("Signature Editor", () => {
             "#addSignatureErrorDescription[data-l10n-id='pdfjs-editor-add-signature-image-no-data-error-description']"
           );
           await page.click("#addSignatureErrorCloseButton");
-          await page.waitForSelector("#addSignatureError", { visible: false });
+          await page.waitForSelector("#addSignatureError", { hidden: true });
         })
       );
     });
@@ -1337,7 +1339,7 @@ describe("Signature Editor", () => {
           });
           await page.click("#addSignatureCancelButton");
           await page.waitForSelector("#addSignatureDialog", {
-            visible: false,
+            hidden: true,
           });
           await page.waitForFunction(
             sel => !document.querySelector(sel),

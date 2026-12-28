@@ -1053,7 +1053,7 @@ describe("Stamp Editor", () => {
         );
 
         // Check we haven't the disclaimer.
-        await page.waitForSelector("#newAltTextDisclaimer", { visible: false });
+        await page.waitForSelector("#newAltTextDisclaimer", { hidden: true });
 
         // Add a new alt text and check that the title changes to "Edit..."
         await page.type("#newAltTextDescriptionTextarea", "Hello World");
@@ -1062,11 +1062,11 @@ describe("Stamp Editor", () => {
         );
 
         // Check we haven't the disclaimer after the modification.
-        await page.waitForSelector("#newAltTextDisclaimer", { visible: false });
+        await page.waitForSelector("#newAltTextDisclaimer", { hidden: true });
 
         // Click on the Not Now button.
         await page.click("#newAltTextNotNow");
-        await page.waitForSelector("#newAltTextDialog", { visible: false });
+        await page.waitForSelector("#newAltTextDialog", { hidden: true });
         await waitForSelectedEditor(page, editorSelector);
 
         // Wait for the alt-text button to be visible.
@@ -1089,7 +1089,7 @@ describe("Stamp Editor", () => {
 
         // Unselect and select the editor and check that the badge is visible.
         await unselectEditor(page, editorSelector);
-        await page.waitForSelector(".editToolbar", { visible: false });
+        await page.waitForSelector(".editToolbar", { hidden: true });
         await page.waitForSelector(".noAltTextBadge", { visible: true });
 
         await page.evaluate(() => {
@@ -1097,7 +1097,7 @@ describe("Stamp Editor", () => {
         });
         await waitForSelectedEditor(page, editorSelector);
         await page.waitForSelector(".editToolbar", { visible: true });
-        await page.waitForSelector(".noAltTextBadge", { visible: false });
+        await page.waitForSelector(".noAltTextBadge", { hidden: true });
 
         // Click on the Review button.
         await page.click(buttonSelector);
@@ -1118,7 +1118,7 @@ describe("Stamp Editor", () => {
 
         // Save the empty text.
         await page.click("#newAltTextSave");
-        await page.waitForSelector("#newAltTextDialog", { visible: false });
+        await page.waitForSelector("#newAltTextDialog", { hidden: true });
         await waitForSelectedEditor(page, editorSelector);
         await page.waitForSelector(buttonSelector, { visible: true });
 
@@ -1138,14 +1138,14 @@ describe("Stamp Editor", () => {
 
         // Unselect and select the editor and check that the badge is visible.
         await unselectEditor(page, editorSelector);
-        await page.waitForSelector(".editToolbar", { visible: false });
+        await page.waitForSelector(".editToolbar", { hidden: true });
         await page.waitForSelector(".noAltTextBadge", { visible: true });
         await page.evaluate(() => {
           window.uiManager.selectAll();
         });
         await waitForSelectedEditor(page, editorSelector);
         await page.waitForSelector(".editToolbar", { visible: true });
-        await page.waitForSelector(".noAltTextBadge", { visible: false });
+        await page.waitForSelector(".noAltTextBadge", { hidden: true });
 
         // Click on the Review button.
         await page.click(buttonSelector);
@@ -1162,7 +1162,7 @@ describe("Stamp Editor", () => {
 
         // Click on the Save button.
         await page.click("#newAltTextSave");
-        await page.waitForSelector("#newAltTextDialog", { visible: false });
+        await page.waitForSelector("#newAltTextDialog", { hidden: true });
 
         await waitForBrowserTrip(page);
         // Check the text in the button.
@@ -1190,7 +1190,7 @@ describe("Stamp Editor", () => {
         await page.waitForSelector("#newAltTextDialog", { visible: true });
         await page.click("#newAltTextCreateAutomaticallyButton");
         await page.click("#newAltTextCancel");
-        await page.waitForSelector("#newAltTextDialog", { visible: false });
+        await page.waitForSelector("#newAltTextDialog", { hidden: true });
       }
     });
 
@@ -1223,11 +1223,11 @@ describe("Stamp Editor", () => {
         );
 
         // Check we haven't the disclaimer.
-        await page.waitForSelector("#newAltTextDisclaimer", { visible: false });
+        await page.waitForSelector("#newAltTextDisclaimer", { hidden: true });
 
         // Click on the Not Now button.
         await page.click("#newAltTextNotNow");
-        await page.waitForSelector("#newAltTextDialog", { visible: false });
+        await page.waitForSelector("#newAltTextDialog", { hidden: true });
       }
     });
 
@@ -1288,7 +1288,7 @@ describe("Stamp Editor", () => {
         );
         // Save the empty text.
         await page.click("#newAltTextSave");
-        await page.waitForSelector("#newAltTextDialog", { visible: false });
+        await page.waitForSelector("#newAltTextDialog", { hidden: true });
 
         // Get the telemetry data and clean.
         let telemetry = await page.evaluate(() => {
@@ -1318,7 +1318,7 @@ describe("Stamp Editor", () => {
 
         // Save the empty text.
         await page.click("#newAltTextSave");
-        await page.waitForSelector("#newAltTextDialog", { visible: false });
+        await page.waitForSelector("#newAltTextDialog", { hidden: true });
 
         telemetry = await page.evaluate(() => window.telemetry);
         saveTelemetry = telemetry.find(
@@ -2000,7 +2000,6 @@ describe("Stamp Editor", () => {
           const pageOneSelector = `.page[data-page-number = "1"]`;
           const pageTwoSelector = `.page[data-page-number = "2"]`;
           await scrollIntoView(page, pageTwoSelector);
-          await page.waitForSelector(pageOneSelector, { visible: false });
 
           await switchToStamp(page);
           await scrollIntoView(page, pageOneSelector);

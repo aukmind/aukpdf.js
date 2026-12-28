@@ -954,7 +954,7 @@ a dynamic compiler for JavaScript based on our`
 
             // Move the mouse away, the popup should be hidden.
             promisePopup = page.waitForSelector("#commentPopup", {
-              visible: false,
+              hidden: true,
             });
             await page.mouse.move(
               rect.x - rect.width / 2,
@@ -974,7 +974,7 @@ a dynamic compiler for JavaScript based on our`
 
             // Click again, the popup should be hidden.
             promisePopup = page.waitForSelector("#commentPopup", {
-              visible: false,
+              hidden: true,
             });
             await page.mouse.click(
               rect.x + rect.width / 2,

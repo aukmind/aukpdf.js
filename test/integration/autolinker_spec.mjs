@@ -298,7 +298,7 @@ describe("autolinker", function () {
 
           // Search for "rich.edu"
           await page.click("#viewFindButton");
-          await page.waitForSelector("#viewFindButton", { hidden: false });
+          await page.waitForSelector("#findInput", { visible: true });
           await page.type("#findInput", "rich.edu");
           await page.waitForSelector(".textLayer .highlight");
 

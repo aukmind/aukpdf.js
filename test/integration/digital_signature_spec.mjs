@@ -86,7 +86,7 @@ describe("Digital signatures", () => {
         pages.map(async ([browserName, page]) => {
           await page.click("#signatureProperties");
           await page.waitForSelector("#signaturePropertiesPanel", {
-            hidden: false,
+            visible: true,
           });
 
           await waitForTextToBe(

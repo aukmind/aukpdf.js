@@ -25,7 +25,7 @@ import {
 
 async function enterPresentationMode(page) {
   await page.click("#secondaryToolbarToggleButton");
-  await page.waitForSelector("#secondaryToolbar", { hidden: false });
+  await page.waitForSelector("#secondaryToolbar", { visible: true });
 
   const handlePresentationModeChanged = await createPromise(page, resolve => {
     window.PDFViewerApplication.eventBus.on(
@@ -37,14 +37,15 @@ async function enterPresentationMode(page) {
   await page.click("#presentationMode");
   await awaitPromise(handlePresentationModeChanged);
 
-  // Check that presentation mode is active and that the toolbar is
-  // invisible; the latter differentiates between proper presentation
-  // mode and pressing F11 to only hide the browser's UI elements.
-  await page.waitForFunction(`document.fullscreenElement !== null`);
+  // Only the viewer container is displayed, hence not the toolbar; this
+  // differentiates between proper presentation mode and pressing F11 to only
+  // hide the browser's UI elements.
+  await page.waitForFunction(
+    `document.fullscreenElement?.id === "viewerContainer"`
+  );
   await page.waitForSelector("#viewerContainer.pdfPresentationMode", {
     visible: true,
   });
-  await page.waitForSelector("#toolbarContainer", { visible: false });
   await page.waitForFunction(
     `window.PDFViewerApplication.pdfViewer.currentPageNumber === 1`
   );

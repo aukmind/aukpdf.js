@@ -22,7 +22,7 @@ import {
 
 async function enableSelectTool(page) {
   await page.click("#secondaryToolbarToggleButton");
-  await page.waitForSelector("#secondaryToolbar", { hidden: false });
+  await page.waitForSelector("#secondaryToolbar", { visible: true });
 
   await page.click("#cursorSelectTool");
   await page.waitForFunction(
@@ -32,7 +32,7 @@ async function enableSelectTool(page) {
 
 async function enableHandTool(page) {
   await page.click("#secondaryToolbarToggleButton");
-  await page.waitForSelector("#secondaryToolbar", { hidden: false });
+  await page.waitForSelector("#secondaryToolbar", { visible: true });
 
   await page.click("#cursorHandTool");
   await page.waitForFunction(

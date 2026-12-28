@@ -1270,7 +1270,7 @@ describe("FreeText Editor", () => {
           await page.waitForSelector(popupSelector, { visible: true });
 
           await switchToFreeText(page);
-          await page.waitForSelector(popupSelector, { visible: false });
+          await page.waitForSelector(popupSelector, { hidden: true });
 
           const editorSelector = getEditorSelector(1);
           await selectEditor(page, editorSelector, /* count = */ 2);
@@ -3975,7 +3975,7 @@ describe("FreeText Editor", () => {
           await page.click("#secondaryToolbarToggleButton");
           await page.waitForSelector("#secondaryToolbar", { visible: true });
           await page.click("#spreadOdd");
-          await page.waitForSelector("#secondaryToolbar", { visible: false });
+          await page.waitForSelector("#secondaryToolbar", { hidden: true });
           await page.waitForSelector(".spread");
 
           alignment = await page.$eval(
