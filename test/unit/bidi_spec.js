@@ -168,6 +168,18 @@ describe("bidi", function () {
     expect(bidi(visual).str).toEqual(logical);
   });
 
+  it("should keep a word with an invisible character in one piece", function () {
+    // Persian with a zero width non-joiner, in visual order.
+    expect(bidi(["a", " ", "م", "ه", "خ", "ی\u200c", "م"], 0).str).toEqual(
+      "a می\u200cخهم"
+    );
+    expect(bidi("abc \u05d0\u00ad\u05d1 def", 0).str).toEqual(
+      "abc \u05d1\u00ad\u05d0 def"
+    );
+    expect(bidi("\u05d0 ab\u200bcd", 1).str).toEqual("ab\u200bcd \u05d0");
+    expect(getVisualPositions("a \u05d0\u00ad\u05d1")).toEqual([0, 1, 4, 3, 2]);
+  });
+
   it("should handle the Hebrew presentation forms", function () {
     // Shin with shin dot, vav with dagesh, alef with patah.
     const logical = "שׁוּאַ";

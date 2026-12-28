@@ -424,10 +424,12 @@ function resolveLevels(types, startLevel, keepEuropeanNumbers = false) {
    W1. Examine each non-spacing mark (NSM) in the level run, and change the
    type of the NSM to the type of the previous character. If the NSM is at the
    start of the level run, it will get the type of sor.
+   Boundary neutrals are invisible to the algorithm (X9), hence they stay with
+   the previous character too.
    */
   let lastType = sor;
   for (i = 0; i < strLength; ++i) {
-    if (types[i] === "NSM") {
+    if (types[i] === "NSM" || types[i] === "BN") {
       types[i] = lastType;
     } else {
       lastType = types[i];
