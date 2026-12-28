@@ -166,6 +166,33 @@ describe("Highlight Editor", () => {
       await closePages(pages);
     });
 
+    it("must stack the outline with its highlight", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await switchToHighlight(page);
+
+          await highlightSpan(page, 1, "Abstract");
+          const outline = `.page[data-page-number = "1"] svg.highlightOutline.selected`;
+          await page.waitForSelector(outline);
+
+          const [zIndex, outlineZIndex, isAfter] = await page.evaluate(sel => {
+            const outlineSVG = document.querySelector(sel);
+            const highlight = document.querySelector("svg.highlight");
+            return [
+              getComputedStyle(highlight).zIndex,
+              getComputedStyle(outlineSVG).zIndex,
+              !!(
+                highlight.compareDocumentPosition(outlineSVG) &
+                Node.DOCUMENT_POSITION_FOLLOWING
+              ),
+            ];
+          }, outline);
+          expect(outlineZIndex).withContext(browserName).toEqual(zIndex);
+          expect(isAfter).withContext(browserName).toBeTrue();
+        })
+      );
+    });
+
     it("must scroll and check that the highlight is selected", async () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {

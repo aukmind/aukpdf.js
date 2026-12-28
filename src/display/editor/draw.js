@@ -183,7 +183,7 @@ class DrawingEditor extends AnnotationEditor {
     );
     if (properties) {
       this._focusDrawId = parent.drawLayer.drawOutline(
-        properties,
+        { ...properties, zIndex: this.zIndex },
         this._drawOutlines.focusMustRemoveSelfIntersections
       );
     }
@@ -220,18 +220,20 @@ class DrawingEditor extends AnnotationEditor {
   /** @inheritdoc */
   setInBackground() {
     super.setInBackground();
-    if (this._drawId !== null) {
-      this.parent?.drawLayer.updateProperties(this._drawId, { zIndex: 0 });
-    }
+    this.#setDrawZIndex(0);
   }
 
   /** @inheritdoc */
   setInForeground() {
     super.setInForeground();
-    if (this._drawId !== null) {
-      this.parent?.drawLayer.updateProperties(this._drawId, {
-        zIndex: this.zIndex,
-      });
+    this.#setDrawZIndex(this.zIndex);
+  }
+
+  #setDrawZIndex(zIndex) {
+    for (const id of [this._drawId, this._focusDrawId]) {
+      if (id !== null) {
+        this.parent?.drawLayer.updateProperties(id, { zIndex });
+      }
     }
   }
 
