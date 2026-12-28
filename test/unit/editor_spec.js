@@ -723,6 +723,52 @@ describe("editor", function () {
       }
     });
 
+    function createLine(points, thickness, innerMargin = 3) {
+      return InkDrawOutline.deserialize(0, 0, 1000, 1000, innerMargin, {
+        paths: { points: [new Float32Array(points)] },
+        rotation: 0,
+        thickness,
+      });
+    }
+
+    it("must resize a flat line along its direction only", function () {
+      for (const isVertical of [false, true]) {
+        for (let pos = 50; pos <= 950; pos += 7.3) {
+          const context = `${isVertical ? "vertical" : "horizontal"}, ${pos}`;
+          const outline = createLine(
+            isVertical ? [pos, 400, pos, 600] : [400, pos, 600, pos],
+            4
+          );
+          const [x, y, width, height] = outline.box;
+          const newBox = [x, y, 1.5 * width, 1.5 * height];
+
+          const scales = outline
+            .getPathResizingSVGProperties(newBox)
+            .path.transform.matchAll(/scale\((\S+) (\S+)\)/g)
+            .map(m => [+m[1], +m[2]])
+            .toArray();
+          const flat = isVertical ? 0 : 1;
+          expect(scales[1][flat]).withContext(context).toEqual(1);
+          expect(scales[1][1 - flat])
+            .withContext(context)
+            .toBeCloseTo((1.5 * 210 - 10) / 200, 2);
+
+          outline.getPathResizedSVGProperties(newBox);
+          const [points] = outline.serialize([0, 0, 1000, 1000], true).points;
+          const center = isVertical
+            ? 1000 * (newBox[0] + newBox[2] / 2)
+            : 1000 * (1 - newBox[1] - newBox[3] / 2);
+          expect(points[flat]).withContext(context).toBeCloseTo(center, 1);
+          expect(points[flat + 2])
+            .withContext(context)
+            .toBeCloseTo(center, 1);
+          expect(Math.abs(points[3 - flat] - points[1 - flat]))
+            .withContext(context)
+            .toBeCloseTo(1.5 * 210 - 10, 1);
+        }
+      }
+    });
+
     it("must check that a short smoothed line is cancellable", function () {
       // Upsampling must not count toward the five-input cancellation threshold.
       const outliner = new InkDrawOutliner(0, 0, 1000, 1000, 0, 1, 0);

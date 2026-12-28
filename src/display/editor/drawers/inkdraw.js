@@ -77,6 +77,14 @@ function pointsToLine(points) {
   return line;
 }
 
+// A flat drawing has nothing to scale in its thin direction.
+function getResizeScale(size, newSize, margin) {
+  const innerSize = size - 2 * margin;
+  return innerSize <= Outline.PRECISION
+    ? 1
+    : (newSize - 2 * margin) / innerSize;
+}
+
 // The corners of the shapes drawn from (x0, y0) to (x1, y1), in pixels.
 const SHAPES = new Map([
   ["rectangle", (x0, y0, x1, y1) => [x0, y0, x1, y0, x1, y1, x0, y1, x0, y0]],
@@ -889,33 +897,15 @@ class InkDrawOutline extends Outline {
     const [marginX, marginY] = this.#getMarginComponents();
     const [x, y, width, height] = this.#bbox;
 
-    if (
-      Math.abs(width - marginX) <= Outline.PRECISION ||
-      Math.abs(height - marginY) <= Outline.PRECISION
-    ) {
-      // Center the path in the new bounding box.
-      const tx = newX + newWidth / 2 - (x + width / 2);
-      const ty = newY + newHeight / 2 - (y + height / 2);
-      return {
-        path: {
-          "transform-origin": `${Outline.svgRound(newX)} ${Outline.svgRound(newY)}`,
-          transform: `${this.rotationTransform} translate(${tx} ${ty})`,
-        },
-      };
-    }
-
     // We compute the following transform:
-    //  1. Translate the path to the origin (-marginX, -marginY).
-    //  2. Scale the path to the new size:
-    //   ((newWidth - 2*marginX) / (bbox.width - 2*marginX),
-    //   (newHeight - 2*marginY) / (bbox.height - 2*marginY)).
-    //  3. Translate the path back to its original position
-    //   (marginX, marginY).
+    //  1. Translate the center of the path to the origin.
+    //  2. Scale the path to the new size.
+    //  3. Translate the center of the path to the one of the new box.
     //  4. Scale the inverse of bbox scaling:
     //   (bbox.width / newWidth, bbox.height / newHeight).
 
-    const s1x = (newWidth - 2 * marginX) / (width - 2 * marginX);
-    const s1y = (newHeight - 2 * marginY) / (height - 2 * marginY);
+    const s1x = getResizeScale(width, newWidth, marginX);
+    const s1y = getResizeScale(height, newHeight, marginY);
     const s2x = width / newWidth;
     const s2y = height / newHeight;
 
@@ -924,8 +914,8 @@ class InkDrawOutline extends Outline {
         "transform-origin": `${Outline.svgRound(x)} ${Outline.svgRound(y)}`,
         transform:
           `${this.rotationTransform} scale(${s2x} ${s2y}) ` +
-          `translate(${Outline.svgRound(marginX)} ${Outline.svgRound(marginY)}) scale(${s1x} ${s1y}) ` +
-          `translate(${Outline.svgRound(-marginX)} ${Outline.svgRound(-marginY)})`,
+          `translate(${Outline.svgRound(newWidth / 2)} ${Outline.svgRound(newHeight / 2)}) scale(${s1x} ${s1y}) ` +
+          `translate(${Outline.svgRound(-width / 2)} ${Outline.svgRound(-height / 2)})`,
       },
     };
   }
@@ -940,29 +930,11 @@ class InkDrawOutline extends Outline {
     bbox[2] = newWidth;
     bbox[3] = newHeight;
 
-    if (
-      Math.abs(width - marginX) <= Outline.PRECISION ||
-      Math.abs(height - marginY) <= Outline.PRECISION
-    ) {
-      // Center the path in the new bounding box.
-      const tx = newX + newWidth / 2 - (x + width / 2);
-      const ty = newY + newHeight / 2 - (y + height / 2);
-      this.#transformLines(tx, ty);
-      return this.#getPathProperties();
-    }
-
-    // We compute the following transform:
-    //  1. Translate the path to the origin (-(x + marginX), -(y + marginY)).
-    //  2. Scale the path to the new size:
-    //   ((newWidth - 2*marginX) / (bbox.width - 2*marginX),
-    //   (newHeight - 2*marginY) / (bbox.height - 2*marginY)).
-    //  3. Translate the path back to its new position
-    //     (newX + marginX,y newY + marginY).
-
-    const s1x = (newWidth - 2 * marginX) / (width - 2 * marginX);
-    const s1y = (newHeight - 2 * marginY) / (height - 2 * marginY);
-    const tx = -s1x * (x + marginX) + newX + marginX;
-    const ty = -s1y * (y + marginY) + newY + marginY;
+    // Scale the path and move its center to the one of the new box.
+    const s1x = getResizeScale(width, newWidth, marginX);
+    const s1y = getResizeScale(height, newHeight, marginY);
+    const tx = newX + newWidth / 2 - s1x * (x + width / 2);
+    const ty = newY + newHeight / 2 - s1y * (y + height / 2);
 
     this.#transformLines(tx, ty, s1x, s1y);
 
