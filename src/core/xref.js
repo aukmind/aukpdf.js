@@ -482,7 +482,7 @@ class XRef {
       /\b(endobj(?=\d)|(?:endobj|\d+\s+\d+\s+obj|xref|trailer\s*<<)\b)/g;
     const gTrailerRegExp = /trailer|\b\d+\s+\d+\s+obj\b/g;
     const gStartxrefRegExp = /\b(startxref|\d+\s+\d+\s+obj)\b/g;
-    const objRegExp = /^(\d+)\s+(\d+)\s+obj\b/;
+    const objRegExp = /(\d+)\s+(\d+)\s+obj\b/y;
 
     const xrefBytes = new Uint8Array([47, 88, 82, 101, 102]);
 
@@ -515,8 +515,10 @@ class XRef {
         } while (ch !== LF && ch !== CR);
         continue;
       }
-      const token = readToken(buffer, position);
-      let m;
+      objRegExp.lastIndex = position;
+      let m = objRegExp.exec(bufferStr);
+      // Reading the whole line for each object would be quadratic.
+      const token = m ? m[0] : readToken(buffer, position);
       if (
         token.startsWith("xref") &&
         (token.length === 4 || /\s/.test(token[4]))
@@ -531,7 +533,7 @@ class XRef {
         trailers.push(m.index);
         gStartxrefRegExp.lastIndex = m.index;
         position = gStartxrefRegExp.exec(bufferStr)?.index ?? length;
-      } else if ((m = objRegExp.exec(token))) {
+      } else if (m) {
         const num = m[1] | 0,
           gen = m[2] | 0;
 

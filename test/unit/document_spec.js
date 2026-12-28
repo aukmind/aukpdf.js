@@ -148,6 +148,26 @@ describe("document", function () {
         expect(xref.getEntry(num).offset).toEqual(data.indexOf(`${num} 0 obj`));
       }
     });
+
+    it("indexes many objects that share a line in linear time", function () {
+      const count = 8000;
+      let data = "%PDF-1.4\n";
+      for (let i = 1; i <= count; i++) {
+        data += `${i} 0 obj 7 endobj `;
+      }
+      data +=
+        "\n9998 0 obj <</Type/Catalog/Pages 9999 0 R>> endobj\n" +
+        "9999 0 obj <</Type/Pages/Count 0/Kids[]>> endobj\n" +
+        "trailer\n<</Root 9998 0 R>>\n";
+      const xref = new XRef(new StringStream(data), {});
+
+      const start = performance.now();
+      expect(xref.indexObjects()).toBeInstanceOf(Dict);
+      expect(performance.now() - start).toBeLessThan(3000);
+      expect(xref.getEntry(count).offset).toEqual(
+        data.indexOf(`${count} 0 obj`)
+      );
+    });
   });
 
   describe("PDFDocument", function () {
