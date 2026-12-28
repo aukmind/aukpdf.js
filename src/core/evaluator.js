@@ -4716,6 +4716,8 @@ class TranslatedFont {
         case OPS.setFillRGBColor:
         case OPS.setStrokeCMYKColor:
         case OPS.setFillCMYKColor:
+        case OPS.setStrokeTransparent:
+        case OPS.setFillTransparent:
         case OPS.shadingFill:
         case OPS.setRenderingIntent:
           operatorList.fnArray.splice(i, 1);
@@ -4763,6 +4765,9 @@ class TranslatedFont {
       switch (operatorList.fnArray[i]) {
         case OPS.constructPath:
           const minMax = operatorList.argsArray[i][2];
+          if (!minMax) {
+            break; // An empty path.
+          }
           // Override the fontBBox when it's undefined/empty (fixes 19624.pdf).
           this._bbox ??= BBOX_INIT.slice();
           Util.rectBoundingBox(...minMax, this._bbox);

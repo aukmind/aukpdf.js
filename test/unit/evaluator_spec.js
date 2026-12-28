@@ -792,6 +792,43 @@ describe("evaluator", function () {
       }
     });
 
+    it("should draw Type3 glyphs with an empty path or a transparent color", async function () {
+      const fontDict = makeDict({
+        Subtype: Name.get("Type3"),
+        FontBBox: [0, 0, 0, 0],
+        FontMatrix: [0.1, 0, 0, 0.1, 0, 0],
+        CharProcs: makeDict({
+          a: new StringStream("10 0 d0 f 0 0 5 5 re f"),
+          b: new StringStream(
+            "10 0 0 0 10 10 d1 /P1 scn /P1 SCN 0 0 10 10 re f"
+          ),
+        }),
+        Encoding: makeDict({
+          Differences: [97, Name.get("a"), Name.get("b")],
+        }),
+        FirstChar: 97,
+        LastChar: 98,
+        Widths: [10, 10],
+      });
+      const { font } = await createFontEvaluator().loadFont(
+        null,
+        fontDict,
+        Dict.empty,
+        new WorkerTask("Type3Glyphs")
+      );
+      const getOps = name => font.charProcOperatorList.get(name).fnArray;
+      expect(getOps("a")).toEqual([
+        OPS.setCharWidth,
+        OPS.setGState,
+        OPS.constructPath,
+        OPS.constructPath,
+      ]);
+      expect(getOps("b")).toEqual([
+        OPS.setCharWidthAndBounds,
+        OPS.constructPath,
+      ]);
+    });
+
     it("should make Type3 text depend on the images of its glyphs", async function () {
       const image = new Stream(new Uint8Array(400));
       image.dict = makeDict({
