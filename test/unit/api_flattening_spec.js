@@ -2154,6 +2154,38 @@ describe("api flattening", function () {
       }
     });
 
+    it("save the pdf flattened and check that an inline annotation of unknown type is kept when it's invisible", async function () {
+      const flags = AnnotationFlag.PRINT | AnnotationFlag.INVISIBLE;
+      const annotation = subtype =>
+        `<< /Type /Annot /Subtype /${subtype} /F ${flags} ` +
+        "/Rect [0 0 20 20] /AP << /N 4 0 R >> >>";
+      let loadingTask = getDocument({
+        data: buildSinglePagePdf(
+          "/MediaBox [0 0 100 100] " +
+            `/Annots [${annotation("Foo")} ${annotation("Stamp")}]`,
+          [
+            streamObject(
+              "0 0 20 20 re f",
+              "/Type /XObject /Subtype /Form /BBox [0 0 20 20]"
+            ),
+          ]
+        ),
+      });
+      let pdfDoc = await loadingTask.promise;
+      const data = await pdfDoc.saveDocument({ flatten: true });
+      await loadingTask.destroy();
+
+      loadingTask = getDocument({ data });
+      pdfDoc = await loadingTask.promise;
+      const page = await pdfDoc.getPage(1);
+      expect(
+        (await page.getAnnotations({ intent: "any" })).map(
+          ({ subtype }) => subtype
+        )
+      ).toEqual(["Foo"]);
+      await loadingTask.destroy();
+    });
+
     it("save the pdf flattened and check that the annotations which aren't rendered are kept", async function () {
       const originalData = buildAnnotatedPagePdf([
         // Unsupported barcode widget.

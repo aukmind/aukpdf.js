@@ -165,7 +165,11 @@ class PageAnnotationFlattener {
 
     // Parsed annotations supply visibility and generated appearances.
     const parsedAnnotations = new RefMap();
+    const unknownSubtypes = new Set();
     for (const parsedAnnotation of await page._parsedAnnotations) {
+      if (parsedAnnotation.constructor.name === "Annotation") {
+        unknownSubtypes.add(parsedAnnotation.data.subtype);
+      }
       if (parsedAnnotation.ref) {
         parsedAnnotations.put(parsedAnnotation.ref, parsedAnnotation);
       }
@@ -224,7 +228,11 @@ class PageAnnotationFlattener {
           (intent & RenderingIntentFlag.PRINT
             ? !!(flags & AnnotationFlag.PRINT)
             : !(flags & AnnotationFlag.NOVIEW)) &&
-          !(flags & AnnotationFlag.HIDDEN);
+          !(flags & AnnotationFlag.HIDDEN) &&
+          !(
+            flags & AnnotationFlag.INVISIBLE &&
+            unknownSubtypes.has(subtype instanceof Name ? subtype.name : null)
+          );
       }
       let appearance = null;
       if (isVisible) {
