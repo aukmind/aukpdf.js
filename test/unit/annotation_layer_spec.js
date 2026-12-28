@@ -318,5 +318,16 @@ describe("AnnotationLayer", function () {
       expect(other.value).toEqual("1");
       expect(isModified(other)).toBeTrue();
     });
+
+    it("keeps the trigger of a huge polyline on the drawing", async function () {
+      const data = await openPage([
+        "<< /Type /Annot /Subtype /PolyLine /F 4 /Contents (Hello) " +
+          "/Rect [0 30 200 50] /Vertices [10 40 190 40] >>",
+      ]);
+      await renderLayer(data);
+      expect(pageDiv.querySelector(".polylineAnnotation").style.width).toEqual(
+        "200%"
+      );
+    });
   });
 });

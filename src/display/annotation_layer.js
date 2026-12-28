@@ -116,6 +116,15 @@ const TEXT_MARKUP_TYPES = new Set([
   AnnotationType.STRIKEOUT,
 ]);
 
+const SHAPE_TYPES = new Set([
+  AnnotationType.LINE,
+  AnnotationType.SQUARE,
+  AnnotationType.CIRCLE,
+  AnnotationType.POLYLINE,
+  AnnotationType.POLYGON,
+  AnnotationType.INK,
+]);
+
 // True during a focus() call requested by the sandbox.
 let isScriptFocusing = false;
 
@@ -597,7 +606,12 @@ class AnnotationElement {
 
     const { rotation } = data;
     if (data.hasOwnCanvas || rotation === 0) {
-      if (!data.hasOwnCanvas && (width > pageWidth || height > pageHeight)) {
+      if (
+        !data.hasOwnCanvas &&
+        !data.quadPoints &&
+        !SHAPE_TYPES.has(data.annotationType) &&
+        (width > pageWidth || height > pageHeight)
+      ) {
         // Don't make the scroll area larger than the pages.
         width = MathClamp(pageX + pageWidth - rect[0], 0, width);
         height = MathClamp(pageY + pageHeight - rect[1], 0, height);
