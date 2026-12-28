@@ -5426,22 +5426,21 @@ class Subform extends XFAObject {
       style.height = measureToString(height);
     }
 
+    let result = HTMLResult.EMPTY;
     if (
-      (style.width === "0px" || style.height === "0px") &&
-      children.length === 0
+      children.length > 0 ||
+      (style.width !== "0px" && style.height !== "0px")
     ) {
-      return HTMLResult.EMPTY;
+      const html = {
+        name: "div",
+        attributes,
+        children,
+      };
+
+      applyAssist(this, attributes);
+
+      result = HTMLResult.success(createWrapper(this, html), bbox);
     }
-
-    const html = {
-      name: "div",
-      attributes,
-      children,
-    };
-
-    applyAssist(this, attributes);
-
-    const result = HTMLResult.success(createWrapper(this, html), bbox);
 
     if (this.breakAfter.children.length >= 1) {
       const breakAfter = this.breakAfter.children[0];

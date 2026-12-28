@@ -1673,6 +1673,16 @@ describe("XFAFactory", function () {
     ]);
   });
 
+  it("should break the page after an empty subform", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      ${createDraw("1")}
+      <subform><breakAfter targetType="pageArea" startNew="1"/></subform>
+      ${createDraw("2")}`);
+
+    expect(await getLayout(factory)).toEqual(["a{1}", "a{2}"]);
+  });
+
   it("should go on with the page area after the targeted one", async () => {
     const pageAreas = ["a", "b", "c"]
       .map(name => createPageArea(name, [20], '<occur max="1"/>'))
