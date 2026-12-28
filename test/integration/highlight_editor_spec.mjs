@@ -3866,6 +3866,51 @@ describe("Highlight Editor", () => {
     });
   });
 
+  describe("Highlight colors", () => {
+    it("must work in a viewer without any colors", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const errors = [];
+          page.on("pageerror", ex => errors.push(ex.message));
+          // Our viewer, and its color picker, always have some colors.
+          await page.evaluate(() => {
+            const uiManager =
+              window.PDFViewerApplication.pdfViewer._layerProperties
+                .annotationEditorUIManager;
+            for (const name of ["_highlightColors", "highlightColorNames"]) {
+              Object.defineProperty(uiManager, name, { value: null });
+            }
+          });
+          await switchToHighlight(page);
+          await highlightSpan(page, 1, "Abstract");
+          await waitForSerialized(page, 1);
+          await waitForSelectedEditor(page, getEditorSelector(0));
+          expect(errors).withContext(`In ${browserName}`).toEqual([]);
+        }
+      );
+    });
+
+    it("must not have an unknown l10n id with a custom color name", async () => {
+      await withHighlight(
+        "tracemonkey.pdf",
+        async (browserName, page) => {
+          const buttons = await page.$$eval(
+            "#editorHighlightColorPicker button",
+            els => els.map(el => [el.title, el.getAttribute("data-l10n-id")])
+          );
+          expect(buttons)
+            .withContext(`In ${browserName}`)
+            .toEqual([
+              ["orange", null],
+              ["Red", "pdfjs-editor-colorpicker-red"],
+            ]);
+        },
+        { highlightEditorColors: "orange=#FFA500,red=#FFCBE6" }
+      );
+    });
+  });
   describe("Underline and strikeout (issue 18683)", () => {
     const styleSelector = "#editorHighlightStyle";
     const getStyles = page => getSerialized(page, ({ style }) => style);

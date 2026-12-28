@@ -135,7 +135,10 @@ class ColorPicker {
       button.role = "option";
       button.setAttribute("data-color", color);
       button.title = name;
-      button.setAttribute("data-l10n-id", ColorPicker.#l10nColor[name]);
+      const l10nId = ColorPicker.#l10nColor[name];
+      if (l10nId) {
+        button.setAttribute("data-l10n-id", l10nId);
+      }
       const swatch = document.createElement("span");
       button.append(swatch);
       swatch.className = "swatch";

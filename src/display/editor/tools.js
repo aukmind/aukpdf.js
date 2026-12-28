@@ -1237,7 +1237,7 @@ class AnnotationEditorUIManager {
   }
 
   getNonHCMColorName(color) {
-    return this.highlightColorNames.get(color) || color;
+    return this.highlightColorNames?.get(color) || color;
   }
 
   /**
