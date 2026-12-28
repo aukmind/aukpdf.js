@@ -26,7 +26,7 @@ const HINTING_ENABLED = false;
 // Subroutine nesting limit (FreeType).
 const MAX_SUBR_NESTING = 16;
 
-// Per-glyph token limit, including subroutines.
+// Token limit of a font, including subroutines.
 const MAX_CHARSTRING_TOKENS = 64 * 1024 * 1024;
 
 // Operand stack limit (FreeType's Adobe engine).
@@ -713,13 +713,16 @@ class Type1Parser {
       }
     }
 
+    let tokens = 0;
     for (const { encoded, glyph } of charstrings) {
       const charString = new Type1CharString();
+      charString.tokens = tokens;
       const error = charString.convert(
         encoded,
         subrs,
         this.seacAnalysisEnabled
       );
+      tokens = charString.tokens;
       // It seems when FreeType encounters an error while evaluating a glyph
       // that it completely ignores the glyph so we'll mimic that behaviour
       // here and put an endchar to make the validator happy.
@@ -987,6 +990,7 @@ class Type1Parser {
     }
 
     const charstrings = [];
+    let tokens = 0;
     let prevOffset = readUint(cidMapOffset + fdBytes, gdBytes);
     for (let cid = 0; cid < cidCount; cid++) {
       const nextOffset = readUint(
@@ -1000,11 +1004,13 @@ class Type1Parser {
           lenIV
         );
         const charString = new Type1CharString();
+        charString.tokens = tokens;
         const error = charString.convert(
           encoded,
           subrs,
           this.seacAnalysisEnabled
         );
+        tokens = charString.tokens;
         charstrings.push({
           glyphName,
           charstring: error ? [14] : charString.output,

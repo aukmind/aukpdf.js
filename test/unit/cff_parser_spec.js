@@ -868,7 +868,9 @@ describe("CFFParser", function () {
     subrs.add(repeat([/* 0 */ 139, /* hmoveto */ 22], 1024, 11));
 
     const charStrings = new CFFIndex();
-    charStrings.add(repeat([/* 0 - bias */ 32, /* callsubr */ 10], 512, 14));
+    charStrings.add(new Uint8Array([/* 0 - bias */ 32, /* callsubr */ 10, 14]));
+    charStrings.add(repeat([32, 10], 512, 14));
+    // The limit is shared by all the glyphs.
     charStrings.add(new Uint8Array([32, 10, 14]));
 
     const result = parser.parseCharStrings({
@@ -876,8 +878,9 @@ describe("CFFParser", function () {
       localSubrIndex: subrs,
       privateDict: privateDictStub,
     });
-    expect(result.charStrings.get(0)).toEqual(new Uint8Array([14]));
-    expect(result.charStrings.get(1)).toEqual(new Uint8Array([32, 10, 14]));
+    expect(result.charStrings.get(0)).toEqual(new Uint8Array([32, 10, 14]));
+    expect(result.charStrings.get(1)).toEqual(new Uint8Array([14]));
+    expect(result.charStrings.get(2)).toEqual(new Uint8Array([14]));
   });
 
   it("rejects a CharString overflowing the operand stack", function () {

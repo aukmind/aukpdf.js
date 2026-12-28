@@ -36,7 +36,7 @@ import { MathClamp } from "../shared/proposals.js";
 // Maximum subroutine call depth of type 2 charstrings. Matches OTS.
 const MAX_SUBR_NESTING = 10;
 
-// Per-glyph token limit, including subroutines.
+// Per-font token limit, including subroutines.
 const MAX_CHARSTRING_TOKENS = 64 * 1024 * 1024;
 
 // Type 2 operand stack limit (OTS).
@@ -836,11 +836,12 @@ class CFFParser {
     const seacs = new Map();
     const widths = [];
     const count = charStrings.count;
+    let tokens = 0;
     for (let i = 0; i < count; i++) {
       const charstring = charStrings.get(i);
       const state = {
         callDepth: 0,
-        tokens: 0,
+        tokens,
         stackSize: 0,
         stack: [],
         argStarts: [],
@@ -876,6 +877,7 @@ class CFFParser {
         localSubrToUse,
         globalSubrIndex
       );
+      tokens = state.tokens;
       if (state.width !== null) {
         const nominalWidth = privateDictToUse.getByName("nominalWidthX");
         widths[i] = nominalWidth + state.width;

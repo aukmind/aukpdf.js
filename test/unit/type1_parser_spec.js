@@ -184,18 +184,21 @@ describe("Type1Parser", function () {
   });
 
   it("rejects charstrings executing too many operators and operands", function () {
-    const [tooLong, short] = convertCharstrings(
+    const [short, tooLong, last] = convertCharstrings(
       [
         [...repeat([/* 1 */ 140, /* callsubr */ 10], 256), 11],
         [...repeat([/* 0 0 */ 139, 139, /* hstem */ 1], 1024), 11],
       ],
       [
-        [...hsbw, ...repeat([/* 0 */ 139, 10], 512), 14],
+        [...hsbw, /* 0 */ 139, 10, 14],
+        [...hsbw, ...repeat([139, 10], 512), 14],
         [...hsbw, 139, 10, 14],
       ]
     );
-    expect(tooLong).toEqual([14]);
     expect(short).not.toEqual([14]);
+    expect(tooLong).toEqual([14]);
+    // The limit is shared by all the glyphs.
+    expect(last).toEqual([14]);
   });
 
   it("rejects charstrings overflowing the operand stack", function () {
