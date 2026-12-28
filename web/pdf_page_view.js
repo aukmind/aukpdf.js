@@ -105,7 +105,7 @@ import { XfaLayerBuilder } from "./xfa_layer_builder.js";
  *   The default value is `true`.
  * @property {object} [pageColors] - Overwrites background and foreground colors
  *   with user defined ones in order to improve readability in high contrast
- *   mode.
+ *   mode. With `keepImages: true` the pictures keep their own colors.
  * @property {L10n} l10n - Localization service.
  * @property {object} layerProperties - The object that is used to lookup
  *   the necessary layer-properties.
@@ -224,7 +224,7 @@ class PDFPageView extends BasePDFPageView {
     const clone = new PDFPageView({
       container: null,
       eventBus: this.eventBus,
-      pagesColors: this.pageColors,
+      pageColors: this.pageColors,
       renderingQueue: this.renderingQueue,
       enableOptimizedPartialRendering: this.enableOptimizedPartialRendering,
       defaultViewport: this.viewport,

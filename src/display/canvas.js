@@ -662,6 +662,13 @@ class CanvasGraphics {
   // restore on exit), pixel offsets, and pooled scratch entries.
   #groupStackMeta = [];
 
+  // Bounding boxes of the pictures which must keep their own colors, or null.
+  #pictures = null;
+
+  // Tell if a page is a scan, by `objs`. It must be the same for all of its
+  // canvases, even when they only show a part of it.
+  static #scans = new WeakMap();
+
   constructor(
     canvasCtx,
     commonObjs,
@@ -727,6 +734,7 @@ class CanvasGraphics {
     this.outputScaleX = 1;
     this.outputScaleY = 1;
     this.pageColors = pageColors;
+    this.#pictures = pageColors?.keepImages ? [] : null;
 
     this._cachedScaleForStroking = [-1, 0];
     this._cachedBitmapsMap = new Map();
@@ -906,7 +914,11 @@ class CanvasGraphics {
     }
   }
 
-  endDrawing() {
+  endDrawing(isCancelled = false) {
+    if (isCancelled) {
+      // Don't look for a scan in an incomplete page.
+      this.#pictures = null;
+    }
     for (const entry of this.#scaledImages.values()) {
       this.canvasFactory.destroy(entry);
     }
@@ -959,6 +971,66 @@ class CanvasGraphics {
     this.#drawFilter();
   }
 
+  /**
+   * @param {Array<number>} rect - The picture, in the current user space.
+   */
+  #recordPicture(rect) {
+    if (!this.#pictures || this.annotationCanvas) {
+      return;
+    }
+    let box = F32_BBOX_INIT.slice();
+    Util.transformedRectBoundingBox(
+      ...rect,
+      getCurrentTransform(this.ctx),
+      box
+    );
+    box = Util.intersect(box, this.current.clipBox);
+    for (let i = this.#groupStackMeta.length - 1; i >= 0 && box; i--) {
+      const meta = this.#groupStackMeta[i];
+      if (meta?.isSMask) {
+        return;
+      }
+      if (meta) {
+        const { offsetX: x, offsetY: y } = meta;
+        box = [box[0] + x, box[1] + y, box[2] + x, box[3] + y];
+        box = Util.intersect(box, meta.clipBox);
+      }
+    }
+    if (box) {
+      this.#pictures.push(box.map(Math.round));
+    }
+  }
+
+  /**
+   * The pictures cover the page and most of it is white. It follows the colors
+   * of the page then, else it'd stay white.
+   */
+  #isScan() {
+    return CanvasGraphics.#scans.getOrInsertComputed(this.objs, () => {
+      const { canvas } = this.ctx;
+      let area = 0;
+      for (const [x0, y0, x1, y1] of this.#pictures) {
+        area += (x1 - x0) * (y1 - y0);
+      }
+      if (area < 0.75 * canvas.width * canvas.height) {
+        return false;
+      }
+      const SIZE = 64;
+      const entry = this.canvasFactory.create(SIZE, SIZE);
+      entry.context.drawImage(canvas, 0, 0, SIZE, SIZE);
+      const { data } = entry.context.getImageData(0, 0, SIZE, SIZE);
+      this.canvasFactory.destroy(entry);
+
+      let count = 0;
+      for (let i = 0, ii = data.length; i < ii; i += 4) {
+        if (data[i] + data[i + 1] + data[i + 2] > 3 * 180) {
+          count++;
+        }
+      }
+      return count > (SIZE * SIZE) / 2;
+    });
+  }
+
   #drawFilter() {
     if (this.pageColors) {
       const hcmFilterId = this.filterFactory.addHCMFilter(
@@ -966,10 +1038,32 @@ class CanvasGraphics {
         this.pageColors.background
       );
       if (hcmFilterId !== "none") {
-        const savedFilter = this.ctx.filter;
-        this.ctx.filter = hcmFilterId;
-        this.ctx.drawImage(this.ctx.canvas, 0, 0);
-        this.ctx.filter = savedFilter;
+        const { ctx } = this;
+        const { width, height } = ctx.canvas;
+        const pictures =
+          this.#pictures?.length && !this.annotationCanvas && !this.#isScan()
+            ? this.#pictures
+            : [];
+        const original = pictures.length
+          ? this.canvasFactory.create(width, height)
+          : null;
+        original?.context.drawImage(ctx.canvas, 0, 0);
+
+        const savedFilter = ctx.filter;
+        ctx.filter = hcmFilterId;
+        ctx.drawImage(ctx.canvas, 0, 0);
+        ctx.filter = savedFilter;
+
+        for (const [x0, y0, x1, y1] of pictures) {
+          const w = x1 - x0,
+            h = y1 - y0;
+          if (w > 0 && h > 0) {
+            ctx.drawImage(original.canvas, x0, y0, w, h, x0, y0, w, h);
+          }
+        }
+        if (original) {
+          this.canvasFactory.destroy(original);
+        }
       }
     }
   }
@@ -3532,6 +3626,7 @@ class CanvasGraphics {
     const drawnWidth = Math.max(Math.ceil(bounds[2]) - offsetX, 1);
     const drawnHeight = Math.max(Math.ceil(bounds[3]) - offsetY, 1);
 
+    const clipBox = this.current.clipBox.slice();
     this.current.startNewPathAndClipBox([0, 0, drawnWidth, drawnHeight]);
 
     const scratchCanvas = this.canvasFactory.create(drawnWidth, drawnHeight);
@@ -3649,6 +3744,8 @@ class CanvasGraphics {
       savedKnockoutLevel,
       offsetX,
       offsetY,
+      clipBox,
+      isSMask: !!group.smask,
       hasInnerBackdrop,
       replaceBackdrop: copyBackdrop && !inSMaskMode,
       knockoutMaskEntry,
@@ -4236,6 +4333,7 @@ class CanvasGraphics {
     );
 
     this.imagesTracker?.record(ctx, width, height, this.current.clipBox);
+    this.#recordPicture([0, -height, width, 0]);
 
     drawImageAtIntegerCoords(
       ctx,
@@ -4288,6 +4386,7 @@ class CanvasGraphics {
       ctx.save();
       ctx.transform(...entry.transform);
       ctx.scale(1, -1);
+      this.#recordPicture([0, -1, 1, 0]);
       drawImageAtIntegerCoords(
         ctx,
         imgToPaint,

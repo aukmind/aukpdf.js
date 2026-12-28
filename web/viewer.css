@@ -133,6 +133,7 @@
   --secondaryToolbarButton-spreadNone-icon: url(images/secondaryToolbarButton-spreadNone.svg);
   --secondaryToolbarButton-spreadOdd-icon: url(images/secondaryToolbarButton-spreadOdd.svg);
   --secondaryToolbarButton-spreadEven-icon: url(images/secondaryToolbarButton-spreadEven.svg);
+  --secondaryToolbarButton-darkMode-icon: url(images/secondaryToolbarButton-darkMode.svg);
   --secondaryToolbarButton-imageAltTextSettings-icon: var(
     --toolbarButton-editorStamp-icon
   );
@@ -387,6 +388,26 @@ body {
   inset: var(--toolbar-height) 0 0;
   outline: none;
   z-index: 0;
+}
+
+/* The pages are dark: what is drawn above them is made for white ones. */
+#viewer.darkMode {
+  :is(.annotationLayer, .xfaLayer) :is(input, textarea, select),
+  .xfaLayer,
+  .xfaLayer img,
+  .canvasWrapper > svg:is(.draw, .highlight),
+  .annotationEditorLayer .freeTextEditor .internal {
+    filter: invert(0.88) hue-rotate(180deg);
+  }
+
+  .xfaLayer :is(input, textarea, select) {
+    filter: none;
+  }
+
+  .canvasWrapper > svg.highlight {
+    /* The opposite of `multiply`. */
+    --blend-mode: screen;
+  }
 }
 
 #viewer > [role="alert"] {
@@ -1336,6 +1357,10 @@ dialog :link {
 
     #spreadEven::before {
       mask-image: var(--secondaryToolbarButton-spreadEven-icon);
+    }
+
+    #darkMode::before {
+      mask-image: var(--secondaryToolbarButton-darkMode-icon);
     }
 
     #imageAltTextSettings::before {

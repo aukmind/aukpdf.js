@@ -1327,7 +1327,7 @@ class PDFDocumentProxy {
  *   `pageColors`-option is used.
  * @property {object} [pageColors] - Overwrites background and foreground colors
  *   with user defined ones in order to improve readability in high contrast
- *   mode.
+ *   mode. With `keepImages: true` the pictures keep their own colors.
  * @property {Promise<OptionalContentConfig>} [optionalContentConfigPromise] -
  *   A promise that should resolve with an {@link OptionalContentConfig}
  *   created from `PDFDocumentProxy.getOptionalContentConfig`. If `null`,
@@ -3711,7 +3711,7 @@ class InternalRenderTask {
     this.running = false;
     this.cancelled = true;
     this.#rendererTask?.cancel();
-    this.gfx?.endDrawing();
+    this.gfx?.endDrawing(/* isCancelled = */ true);
     if (this.#rAF) {
       window.cancelAnimationFrame(this.#rAF);
       this.#rAF = null;

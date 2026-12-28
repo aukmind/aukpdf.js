@@ -39,6 +39,7 @@ import {
   SidebarView,
   SpreadMode,
   TextLayerMode,
+  toggleCheckedBtn,
 } from "./ui_utils.js";
 import {
   AnnotationEditorType,
@@ -805,6 +806,34 @@ const PDFViewerApplication = {
       renderingQueue.setThumbnailViewer(this.pdfThumbnailViewer);
     }
 
+    const { darkModeButton } = appConfig.secondaryToolbar || {};
+    if (
+      darkModeButton &&
+      (hasForcedColors || !FeatureTest.isCanvasFilterSupported)
+    ) {
+      darkModeButton.hidden = true;
+    } else if (darkModeButton) {
+      const KEY = "pdfjs.darkMode";
+      eventBus.on(
+        "toggledarkmode",
+        () => {
+          const enable = !pdfViewer.pageColors;
+          this._setDarkMode(enable);
+          try {
+            localStorage.setItem(KEY, enable);
+          } catch {}
+        },
+        { signal: abortSignal, ...internalOpt }
+      );
+      let isDark = false;
+      try {
+        isDark = localStorage.getItem(KEY) === "true";
+      } catch {}
+      if (isDark) {
+        this._setDarkMode(true);
+      }
+    }
+
     // The browsing history is only enabled when the viewer is standalone,
     // i.e. not when it is embedded in a web page.
     if (!this.isViewerEmbedded && !AppOptions.get("disableHistory")) {
@@ -1316,6 +1345,26 @@ const PDFViewerApplication = {
     const hasChangesIndicator =
       this._hasChanges() && !this.pdfRenderingQueue.printing;
     document.title = `${hasChangesIndicator ? "* " : ""}${title}`;
+  },
+
+  _setDarkMode(isDark) {
+    const { darkModeButton } = this.appConfig.secondaryToolbar;
+    const pageColors = isDark
+      ? { background: "#1e1e1e", foreground: "#e6e6e6", keepImages: true }
+      : null;
+    toggleCheckedBtn(darkModeButton, isDark);
+    this.appConfig.viewerContainer.classList.toggle("darkMode", isDark);
+    // The other values follow the system.
+    const theme = isDark
+      ? "dark"
+      : { 1: "light", 2: "dark" }[AppOptions.get("viewerCssTheme")];
+    docStyle.setProperty("color-scheme", theme || "");
+
+    this.pdfViewer.pageColors = pageColors;
+    if (this.pdfThumbnailViewer) {
+      this.pdfThumbnailViewer.pageColors = pageColors;
+    }
+    this.forceRendering();
   },
 
   get _docFilename() {

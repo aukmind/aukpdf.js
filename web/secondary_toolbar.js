@@ -50,6 +50,8 @@ import { PagesCountLimit } from "./pdf_viewer.js";
  *   select tool.
  * @property {HTMLButtonElement} cursorHandToolButton - Button to enable the
  *   hand tool.
+ * @property {HTMLButtonElement} [darkModeButton] - Button to switch the dark
+ *   mode on and off.
  * @property {HTMLButtonElement} imageAltTextSettingsButton - Button for opening
  *   the image alt-text settings dialog.
  * @property {HTMLButtonElement} documentPropertiesButton - Button for opening
@@ -151,6 +153,13 @@ class SecondaryToolbar {
         close: true,
       },
     ];
+    if (options.darkModeButton) {
+      buttons.push({
+        element: options.darkModeButton,
+        eventName: "toggledarkmode",
+        close: true,
+      });
+    }
     if (typeof PDFJSDev === "undefined" || PDFJSDev.test("GENERIC")) {
       buttons.push({
         element: options.openFileButton,

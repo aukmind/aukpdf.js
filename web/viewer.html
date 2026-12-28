@@ -961,6 +961,20 @@ See https://github.com/adobe-type-tools/cmap-resources
                         </button>
                       </div>
 
+                      <!--#if !MOZCENTRAL-->
+                      <button
+                        id="darkMode"
+                        class="toolbarButton labeled"
+                        type="button"
+                        tabindex="0"
+                        data-l10n-id="pdfjs-dark-mode-button"
+                        role="switch"
+                        aria-checked="false"
+                      >
+                        <span data-l10n-id="pdfjs-dark-mode-button-label"></span>
+                      </button>
+                      <!--#endif-->
+
                       <div id="imageAltTextSettingsSeparator" class="horizontalToolbarSeparator hidden"></div>
                       <button
                         id="imageAltTextSettings"

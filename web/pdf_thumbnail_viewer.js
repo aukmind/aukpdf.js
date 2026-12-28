@@ -78,7 +78,7 @@ function exceedsDragThreshold(x, y, startX, startY) {
  *   The default value is 32767.
  * @property {object} [pageColors] - Overwrites background and foreground colors
  *   with user defined ones in order to improve readability in high contrast
- *   mode.
+ *   mode. With `keepImages: true` the pictures keep their own colors.
  * @property {AbortSignal} [abortSignal] - The AbortSignal for the window
  *   events.
  * @property {boolean} [enableNewBadge] - Enables the "new" badge for the split
@@ -145,6 +145,8 @@ class PDFThumbnailViewer {
   #currentScrollTop = 0;
 
   #pagesMapper = null;
+
+  #pageColors = null;
 
   #manageExportButton = null;
 
@@ -229,7 +231,7 @@ class PDFThumbnailViewer {
     this.#l10n = l10n;
     this.maxCanvasPixels = maxCanvasPixels;
     this.maxCanvasDim = maxCanvasDim;
-    this.pageColors = pageColors || null;
+    this.#pageColors = pageColors || null;
     this.#abortSignal = abortSignal;
     this.#enableSplitMerge = enableSplitMerge || false;
     this.#statusLabel = statusBar?.viewsManagerStatusActionLabel || null;
@@ -499,6 +501,21 @@ class PDFThumbnailViewer {
     }
 
     this._currentPageNumber = pageNumber;
+  }
+
+  get pageColors() {
+    return this.#pageColors;
+  }
+
+  set pageColors(pageColors) {
+    this.#pageColors = pageColors;
+    for (const thumbnail of [
+      ...this._thumbnails,
+      ...(this.#savedThumbnails || []),
+    ]) {
+      thumbnail.pageColors = pageColors;
+      thumbnail.reset();
+    }
   }
 
   get pagesRotation() {

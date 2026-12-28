@@ -12700,6 +12700,80 @@ have written that much by now. So, here’s to squashing bugs.`);
     });
   });
 
+  describe("pageColors", function () {
+    const pageColors = { background: "#1e1e1e", foreground: "#e6e6e6" };
+
+    async function renderPage(filename, colors) {
+      const loadingTask = getDocument(buildGetDocumentParams(filename));
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+      const viewport = pdfPage.getViewport({ scale: 1 });
+      const { canvas, context } = pdfDoc.canvasFactory.create(
+        viewport.width,
+        viewport.height
+      );
+      await pdfPage.render({ canvas, viewport, pageColors: colors }).promise;
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+      await loadingTask.destroy();
+      return {
+        data,
+        getColor(x, y) {
+          const i = 4 * (y * canvas.width + x);
+          return Array.from(data.subarray(i, i + 3));
+        },
+      };
+    }
+
+    beforeEach(function () {
+      if (isNodeJS || !FeatureTest.isCanvasFilterSupported) {
+        pending("The canvas filters aren't supported.");
+      }
+    });
+
+    it("keeps the colors of the pictures with `keepImages` (issue 17826)", async function () {
+      const normal = await renderPage("issue17826.pdf", null);
+      const all = await renderPage("issue17826.pdf", pageColors);
+      const kept = await renderPage("issue17826.pdf", {
+        ...pageColors,
+        keepImages: true,
+      });
+
+      // A picture, one with a clip, and one in a transparency group.
+      for (const [x, y] of [
+        [100, 100],
+        [225, 135],
+        [230, 250],
+      ]) {
+        const color = normal.getColor(x, y);
+        expect(new Set(color).size).toBeGreaterThan(1);
+        expect(kept.getColor(x, y)).toEqual(color);
+        expect(new Set(all.getColor(x, y)).size).toEqual(1);
+      }
+      // The background, and the hidden parts of the clipped pictures.
+      for (const [x, y] of [
+        [390, 10],
+        [190, 170],
+        [275, 210],
+      ]) {
+        expect(normal.getColor(x, y)).toEqual([255, 255, 255]);
+        expect(kept.getColor(x, y)).toEqual([0x1e, 0x1e, 0x1e]);
+      }
+      // An image mask is painted with the color of the text.
+      expect(normal.getColor(80, 210)).toEqual([0, 0, 0]);
+      expect(kept.getColor(80, 210)).toEqual([0xe6, 0xe6, 0xe6]);
+    });
+
+    it("changes the colors of a scan with `keepImages`", async function () {
+      const all = await renderPage("perf_images_scan_gray.pdf", pageColors);
+      const kept = await renderPage("perf_images_scan_gray.pdf", {
+        ...pageColors,
+        keepImages: true,
+      });
+      expect(all.getColor(5, 5)).toEqual([0x1e, 0x1e, 0x1e]);
+      expect(kept.data).toEqual(all.data);
+    });
+  });
+
   describe("Multiple `getDocument` instances", function () {
     // Regression test for https://github.com/mozilla/pdf.js/issues/6205
     // A PDF using the Helvetica font.

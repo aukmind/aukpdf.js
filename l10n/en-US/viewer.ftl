@@ -106,6 +106,9 @@ pdfjs-spread-odd-button-label = Odd Spreads
 pdfjs-spread-even-button =
     .title = Join page spreads starting with even-numbered pages
 pdfjs-spread-even-button-label = Even Spreads
+pdfjs-dark-mode-button =
+    .title = Dark Mode
+pdfjs-dark-mode-button-label = Dark Mode
 
 ## Document properties dialog
 

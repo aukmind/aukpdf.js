@@ -3943,4 +3943,81 @@ describe("PDF viewer", () => {
       );
     });
   });
+
+  describe("Dark mode (issue 22586)", () => {
+    const DARK = 0xff1e1e1e;
+    const WHITE = 0xffffffff;
+
+    // The color of the corner of a page, or of its thumbnail or printed image.
+    const waitForColor = (page, selector, color) =>
+      page.waitForFunction(
+        (sel, col) => {
+          const element = document.querySelector(sel);
+          if (!element || (element.tagName === "IMG" && !element.src)) {
+            return false;
+          }
+          const ctx = new OffscreenCanvas(1, 1).getContext("2d");
+          ctx.drawImage(element, -3, -3);
+          const { data } = ctx.getImageData(0, 0, 1, 1);
+          return new Uint32Array(data.buffer)[0] === col;
+        },
+        {},
+        selector,
+        color
+      );
+    const toggle = async page => {
+      await waitAndClick(page, "#secondaryToolbarToggleButton");
+      await waitAndClick(page, "#darkMode");
+    };
+    const mainCanvas = ".page[data-page-number='1'] .canvasWrapper canvas";
+
+    it("must switch the pages, not the printed ones, and be remembered", async () => {
+      const setups = {
+        earlySetup: () => {
+          window.print = () => {
+            const ctx = new OffscreenCanvas(1, 1).getContext("2d");
+            const image = document.querySelector("#printContainer img");
+            ctx.drawImage(image, -3, -3);
+            window.printedColor = Array.from(ctx.getImageData(0, 0, 1, 1).data);
+          };
+        },
+      };
+      const pages = await loadAndWait(
+        "issue17826.pdf",
+        mainCanvas,
+        null,
+        setups
+      );
+      try {
+        await Promise.all(
+          pages.map(async ([browserName, page]) => {
+            await showViewsManager(page);
+            const thumbnail = ".thumbnailImageContainer[page-number='1'] img";
+            await waitForColor(page, mainCanvas, WHITE);
+            await waitForColor(page, thumbnail, WHITE);
+
+            await toggle(page);
+            await waitForColor(page, mainCanvas, DARK);
+            await waitForColor(page, thumbnail, DARK);
+
+            await waitAndClick(page, "#printButton");
+            await page.waitForFunction(() => window.printedColor);
+            expect(await page.evaluate(() => window.printedColor))
+              .withContext(`In ${browserName}`)
+              .toEqual([255, 255, 255, 255]);
+
+            await page.reload();
+            await page.waitForSelector("#darkMode[aria-checked='true']");
+            await waitForColor(page, mainCanvas, DARK);
+
+            await toggle(page);
+            await page.waitForSelector("#darkMode[aria-checked='false']");
+            await waitForColor(page, mainCanvas, WHITE);
+          })
+        );
+      } finally {
+        await closePages(pages);
+      }
+    });
+  });
 });

@@ -151,7 +151,7 @@ function isValidAnnotationEditorMode(mode) {
  *   when they exist. The default value is `false`.
  * @property {object} [pageColors] - Overwrites background and foreground colors
  *   with user defined ones in order to improve readability in high contrast
- *   mode.
+ *   mode. With `keepImages: true` the pictures keep their own colors.
  * @property {boolean} [supportsPinchToZoom] - Enable zooming on pinch gesture.
  *   The default value is `true`.
  * @property {boolean} [enableAutoLinking] - Enable creation of hyperlinks from
@@ -289,6 +289,8 @@ class PDFViewer {
   // The scroll position wanted by `panBy`, with its fractions.
   #panPosition = [NaN, NaN];
 
+  #pageColors = null;
+
   #printingAllowed = true;
 
   #scrollTimeoutId = null;
@@ -398,7 +400,7 @@ class PDFViewer {
       this.l10n ||= new GenericL10n();
     }
     this.#enablePermissions = options.enablePermissions || false;
-    this.pageColors = options.pageColors || null;
+    this.#pageColors = options.pageColors || null;
     this.#mlManager = options.mlManager || null;
     this.#supportsPinchToZoom = options.supportsPinchToZoom !== false;
     this.#enableAutoLinking = options.enableAutoLinking !== false;
@@ -641,6 +643,38 @@ class PDFViewer {
       return;
     }
     this.#setScale(val, { noScroll: false });
+  }
+
+  /**
+   * @type {object | null}
+   */
+  get pageColors() {
+    return this.#pageColors;
+  }
+
+  /**
+   * @param {object | null} pageColors - See {@link PDFViewerOptions}.
+   */
+  set pageColors(pageColors) {
+    this.#pageColors = pageColors;
+    if (!this.pdfDocument) {
+      return;
+    }
+    const { style } = this.viewer;
+    if (pageColors?.background) {
+      style.setProperty("--page-bg-color", pageColors.background);
+    } else {
+      style.removeProperty("--page-bg-color");
+    }
+    for (const pageView of this._pages) {
+      pageView.pageColors = pageColors;
+    }
+    // The deleted pages can come back.
+    for (const pageView of this.#savedPageViews || []) {
+      pageView.pageColors = pageColors;
+      pageView.update({});
+    }
+    this.refresh();
   }
 
   /**
@@ -965,7 +999,7 @@ class PDFViewer {
         })
       : Promise.resolve();
 
-    const { eventBus, pageColors, viewer } = this;
+    const { eventBus, viewer } = this;
 
     this.#eventAC = new AbortController();
     const { signal } = this.#eventAC;
@@ -1043,7 +1077,7 @@ class PDFViewer {
               this.#signatureManager,
               eventBus,
               pdfDocument,
-              pageColors,
+              this.pageColors?.keepImages ? null : this.pageColors,
               this.#annotationEditorHighlightColors,
               this.#enableHighlightFloatingButton,
               this.#enableUpdatedAddImage,
@@ -1084,6 +1118,7 @@ class PDFViewer {
         // see issue 15795.
         viewer.style.setProperty("--scale-factor", viewport.scale);
 
+        const { pageColors } = this;
         if (pageColors?.background) {
           viewer.style.setProperty("--page-bg-color", pageColors.background);
         }
