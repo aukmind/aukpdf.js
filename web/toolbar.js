@@ -285,6 +285,9 @@ class Toolbar {
     this.#opts.container.addEventListener("focusin", ({ target }) => {
       isKeyboardFocus = target.matches(":focus-visible");
     });
+    this.#opts.container.addEventListener("pointerdown", () => {
+      isKeyboardFocus = false; // The button can have the focus already.
+    });
     this.#opts.container.addEventListener("keydown", evt => {
       if (isKeyboardFocus) {
         moveFocus(evt);
