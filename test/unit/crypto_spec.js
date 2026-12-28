@@ -22,15 +22,16 @@ import {
   PDF20,
 } from "../../src/core/crypto.js";
 import {
-  calculateSHA384,
-  calculateSHA512,
-} from "../../src/core/calculate_sha_other.js";
-import { Dict, Name } from "../../src/core/primitives.js";
-import {
+  bytesToString,
   PasswordException,
   PasswordResponses,
   stringToBytes,
 } from "../../src/shared/util.js";
+import {
+  calculateSHA384,
+  calculateSHA512,
+} from "../../src/core/calculate_sha_other.js";
+import { Dict, Name } from "../../src/core/primitives.js";
 import { calculateMD5 } from "../../src/core/calculate_md5.js";
 import { calculateSHA256 } from "../../src/core/calculate_sha256.js";
 import { saslPrep } from "../../src/core/sasl_prep.js";
@@ -657,6 +658,43 @@ describe("CipherTransformFactory", function () {
     expect(decrypted).toEqual(string);
   }
 
+  // The dictionary of a file with an MD5 based key of `keyBytes` bytes.
+  function buildMD5Dict(V, R, keyBytes, password, entries) {
+    const padding = CipherTransformFactory._defaultPasswordBytes;
+    const O = "O".repeat(32);
+    const encoded = stringToBytes(
+      (password + bytesToString(padding)).slice(0, 32) +
+        O +
+        "\xFC\xFF\xFF\xFF" +
+        fileId1
+    );
+    let key = calculateMD5(encoded, 0, encoded.length);
+    let U;
+    if (R === 2) {
+      key = key.subarray(0, keyBytes);
+      U = new ARCFourCipher(key).encryptBlock(padding);
+    } else {
+      for (let i = 0; i < 50; i++) {
+        key = calculateMD5(key, 0, keyBytes);
+      }
+      key = key.subarray(0, keyBytes);
+      const data = stringToBytes(bytesToString(padding) + fileId1);
+      U = calculateMD5(data, 0, data.length);
+      for (let i = 0; i < 20; i++) {
+        U = new ARCFourCipher(key.map(b => b ^ i)).encryptBlock(U);
+      }
+    }
+    return buildDict({
+      Filter: Name.get("Standard"),
+      V,
+      R,
+      O,
+      U: bytesToString(U).padEnd(32, "\0"),
+      P: -4,
+      ...entries,
+    });
+  }
+
   let fileId1, fileId2, dict1, dict2, dict3;
   let aes256Dict, aes256IsoDict, aes256BlankDict, aes256IsoBlankDict;
   let aes256UnicodeDict;
@@ -960,6 +998,48 @@ describe("CipherTransformFactory", function () {
           "pass\u00ADword"
         );
       });
+    });
+
+    it("should always use a 40-bit key with V=1", function () {
+      ensurePasswordCorrect(
+        buildMD5Dict(1, 2, 5, "", { Length: 128 }),
+        fileId1
+      );
+    });
+
+    it("should accept a /Length in bytes", function () {
+      ensurePasswordCorrect(
+        buildMD5Dict(2, 3, 16, "", { Length: 16 }),
+        fileId1
+      );
+      ensurePasswordCorrect(
+        buildMD5Dict(4, 4, 16, "", { Length: 16 }),
+        fileId1
+      );
+
+      const dict = aes256BlankDict.clone();
+      dict.set("Length", 32);
+      ensurePasswordCorrect(dict, fileId1);
+    });
+
+    it("should accept V=4 without /Length and /StmF", function () {
+      const CF = buildDict({ StdCF: buildDict({ CFM: Name.get("AESV2") }) });
+      ensurePasswordCorrect(
+        buildMD5Dict(4, 4, 16, "", { CF, StrF: Name.get("StdCF") }),
+        fileId1
+      );
+    });
+
+    it("should limit the MD5 based keys to 128 bits", function () {
+      for (const [V, R] of [
+        [2, 3],
+        [4, 4],
+      ]) {
+        ensurePasswordCorrect(
+          buildMD5Dict(V, R, 16, "", { Length: 256 }),
+          fileId1
+        );
+      }
     });
 
     it("should accept user password", function () {

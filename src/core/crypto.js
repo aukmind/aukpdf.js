@@ -1094,28 +1094,33 @@ class CipherTransformFactory {
       throw new FormatError("unsupported encryption algorithm");
     }
     this.algorithm = algorithm;
-    let keyLength = dict.get("Length");
-    if (!keyLength) {
-      // Spec asks to rely on encryption dictionary's Length entry, however
-      // some PDFs don't have it. Trying to recover.
-      if (algorithm <= 3) {
-        // For 1 and 2 it's fixed to 40-bit, for 3 40-bit is a minimal value.
+    let keyLength;
+    if (algorithm === 1) {
+      keyLength = 40;
+    } else if (algorithm === 5) {
+      keyLength = 256;
+    } else {
+      keyLength = dict.get("Length");
+      if (!keyLength && algorithm === 2) {
         keyLength = 40;
-      } else {
-        // Trying to find default handler -- it usually has Length.
+      } else if (!keyLength) {
+        // Spec asks to rely on encryption dictionary's Length entry, however
+        // some PDFs don't have it. Trying to find default handler -- it usually
+        // has Length.
         const cfDict = dict.get("CF");
         const streamCryptoName = dict.get("StmF");
         if (cfDict instanceof Dict && streamCryptoName instanceof Name) {
           cfDict.suppressEncryption = true; // See comment below.
-          const handlerDict = cfDict.get(streamCryptoName.name);
-          keyLength = handlerDict?.get("Length") || 128;
-          if (keyLength < 40) {
-            // Sometimes it's incorrect value of bits, generators specify
-            // bytes.
-            keyLength <<= 3;
-          }
+          keyLength = cfDict.get(streamCryptoName.name)?.get("Length");
         }
+        keyLength ||= 128;
       }
+      if (keyLength < 40) {
+        // Sometimes it's incorrect value of bits, generators specify bytes.
+        keyLength <<= 3;
+      }
+      // An MD5 hash has 16 bytes.
+      keyLength = Math.min(keyLength, 128);
     }
     if (!Number.isInteger(keyLength) || keyLength < 40 || keyLength % 8 !== 0) {
       throw new FormatError("invalid key length");
