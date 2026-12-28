@@ -1617,6 +1617,97 @@ describe("XFAFactory", function () {
     expect(await getLayout(factory)).toEqual(["a{foo bar}"]);
   });
 
+  it("should compute the width of the automatic columns", async () => {
+    // Without any font in the pdf, a letter is as wide as the font size.
+    const cell = (text, attributes = "") =>
+      `<draw ${attributes}><value><text>${text}</text></value></draw>`;
+    const row = (...cells) =>
+      `<subform layout="row">${cells.join("")}</subform>`;
+    const getWidths = async (attributes, rows) => {
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a", [1000])}</pageSet>
+        <subform name="table" layout="table" ${attributes}>${rows}</subform>`);
+      const pages = await factory._createPagesHelper();
+      const table = searchHtmlNode(pages, "xfaName", "table", true);
+      return table.children.map(wrapper =>
+        wrapper.children[0].children.map(({ attributes: { style } }) =>
+          Math.round(parseFloat(style.width))
+        )
+      );
+    };
+
+    const rows =
+      row(cell("aa"), cell("b"), cell("c")) +
+      row(cell("a"), cell("bbbb", 'colSpan="-1"')) +
+      row(cell("a", 'presence="hidden"'), cell("aaa"), cell("b"));
+    expect(await getWidths("", rows)).toEqual([
+      [31, 10, 10],
+      [31, 20],
+      [31, 10],
+    ]);
+    expect(await getWidths('columnWidths="-1 100pt"', rows)).toEqual([
+      [31, 100, 10],
+      [31, 110],
+      [31, 100],
+    ]);
+    expect(await getWidths('columnWidths="50pt 100pt 7pt"', rows)).toEqual([
+      [50, 100, 7],
+      [50, 107],
+      [50, 100],
+    ]);
+    // The page is 456pt wide.
+    expect(
+      await getWidths(
+        'columnWidths="56pt"',
+        row(cell("a"), cell("b".repeat(90)), cell("c".repeat(30)))
+      )
+    ).toEqual([[56, 300, 100]]);
+  });
+
+  it("should move a text to the next line instead of squeezing it", async () => {
+    const texts = `
+      ${createDraw("foo").replace("50pt", "150pt")}
+      <subform layout="tb">
+        <draw><value><text>aaaa bbbb cccc</text></value></draw>
+      </subform>`;
+    const countOnSecondLine = async content => {
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a", [1000])}</pageSet>
+        <subform layout="lr-tb" w="200pt">${content}</subform>`);
+      const pages = await factory._createPagesHelper();
+      return searchHtmlNode(pages, "class", "xfaDraw,xfaWrapped", true, [1])
+        ? searchHtmlNode(pages, "class", "xfaLr", true, [1])?.children.length
+        : null;
+    };
+    expect(await countOnSecondLine(texts)).toEqual(1);
+    expect(
+      await countOnSecondLine(
+        texts.replace("<subform", "<subformSet><subform") + "</subformSet>"
+      )
+    ).toEqual(1);
+  });
+
+  it("should keep the border of a subform which is before a break", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <subform name="foo" layout="tb" w="100pt" h="50pt">
+        <border/>
+        <breakAfter targetType="pageArea" startNew="1"/>
+        ${createDraw("bar")}
+      </subform>
+      ${createDraw("end")}`);
+    const pages = await factory._createPagesHelper();
+    expect(pages.children.length).toEqual(2);
+    const wrapper = searchHtmlNode(pages, "class", "xfaWrapper", true);
+    expect(wrapper.attributes.style.width).toEqual("100px");
+    expect(wrapper.attributes.style.height).toEqual("50px");
+    expect(
+      wrapper.children.map(({ attributes }) => attributes.class[0])
+    ).toEqual(["xfaBorder", "xfaSubform"]);
+    expect(searchHtmlNode(pages.children[0], "value", "bar")).not.toBeNull();
+    expect(searchHtmlNode(pages.children[1], "value", "bar")).toBeNull();
+  });
+
   it("should start a nested page set again with its parent", async () => {
     const xml = `
 <?xml version="1.0"?>

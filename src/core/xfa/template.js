@@ -674,13 +674,64 @@ function addLeader(node, leader, space) {
   }
 }
 
-function layoutTrailer(node, trailer, space) {
+/**
+ * Lay out a node without adding it: a trailer, or a cell to measure.
+ */
+function layoutApart(node, extraNode, space) {
   const rootExtra = node[$getTemplateRoot]()[$extra];
   const { firstUnsplittable } = rootExtra;
-  const { html, bbox } = layoutExtraNode(node, trailer, space);
+  const { html, bbox } = layoutExtraNode(node, extraNode, space);
   // The next element is still the first one of the container.
   rootExtra.firstUnsplittable = firstUnsplittable;
-  return { html, height: html ? bbox[3] : 0 };
+  const [, , width, height] = html ? bbox : [0, 0, 0, 0];
+  return { html, width, height };
+}
+
+/**
+ * The columns without a width are as wide as their widest cell.
+ */
+function setColumnWidths(table, availableSpace) {
+  const { columnWidths } = table;
+  const autoWidths = new Map();
+  for (const row of getContainedChildren(table)) {
+    if (!row.layout?.includes("row") || isHidden(row)) {
+      continue;
+    }
+    let column = 0;
+    for (const cell of getContainedChildren(row)) {
+      // An area isn't a cell: it has no presence.
+      if (!cell.colSpan || !cell.presence || isHidden(cell)) {
+        continue;
+      }
+      const span = Math.max(1, cell.colSpan);
+      for (let i = column; i < column + span; i++) {
+        if (!(columnWidths[i] >= 0)) {
+          autoWidths.getOrInsert(i, 0);
+        }
+      }
+      if (cell.colSpan === 1 && autoWidths.has(column)) {
+        table[$extra] ||= Object.create(null);
+        const { width } = layoutApart(table, cell, {
+          width: Infinity,
+          height: Infinity,
+        });
+        autoWidths.set(column, Math.max(autoWidths.get(column), width));
+      }
+      column += span;
+    }
+  }
+  if (autoWidths.size === 0) {
+    return;
+  }
+
+  const total = Math.sumPrecise(autoWidths.values());
+  const space =
+    Math.min(table.w || Infinity, availableSpace.width) -
+    Math.sumPrecise(columnWidths.filter(width => width > 0));
+  const scale = space > 0 && space < total ? space / total : 1;
+  for (const [column, width] of autoWidths) {
+    columnWidths[column] = width * scale;
+  }
 }
 
 class AppearanceFilter extends StringObject {
@@ -5108,6 +5159,7 @@ class Subform extends XFAObject {
     this.columnWidths = (attributes.columnWidths || "")
       .trim()
       .split(/\s+/)
+      .filter(x => !!x)
       .map(x => (x === "-1" ? -1 : getMeasurement(x)));
     this.h = attributes.h ? getMeasurement(attributes.h) : "";
     this.hAlign = getStringOption(attributes.hAlign, [
@@ -5201,7 +5253,7 @@ class Subform extends XFAObject {
       (this.layout.endsWith("-tb") &&
         this[$extra].attempt === 0 &&
         this[$extra].numberInLine > 0) ||
-      this[$getParent]()[$isThereMoreWidth]()
+      this[$getSubformParent]()[$isThereMoreWidth]()
     );
   }
 
@@ -5212,7 +5264,8 @@ class Subform extends XFAObject {
   }
 
   [$flushHTML]() {
-    return flushHTML(this);
+    // It can be complete, and only waiting for the break which follows it.
+    return this[$extra]?.afterBreakAfter?.html || flushHTML(this);
   }
 
   [$addHTML](html, bbox) {
@@ -5292,6 +5345,9 @@ class Subform extends XFAObject {
     }
 
     // TODO: incomplete.
+    if (this.layout === "table") {
+      setColumnWidths(this, availableSpace);
+    }
     fixDimensions(this);
     const children = [];
     const attributes = {
@@ -5396,7 +5452,7 @@ class Subform extends XFAObject {
         addLeader(this, overflowExtra.leader, availableSpace);
       }
       if (overflowExtra.trailer && isSplittable && !overflowExtra.isStuck) {
-        const { html, height } = layoutTrailer(
+        const { html, height } = layoutApart(
           this,
           overflowExtra.trailer,
           availableSpace
@@ -5849,7 +5905,7 @@ class Template extends XFAObject {
             expr => this[$searchNode](expr, node[$getParent]())?.[0]
           );
           if (trailer && root[$extra]) {
-            root[$extra].trailer = layoutTrailer(root, trailer, space).html;
+            root[$extra].trailer = layoutApart(root, trailer, space).html;
           }
           flush(i);
           this[$extra].breakLeader = leader;
