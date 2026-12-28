@@ -1142,6 +1142,8 @@ class PDFEditor {
       this.oldPages[newPageIndex] = null;
     };
     const allDocumentData = [];
+    // Start loading once all the entries have been checked.
+    const loaders = [];
 
     const newAnnotationsByPage = getNewAnnotationsMap(annotationStorage);
     if (newAnnotationsByPage) {
@@ -1210,7 +1212,7 @@ class PDFEditor {
       if (document === primaryDocument) {
         this.#primaryRefMappings.push(documentData.oldRefMapping);
       }
-      promises.push(this.#collectDocumentData(documentData));
+      loaders.push(() => this.#collectDocumentData(documentData));
       let pageIndex = 0;
       for (const i of filteredPageIndices) {
         let newPageIndex;
@@ -1234,14 +1236,13 @@ class PDFEditor {
           }
         }
         reservePageSlot(newPageIndex);
-        promises.push(
-          document.getPage(i).then(page => {
-            this.oldPages[newPageIndex] = new PageData(page, documentData);
-          })
-        );
+        loaders.push(async () => {
+          const page = await document.getPage(i);
+          this.oldPages[newPageIndex] = new PageData(page, documentData);
+        });
       }
     }
-    await Promise.all(promises);
+    await Promise.all(loaders.map(load => load()));
     if (this.oldPages.length === 0) {
       throw new Error("extractPages: nothing to extract.");
     }
@@ -1288,7 +1289,6 @@ class PDFEditor {
       }
     }
     this.isSingleFile = documents.size === 1;
-    promises.length = 0;
 
     this.#primaryDocument = primaryDocument;
     if (

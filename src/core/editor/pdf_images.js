@@ -14,7 +14,7 @@
  */
 
 import { Dict, Name } from "../primitives.js";
-import { FeatureTest, noopFn } from "../../shared/util.js";
+import { FeatureTest, noopFn, warn } from "../../shared/util.js";
 import { Stream } from "../stream.js";
 
 // Below this many distinct RGB triples, Flate+Predictor 15 (PNG-style) is
@@ -134,7 +134,9 @@ async function createPNGLikeImage(buffer, width, height, dict) {
         bytesPerPixel
       );
       compressed = await deflate(filtered);
-    } catch {}
+    } catch (reason) {
+      warn(`createPNGLikeImage - unable to compress the image: "${reason}".`);
+    }
   }
 
   if (!compressed) {
