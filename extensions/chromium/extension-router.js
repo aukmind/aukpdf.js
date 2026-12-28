@@ -75,7 +75,7 @@ limitations under the License.
 
   self.addEventListener("fetch", event => {
     const req = event.request;
-    if (req.destination === "document") {
+    if (req.mode === "navigate") {
       var url = resolveViewerURL(req.url);
       if (url) {
         console.log("Redirecting " + req.url + " to " + url);

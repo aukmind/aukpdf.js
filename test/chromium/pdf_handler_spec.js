@@ -212,4 +212,28 @@ describe("pdfHandler", function () {
       expect(getParentOrigin({ tab: {} })).toEqual("");
     });
   });
+
+  describe("extension URL router", function () {
+    const base = `chrome-extension://${EXTENSION_ID}/`;
+    const url = `${base}https://example.com/a.pdf`;
+    const viewerUrl = `${base}content/web/viewer.html?file=https%3A%2F%2Fexample.com%2Fa.pdf`;
+
+    it("opens the viewer when a tab or a frame is reloaded", function () {
+      const { listeners } = loadBackground();
+      for (const [destination, mode, expected] of [
+        ["document", "navigate", viewerUrl],
+        ["iframe", "navigate", viewerUrl],
+        ["", "cors", undefined],
+      ]) {
+        let response;
+        listeners.fetch.dispatch({
+          request: { destination, mode, url },
+          respondWith(value) {
+            response = value;
+          },
+        });
+        expect(response).toEqual(expected);
+      }
+    });
+  });
 });
