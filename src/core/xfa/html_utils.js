@@ -507,6 +507,12 @@ function createWrapper(node, html) {
     delete style.alignSelf;
   }
 
+  if (style.margin && node.layout === "tb") {
+    // The children are aligned in the space between the margins.
+    const { rightInset, leftInset } = node.margin;
+    style.width = `calc(100% - ${leftInset + rightInset}px)`;
+  }
+
   return wrapper;
 }
 

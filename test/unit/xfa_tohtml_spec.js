@@ -1619,4 +1619,17 @@ describe("XFAFactory", function () {
       )
     ).toEqual(["safe center", "safe end", undefined]);
   });
+
+  it("should align the content of a subform between its margins", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <subform name="foo" layout="tb">
+        <margin leftInset="30pt" rightInset="10pt"/>
+        <draw w="1pt" h="1pt"><value><text>foo</text></value></draw>
+      </subform>`);
+
+    const pages = await factory._createPagesHelper();
+    const { style } = searchHtmlNode(pages, "xfaName", "foo", true).attributes;
+    expect(style.width).toEqual("calc(100% - 40px)");
+  });
 });
