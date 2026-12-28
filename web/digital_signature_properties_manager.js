@@ -37,6 +37,11 @@ const STATUS_INFO = {
     bannerId: "pdfjs-digital-signature-properties-banner-verified",
     statusId: STATUS_ROW_VERIFIED,
   },
+  modified: {
+    // Only for the banner and the button: it depends on the document.
+    severity: "warn",
+    bannerId: "pdfjs-digital-signature-properties-unsigned-modifications",
+  },
   unknown: {
     priority: 1,
     severity: "error",
@@ -68,6 +73,10 @@ const STATUS_INFO = {
     statusId: STATUS_ROW_INVALID,
   },
 };
+
+// The changes made after a nested signature are covered by its parent.
+const isModified = ({ parentId, coversWholeDocument }) =>
+  !parentId && !coversWholeDocument;
 
 const CERT_L10N_IDS = {
   trusted: "pdfjs-digital-signature-properties-certificate-trusted",
@@ -352,7 +361,9 @@ class SignaturePropertiesManager {
         worst = r.status;
       }
     }
-    return worst;
+    return worst === "verified" && this.#signatures.some(isModified)
+      ? "modified"
+      : worst;
   }
 
   get #bannerState() {
@@ -453,6 +464,15 @@ class SignaturePropertiesManager {
     );
     statusRow.append(statusLabel);
     li.append(statusRow);
+
+    if (isModified(sig)) {
+      const modifiedRow = document.createElement("div");
+      modifiedRow.classList.add("row", "status--modified");
+      const modifiedLabel = document.createElement("span");
+      modifiedLabel.setAttribute("data-l10n-id", STATUS_INFO.modified.bannerId);
+      modifiedRow.append(modifiedLabel);
+      li.append(modifiedRow);
+    }
 
     if (result.status === "invalid" && result.message) {
       const reason = document.createElement("div");
@@ -689,6 +709,7 @@ class SignaturePropertiesManager {
         button.classList.add("state-error");
         break;
       case "expired":
+      case "modified":
       case "untrusted":
         button.classList.add("state-warn");
         break;

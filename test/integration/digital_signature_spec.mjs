@@ -103,4 +103,47 @@ describe("Digital signatures", () => {
       );
     });
   });
+
+  describe("Document modified after signing (issue 21698)", () => {
+    for (const [file, className, text] of [
+      [
+        "signed_verified.pdf",
+        "verified",
+        "Document was signed with a valid digital signature",
+      ],
+      [
+        "issue21698_reduced.pdf",
+        "warn",
+        "The document contains unsigned modifications",
+      ],
+    ]) {
+      it(`must check the banner of ${file}`, async () => {
+        const pages = await loadAndWait(
+          file,
+          ".textLayer .endOfContent",
+          null,
+          {
+            eventBusSetup: () => {
+              window.PDFViewerApplication.externalServices.createSignatureVerifier =
+                () => ({ verify: async () => ({ status: "verified" }) });
+            },
+          }
+        );
+        await Promise.all(
+          pages.map(async ([browserName, page]) => {
+            await page.click("#signatureProperties");
+            const bannerSelector = "#signaturePropertiesBanner";
+            await page.waitForSelector(`${bannerSelector}.${className}`);
+            await waitForTextToBe(page, bannerSelector, text);
+
+            const rows = await page.$$(".sigCard .status--modified");
+            expect(rows.length)
+              .withContext(`In ${browserName}`)
+              .toEqual(className === "warn" ? 1 : 0);
+          })
+        );
+        await closePages(pages);
+      });
+    }
+  });
 });

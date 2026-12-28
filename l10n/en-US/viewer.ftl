@@ -837,6 +837,9 @@ pdfjs-digital-signature-properties-banner-revoked =
        *[other] Document signed with { $count } revoked certificates
     }
 
+# Shown when something was added to the document after the last signature.
+pdfjs-digital-signature-properties-unsigned-modifications = The document contains unsigned modifications
+
 ## Per-signature status row. Only three distinct strings are needed:
 ## the signature crypto either verified (the cert chain may still be
 ## untrusted/expired/revoked, but that's surfaced on the cert row
