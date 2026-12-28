@@ -481,6 +481,28 @@ describe("Type1Parser", function () {
     expect(props.builtInEncoding[33]).toEqual("arrowright");
   });
 
+  it("parses a literal font header encoding", function () {
+    const stream = new StringStream("/Encoding [/A /.notdef/B] def\n");
+    const parser = new Type1Parser(stream, false, SEAC_ANALYSIS_ENABLED);
+    const props = {};
+    parser.extractFontHeader(props);
+    expect(props.builtInEncoding).toEqual(["A", ".notdef", "B"]);
+  });
+
+  it("parses the radix numbers of a font header encoding", function () {
+    const stream = new StringStream(
+      "/Encoding 256 array\n" +
+        "dup 8#101 /A put\ndup 16#4a /J put\nreadonly def\n"
+    );
+    const parser = new Type1Parser(stream, false, SEAC_ANALYSIS_ENABLED);
+    const props = {};
+    parser.extractFontHeader(props);
+    expect(Object.entries(props.builtInEncoding)).toEqual([
+      ["65", "A"],
+      ["74", "J"],
+    ]);
+  });
+
   describe("Type1Font", function () {
     const HEADER = "%!PS-AdobeFont-1.0: Test\ncurrentfile eexec";
     const glyph = [...hsbw, 149, /* hlineto */ 6, 14];

@@ -520,8 +520,9 @@ class Type1Parser {
   readInt() {
     // Use '| 0' to prevent setting a double into length such as the double
     // does not flow into the loop variable.
-    const token = this.getToken();
-    return parseInt(token || 0, 10) | 0;
+    const token = this.getToken() || "0";
+    const [, base, digits] = /^(\d+)#(.+)/.exec(token) || [null, 10, token];
+    return parseInt(digits, base) | 0;
   }
 
   readBoolean() {
@@ -1054,7 +1055,14 @@ class Type1Parser {
         case "Encoding":
           const encodingArg = this.getToken();
           let encoding;
-          if (!/^\d+$/.test(encodingArg)) {
+          if (encodingArg === "[") {
+            encoding = [];
+            while ((token = this.getToken()) !== null && token !== "]") {
+              if (token !== "/") {
+                encoding.push(token);
+              }
+            }
+          } else if (!/^\d+$/.test(encodingArg)) {
             // encoding name is specified
             encoding = getEncoding(encodingArg);
           } else {
