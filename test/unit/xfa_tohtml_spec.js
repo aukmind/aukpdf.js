@@ -1334,6 +1334,31 @@ describe("XFAFactory", function () {
     }
   });
 
+  it("should always have a page area", async () => {
+    const draws = createDraw("1") + createDraw("2");
+    const unused = '<occur min="0" max="0"/>';
+    for (const [pageSet, expected] of [
+      ["", ["{1 2}"]],
+      ["<pageSet/>", ["{1 2}"]],
+      [
+        `<pageSet>${createPageArea("a", [20], unused)}</pageSet>`,
+        ["a{1}", "a{2}"],
+      ],
+      [
+        `<pageSet>
+           <pageSet>${createPageArea("a", [20], unused)}</pageSet>
+           ${createPageArea("b", [20], '<occur max="1"/>')}
+         </pageSet>`,
+        ["b{1}", "b{2}"],
+      ],
+    ]) {
+      const factory = createFactory(`${pageSet}${draws}`);
+      expect(await getLayout(factory))
+        .withContext(pageSet)
+        .toEqual(expected);
+    }
+  });
+
   it("should support the overflow attributes of a break element", async () => {
     const factory = createFactory(`
       <pageSet>${createPageArea("a")}${createPageArea("b")}</pageSet>

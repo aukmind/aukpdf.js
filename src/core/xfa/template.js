@@ -653,6 +653,14 @@ class Arc extends XFAObject {
   }
 }
 
+function getPageAreas({ pageArea, pageSet }) {
+  return [...pageArea.children, ...pageSet.children.flatMap(getPageAreas)];
+}
+
+function canBeUsed(pageArea) {
+  return pageArea.occur?.max !== 0;
+}
+
 class Area extends XFAObject {
   constructor(attributes) {
     super(TEMPLATE_NS_ID, "area", /* hasChildren = */ true);
@@ -4315,9 +4323,10 @@ class PageSet extends XFAObject {
 
   [$isUsable]() {
     return (
-      !this.occur ||
-      this.occur.max === -1 ||
-      this[$extra].numberOfUse < this.occur.max
+      getPageAreas(this).some(canBeUsed) &&
+      (!this.occur ||
+        this.occur.max === -1 ||
+        this[$extra].numberOfUse < this.occur.max)
     );
   }
 
@@ -5616,6 +5625,25 @@ class Template extends XFAObject {
     collectIds(this);
 
     const root = this.subform.children[0];
+    if (!root.pageSet) {
+      root.pageSet = new PageSet({});
+      root[$appendChild](root.pageSet);
+    }
+    const pageAreas = getPageAreas(root.pageSet);
+    if (pageAreas.length === 0) {
+      warn("XFA - No page area: use a default one.");
+      const pageArea = new PageArea({});
+      const medium = new Medium({ short: "612pt", long: "792pt" });
+      const contentArea = new ContentArea({ w: "612pt", h: "792pt" });
+      root.pageSet[$appendChild](pageArea);
+      root.pageSet.pageArea.push(pageArea);
+      pageArea[$appendChild](medium);
+      pageArea.medium = medium;
+      pageArea[$appendChild](contentArea);
+      pageArea.contentArea.push(contentArea);
+    } else if (!pageAreas.some(canBeUsed)) {
+      pageAreas[0].occur = null;
+    }
     root.pageSet[$cleanPage]();
 
     const mainHtml = {
