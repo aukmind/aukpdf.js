@@ -1049,6 +1049,12 @@ describe("CipherTransformFactory", function () {
       }
     });
 
+    it("should accept V=5 without /Perms", function () {
+      const dict = aes256IsoBlankDict.clone();
+      dict.delete("Perms");
+      ensurePasswordCorrect(dict, fileId1);
+    });
+
     it("should encode the password with PDFDocEncoding before R=5", function () {
       const pdfDocDict = buildMD5Dict(2, 3, 16, "\xA0\x80\xE9", {
         Length: 128,

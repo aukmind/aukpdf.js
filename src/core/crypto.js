@@ -910,8 +910,7 @@ class CipherTransformFactory {
     userValidationSalt,
     userKeySalt,
     ownerEncryption,
-    userEncryption,
-    perms
+    userEncryption
   ) {
     if (password) {
       const passwordLength = Math.min(127, password.length);
@@ -1219,7 +1218,6 @@ class CipherTransformFactory {
       const userKeySalt = userBytes.subarray(40, 48);
       const ownerEncryption = stringToBytes(dict.get("OE"));
       const userEncryption = stringToBytes(dict.get("UE"));
-      const perms = stringToBytes(dict.get("Perms"));
       for (const candidate of passwordCandidates) {
         encryptionKey = this.#createEncryptionKey20(
           revision,
@@ -1232,8 +1230,7 @@ class CipherTransformFactory {
           userValidationSalt,
           userKeySalt,
           ownerEncryption,
-          userEncryption,
-          perms
+          userEncryption
         );
         if (encryptionKey) {
           break;
