@@ -87,6 +87,7 @@ import { getMetrics } from "./metrics.js";
 import { getSoundFormat } from "./sound.js";
 import { JpegStream } from "./jpeg_stream.js";
 import { MathClamp } from "../shared/proposals.js";
+import { numberToPDFString } from "./writer.js";
 import { ObjectLoader } from "./object_loader.js";
 import { OperatorList } from "./operator_list.js";
 import { parseMarkedContentProps } from "./evaluator_utils.js";
@@ -1509,7 +1510,7 @@ class Annotation {
     const { dict } = appearance;
     const transform = getTransformMatrix(
       data.rect,
-      lookupRect(dict.getArray("BBox"), [0, 0, 1, 1]),
+      lookupRect(dict.getArray("BBox"), [0, 0, this.width, this.height]),
       lookupMatrix(dict.getArray("Matrix"), IDENTITY_MATRIX)
     );
     const xobjects = new Dict(dict.xref);
@@ -1518,7 +1519,7 @@ class Annotation {
     resources.set("XObject", xobjects);
     return {
       stream: new StringStream(
-        `${transform.map(numberToString).join(" ")} cm /Annot Do`
+        `${transform.map(numberToPDFString).join(" ")} cm /Annot Do`
       ),
       resources,
     };

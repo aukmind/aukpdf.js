@@ -8044,6 +8044,26 @@ describe("annotation", function () {
       );
     });
 
+    it("should place the text of a FreeText annotation in the page", async function () {
+      for (const [bbox, expected] of [
+        [[0, 0, 4000, 1000], "0.004 0 0 0.004 10 20 cm /Annot Do"],
+        [undefined, "1 0 0 1 10 20 cm /Annot Do"],
+      ]) {
+        const appearanceDict = new Dict();
+        if (bbox) {
+          appearanceDict.set("BBox", bbox);
+        }
+        const apDict = new Dict();
+        apDict.set("N", new StringStream("", appearanceDict));
+        const dict = new Dict();
+        dict.set("Subtype", Name.get("FreeText"));
+        dict.set("Rect", [10, 20, 26, 24]);
+        dict.set("AP", apDict);
+        const { annotation } = await createWidget(dict);
+        expect(annotation.getAsContent().stream.getString()).toEqual(expected);
+      }
+    });
+
     it("should extract the text from a FreeText annotation", async function () {
       partialEvaluator.xref = new XRefMock();
       const task = new WorkerTask("test FreeText text extraction");
