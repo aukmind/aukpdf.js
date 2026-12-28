@@ -204,8 +204,6 @@ class Parser {
     const E = 0x45,
       I = 0x49,
       SPACE = 0x20,
-      LF = 0xa,
-      CR = 0xd,
       NUL = 0x0;
     const { knownCommands } = this.lexer,
       startPos = stream.pos,
@@ -214,15 +212,15 @@ class Parser {
       ch,
       maybeEIPos;
     while ((ch = stream.getByte()) !== -1) {
-      if (state === 0) {
+      if (state === 1 && ch === I) {
+        state = 2;
+      } else if (state !== 2) {
         state = ch === E ? 1 : 0;
-      } else if (state === 1) {
-        state = ch === I ? 2 : 0;
       } else {
         if (typeof PDFJSDev === "undefined" || PDFJSDev.test("TESTING")) {
           assert(state === 2, "findDefaultInlineStreamEnd - invalid state.");
         }
-        if (ch === SPACE || ch === LF || ch === CR) {
+        if (isWhiteSpace(ch)) {
           maybeEIPos = stream.pos;
           // Let's check that the next `n` bytes are ASCII... just to be sure.
           const followingBytes = stream.peekBytes(n);
@@ -246,8 +244,8 @@ class Parser {
               // continue checking the `followingBytes` (fixes issue8823.pdf).
               continue;
             }
-            if (ch !== LF && ch !== CR && (ch < SPACE || ch > 0x7f)) {
-              // Not a LF, CR, SPACE or any visible ASCII character, i.e.
+            if (!isWhiteSpace(ch) && (ch < SPACE || ch > 0x7f)) {
+              // Not white space or any visible ASCII character, i.e.
               // it's binary stuff. Resetting the state.
               state = 0;
               break;
@@ -278,7 +276,12 @@ class Parser {
           let numArgs = 0;
 
           while (true) {
-            const nextObj = tmpLexer.getObj();
+            let nextObj;
+            try {
+              nextObj = tmpLexer.getObj();
+            } catch {
+              nextObj = EOF; // Not valid content, i.e. it's image data.
+            }
 
             if (nextObj === EOF) {
               state = 0; // No valid command found, resetting the state.
@@ -308,7 +311,7 @@ class Parser {
             break; // Finished!
           }
         } else {
-          state = 0;
+          state = ch === E ? 1 : 0;
         }
       }
     }
@@ -416,7 +419,7 @@ class Parser {
             // |markerLength| contains the byte length of the marker segment,
             // including its own length (2 bytes) and excluding the marker.
             stream.skip(markerLength - 2); // Jump to the next marker.
-          } else {
+          } else if (markerLength !== -1) {
             // The marker length is invalid, resetting the stream position.
             stream.skip(-2);
           }
@@ -484,12 +487,12 @@ class Parser {
       I = 0x49;
     let state = 0;
     while ((ch = stream.getByte()) !== -1) {
-      if (state === 0) {
-        state = ch === E ? 1 : 0;
-      } else if (state === 1) {
-        state = ch === I ? 2 : 0;
-      } else if (state === 2) {
+      if (state === 2) {
         break;
+      } else if (state === 1 && ch === I) {
+        state = 2;
+      } else {
+        state = ch === E ? 1 : 0;
       }
     }
     return length;
