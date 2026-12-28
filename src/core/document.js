@@ -126,7 +126,7 @@ class Page {
       }
 
       static getPageObjId() {
-        return `p${ref.toString()}`;
+        return `p${ref?.toString() ?? `i${pageIndex}`}`;
       }
     };
   }
@@ -416,15 +416,34 @@ class Page {
 
     const dict = pageDict.clone();
     dict.set("Annots", annotationsArray);
-    changes.put(this.ref, {
-      data: dict,
-    });
+    if (this.ref) {
+      changes.put(this.ref, { data: dict });
+    } else {
+      this.#replaceInlinePage(dict, changes);
+    }
 
     for (const deletedRef of deletedAnnotations) {
       changes.put(deletedRef, {
         data: null,
       });
     }
+  }
+
+  // The page is placed directly in the /Kids of its parent.
+  #replaceInlinePage(dict, changes) {
+    const { pageDict, xref } = this;
+    const parentRef = pageDict.getRaw("Parent");
+    const index = pageDict.get("Parent").get("Kids").indexOf(pageDict);
+    if (!(parentRef instanceof Ref) || index < 0) {
+      throw new FormatError("Cannot find the page in its parent.");
+    }
+    let parent = changes.get(parentRef)?.data;
+    if (!parent) {
+      parent = xref.fetch(parentRef).clone();
+      parent.set("Kids", parent.get("Kids").slice());
+      changes.put(parentRef, { data: parent });
+    }
+    parent.get("Kids")[index] = dict;
   }
 
   async save(handler, task, annotationStorage, changes) {

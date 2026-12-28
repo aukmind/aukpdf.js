@@ -4053,6 +4053,63 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    it("adds annotations to pages placed directly in /Kids", async function () {
+      const page = text =>
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] " +
+        `/Contents ${text} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`;
+      const content = streamObject(
+        "/P << /MCID 0 >> BDC BT /F1 10 Tf 10 50 Td (Text) Tj ET EMC"
+      );
+      let data = assemblePdf(
+        [
+          "<< /Type /Catalog /Pages 2 0 R >>",
+          `<< /Type /Pages /Kids [${page(4)} ${page(5)}] /Count 2 >>`,
+          "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+          content,
+          content,
+        ].map((object, i) => `${i + 1} 0 obj\n${object}\nendobj\n`)
+      );
+      let loadingTask = getDocument({ data });
+      let pdfDoc = await loadingTask.promise;
+      const ids = [];
+      for (let pageIndex = 0; pageIndex < 2; pageIndex++) {
+        const pdfPage = await pdfDoc.getPage(pageIndex + 1);
+        const { items } = await pdfPage.getTextContent({
+          includeMarkedContent: true,
+        });
+        expect(mergeText(items.filter(item => item.str))).toEqual("Text");
+        ids.push(items.find(({ id }) => id).id);
+
+        pdfDoc.annotationStorage.setValue(
+          `pdfjs_internal_editor_${pageIndex}`,
+          {
+            annotationType: AnnotationEditorType.FREETEXT,
+            rect: [10, 10, 90, 30],
+            rotation: 0,
+            fontSize: 10,
+            color: [0, 0, 0],
+            value: `Note ${pageIndex}`,
+            pageIndex,
+          }
+        );
+      }
+      expect(new Set(ids).size).toEqual(2);
+      data = await pdfDoc.saveDocument();
+      await loadingTask.destroy();
+
+      loadingTask = getDocument({ data });
+      pdfDoc = await loadingTask.promise;
+      expect(pdfDoc.numPages).toEqual(2);
+      for (let pageIndex = 0; pageIndex < 2; pageIndex++) {
+        const pdfPage = await pdfDoc.getPage(pageIndex + 1);
+        const annotations = await pdfPage.getAnnotations();
+        expect(annotations.map(({ contentsObj }) => contentsObj.str)).toEqual([
+          `Note ${pageIndex}`,
+        ]);
+      }
+      await loadingTask.destroy();
+    });
+
     it("write a value in an annotation, save the pdf and load it", async function () {
       let loadingTask = getDocument(buildGetDocumentParams("evaljs.pdf"));
       let pdfDoc = await loadingTask.promise;
