@@ -561,5 +561,55 @@ describe("AnnotationLayer", function () {
       await renderLayer(data);
       expect(isRefused(0, 5)).toBeFalse();
     });
+
+    it("falls back to the note icon", async function () {
+      const data = await openPage([
+        "<< /Type /Annot /Subtype /Text /F 4 /Name /Star /Rect [10 10 30 30] >>",
+      ]);
+      await renderLayer(data, { imageResourcesPath: "images/" });
+      const image = pageDiv.querySelector("img");
+      expect(image.getAttribute("src")).toEqual("images/annotation-star.svg");
+      image.dispatchEvent(new Event("error"));
+      expect(image.getAttribute("src")).toEqual("images/annotation-note.svg");
+    });
+
+    it("restores the date of a popup, and keeps it open while hidden", async function () {
+      const data = await openPage([
+        "<< /Type /Annot /Subtype /FreeText /F 4 /Contents (Hello) " +
+          "/DA (/Helv 10 Tf) /Rect [10 10 30 30] /M (D:20260102030405Z) >>",
+      ]);
+      const layer = await renderLayer(data);
+      const element = layer.getEditableAnnotation("4R");
+      element.updateEdited({
+        rect: [10, 10, 40, 40],
+        popup: { text: "Edited", date: "D:20270102030405Z" },
+      });
+      element.resetEdited();
+
+      element.container.click();
+      expect(pageDiv.querySelector("time").dateTime).toEqual(
+        "2026-01-02T03:04:05.000Z"
+      );
+
+      const popup = pageDiv.querySelector(".popupAnnotation");
+      expect(popup.hidden).toBeFalse();
+      element.hide();
+      element.hide();
+      expect(popup.hidden).toBeTrue();
+      element.show();
+      expect(popup.hidden).toBeFalse();
+    });
+
+    it("places the comment button of an empty drawing", async function () {
+      const data = await openPage([
+        "<< /Type /Annot /Subtype /Ink /F 4 /Contents (Hello) " +
+          "/Rect [10 10 30 30] /InkList [[1 2]] >>",
+      ]);
+      data.annotations[0].inkLists = [[]];
+      const layer = await renderLayer(data);
+      expect(layer.getEditableAnnotation("4R").commentButtonPosition).toEqual(
+        data.annotations[0].rect.slice(2)
+      );
+    });
   });
 });

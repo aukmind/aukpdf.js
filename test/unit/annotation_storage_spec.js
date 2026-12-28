@@ -102,6 +102,21 @@ describe("AnnotationStorage", function () {
         required: true,
       });
     });
+
+    it("should not count the new editors as changed annotations", function () {
+      const annotationStorage = new AnnotationStorage();
+      const editor = Object.create(AnnotationEditor.prototype, {
+        annotationElementId: { value: null },
+        serialize: { value: () => ({}) },
+      });
+      annotationStorage.setValue("editor", editor);
+      expect(annotationStorage.modifiedIds).toEqual({
+        ids: new Set(),
+        hash: "",
+      });
+      annotationStorage.remove("editor");
+      expect(annotationStorage.size).toEqual(0);
+    });
   });
 
   describe("ResetModified", function () {

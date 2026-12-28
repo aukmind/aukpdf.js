@@ -387,7 +387,7 @@ class AnnotationElement {
           }
         }
       }
-      if (maxX !== Infinity) {
+      if (maxX !== -Infinity) {
         return [maxX, maxY];
       }
     }
@@ -1579,6 +1579,14 @@ class TextAnnotationElement extends AnnotationElement {
       "annotation-" +
       this.data.name.toLowerCase() +
       ".svg";
+    // There are only images for some of the names.
+    image.addEventListener(
+      "error",
+      () => {
+        image.src = `${this.imageResourcesPath}annotation-note.svg`;
+      },
+      { once: true }
+    );
     image.setAttribute("data-l10n-id", "pdfjs-text-annotation-type");
     image.setAttribute(
       "data-l10n-args",
@@ -3916,6 +3924,7 @@ class PopupElement {
     this.#addEventListeners();
     this.#updates ||= {
       contentsObj: this.#contentsObj,
+      dateObj: this.#dateObj,
       richText: this.#richText,
     };
     if (popup && popup.text) {
@@ -3931,8 +3940,11 @@ class PopupElement {
     if (!this.#updates) {
       return;
     }
-    ({ contentsObj: this.#contentsObj, richText: this.#richText } =
-      this.#updates);
+    ({
+      contentsObj: this.#contentsObj,
+      dateObj: this.#dateObj,
+      richText: this.#richText,
+    } = this.#updates);
     this.#updates = null;
     this.#popup?.remove();
     this.#popup = null;
@@ -4059,10 +4071,10 @@ class PopupElement {
   }
 
   forceHide() {
-    this.#wasVisible = this.isVisible;
-    if (!this.#wasVisible) {
+    if (!this.isVisible) {
       return;
     }
+    this.#wasVisible = true;
     this.#container.hidden = true;
   }
 

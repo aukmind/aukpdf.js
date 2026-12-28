@@ -118,7 +118,7 @@ class AnnotationStorage {
       return;
     }
     if (storedValue instanceof AnnotationEditor) {
-      this.#editorsMap.delete(storedValue.annotationElementId);
+      this.#editorsMap?.delete(storedValue.annotationElementId);
     }
     this.#storage.delete(key);
 
@@ -165,7 +165,9 @@ class AnnotationStorage {
     }
 
     if (value instanceof AnnotationEditor) {
-      (this.#editorsMap ||= new Map()).set(value.annotationElementId, value);
+      if (value.annotationElementId) {
+        (this.#editorsMap ||= new Map()).set(value.annotationElementId, value);
+      }
       this.onAnnotationEditor?.(value.constructor._type);
     }
   }
