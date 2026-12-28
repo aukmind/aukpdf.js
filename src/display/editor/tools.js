@@ -1455,33 +1455,44 @@ class AnnotationEditorUIManager {
     if (!selection || selection.isCollapsed) {
       return;
     }
-    const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
-    const text = selection.toString();
-    const anchorElement = this.#getAnchorElementForSelection(selection);
-    const textLayer = anchorElement.closest(".textLayer");
-    const boxes = this.getSelectionBoxes(textLayer);
-    if (!boxes) {
+    // One highlight for each page.
+    const parts = [];
+    for (const textLayer of document.querySelectorAll(".textLayer")) {
+      const boxes = this.getSelectionBoxes(textLayer);
+      if (!boxes) {
+        continue;
+      }
+      const ranges = this.#getSelectionRanges(textLayer);
+      const { startContainer, startOffset } = ranges[0];
+      const { endContainer, endOffset } = ranges.at(-1);
+      parts.push([
+        this.#getLayerForTextLayer(textLayer),
+        {
+          methodOfCreation,
+          boxes,
+          anchorNode: startContainer,
+          anchorOffset: startOffset,
+          focusNode: endContainer,
+          focusOffset: endOffset,
+          text: ranges.join(""),
+        },
+      ]);
+    }
+    if (parts.length === 0) {
       return;
     }
     selection.empty();
 
-    const layer = this.#getLayerForTextLayer(textLayer);
     const isNoneMode = this.#mode === AnnotationEditorType.NONE;
     const callback = () => {
-      const editor = layer?.createAndAddNewEditor({ x: 0, y: 0 }, false, {
-        methodOfCreation,
-        boxes,
-        anchorNode,
-        anchorOffset,
-        focusNode,
-        focusOffset,
-        text,
-      });
+      const editors = parts.map(([layer, params]) =>
+        layer?.createAndAddNewEditor({ x: 0, y: 0 }, false, params)
+      );
       if (isNoneMode) {
         this.showAllEditors("highlight", true, /* updateButton = */ true);
       }
       if (comment) {
-        editor?.editComment();
+        editors[0]?.editComment();
       }
     };
     if (isNoneMode) {
@@ -3142,17 +3153,37 @@ class AnnotationEditorUIManager {
     return shadow(this, "imageManager", new ImageManager());
   }
 
+  /**
+   * Get the parts of the selection which are in the given text layer.
+   */
+  #getSelectionRanges(textLayer) {
+    const selection = document.getSelection();
+    const ranges = [];
+    for (let i = 0, ii = selection.rangeCount; i < ii; i++) {
+      const range = selection.getRangeAt(i).cloneRange();
+      if (!range.intersectsNode(textLayer)) {
+        continue;
+      }
+      if (!textLayer.contains(range.startContainer)) {
+        range.setStart(textLayer, 0);
+      }
+      if (!textLayer.contains(range.endContainer)) {
+        range.setEnd(textLayer, textLayer.childNodes.length);
+      }
+      if (!range.collapsed) {
+        ranges.push(range);
+      }
+    }
+    return ranges;
+  }
+
   getSelectionBoxes(textLayer) {
     if (!textLayer) {
       return null;
     }
-    const selection = document.getSelection();
-    for (let i = 0, ii = selection.rangeCount; i < ii; i++) {
-      if (
-        !textLayer.contains(selection.getRangeAt(i).commonAncestorContainer)
-      ) {
-        return null;
-      }
+    const ranges = this.#getSelectionRanges(textLayer);
+    if (ranges.length === 0) {
+      return null;
     }
 
     const {
@@ -3201,11 +3232,7 @@ class AnnotationEditorUIManager {
     }
 
     const boxes = [];
-    for (let i = 0, ii = selection.rangeCount; i < ii; i++) {
-      const range = selection.getRangeAt(i);
-      if (range.collapsed) {
-        continue;
-      }
+    for (const range of ranges) {
       for (const { x, y, width, height } of range.getClientRects()) {
         if (width === 0 || height === 0) {
           continue;

@@ -3766,4 +3766,74 @@ describe("Highlight Editor", () => {
       });
     });
   });
+
+  describe("Selection over several pages (issue 18887)", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait(
+        "tracemonkey.pdf",
+        ".annotationEditorLayer",
+        50
+      );
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must highlight the text on each page", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await switchToHighlight(page);
+          await page.waitForSelector(
+            `.page[data-page-number = "2"] .textLayer .endOfContent`
+          );
+          const start = await getSpanRectFromText(page, 1, "type-stable");
+          const end = await getSpanRectFromText(page, 2, "that the path and");
+          const drag = async (from, to) => {
+            await page.mouse.move(from.x + 1, from.y + from.height / 2);
+            await page.mouse.down();
+            await page.mouse.move(to.x + 1, to.y + to.height / 2, {
+              steps: 20,
+            });
+            await page.mouse.up();
+          };
+          const linesAt = y => Math.round(y / start.height);
+
+          // From the top to the bottom, and the other way around.
+          for (const [from, to] of [
+            [start, end],
+            [end, start],
+          ]) {
+            await drag(from, to);
+            await waitForSerialized(page, 2);
+            const [first, second] = await page.evaluate(() =>
+              Array.from(document.querySelectorAll(".highlightEditor"), el => {
+                const { height } = el.getBoundingClientRect();
+                return {
+                  page: el.closest(".page").dataset.pageNumber,
+                  height,
+                };
+              })
+            );
+            expect([first.page, second.page])
+              .withContext(`In ${browserName}`)
+              .toEqual(["1", "2"]);
+            // Only the lines which are selected.
+            expect(linesAt(first.height))
+              .withContext(`In ${browserName}`)
+              .toBeLessThan(14);
+            expect(linesAt(second.height))
+              .withContext(`In ${browserName}`)
+              .toBeLessThan(4);
+
+            await kbUndo(page);
+            await kbUndo(page);
+            await waitForSerialized(page, 0);
+          }
+        })
+      );
+    });
+  });
 });
