@@ -80,9 +80,10 @@ class GrabToPan {
    * @returns {boolean} Whether to not react to the click event.
    */
   ignoreTarget(node) {
-    // Check whether the clicked element is, a child of, an input element/link.
+    // Check whether the clicked element is, a child of, an input element/link,
+    // or a media element with its own controls.
     return node.matches(
-      "a[href], a[href] *, input, textarea, button, button *, select, option"
+      "a[href], a[href] *, input, textarea, button, button *, select, option, video, audio"
     );
   }
 

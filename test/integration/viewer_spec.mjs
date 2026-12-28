@@ -18,6 +18,7 @@ import {
   closePages,
   createPromise,
   decodePNG,
+  getAnnotationSelector,
   getRect,
   getSpanRectFromText,
   loadAndWait,
@@ -2220,6 +2221,53 @@ describe("PDF viewer", () => {
           expect(await twoFingerDrag(page, -150))
             .withContext(`In ${browserName}`)
             .toEqual(0);
+        })
+      );
+    });
+  });
+
+  describe("Hand tool", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait(
+        "multimedia_annotations.pdf",
+        getAnnotationSelector("4R"),
+        200
+      );
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("leaves the controls of an embedded video alone", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          const annotation = getAnnotationSelector("4R");
+          await waitAndClick(page, `${annotation} .mediaPlayButton`);
+          await page.waitForSelector(`${annotation} video`);
+          await page.evaluate(() => {
+            window.PDFViewerApplication.pdfCursorTools.switchTool(1);
+          });
+
+          const mouseDownPrevented = selector =>
+            page.$eval(selector, el => {
+              const event = new MouseEvent("mousedown", {
+                bubbles: true,
+                cancelable: true,
+              });
+              el.dispatchEvent(event);
+              document.dispatchEvent(new MouseEvent("mouseup"));
+              return event.defaultPrevented;
+            });
+
+          expect(await mouseDownPrevented(".page"))
+            .withContext(`In ${browserName}, page`)
+            .toBeTrue();
+          expect(await mouseDownPrevented(`${annotation} video`))
+            .withContext(`In ${browserName}, video`)
+            .toBeFalse();
         })
       );
     });
