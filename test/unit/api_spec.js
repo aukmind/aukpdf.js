@@ -16826,6 +16826,37 @@ small scripts as well as for`);
         await loadingTask.destroy();
       });
 
+      it("doesn't keep a mapping after undoing a copy, a cut or a deletion", async function () {
+        const loadingTask = getDocument(
+          buildGetDocumentParams("three_pages_with_number.pdf")
+        );
+        const { pagesMapper } = await loadingTask.promise;
+
+        pagesMapper.copyPages(new Uint32Array([2]));
+        pagesMapper.cancelCopy();
+        expect(pagesMapper.hasBeenAltered()).toBeFalse();
+
+        pagesMapper.deletePages([1]);
+        expect(pagesMapper.hasBeenAltered()).toBeTrue();
+        pagesMapper.cancelDelete();
+        expect(pagesMapper.hasBeenAltered()).toBeFalse();
+        expect(pagesMapper.pagesNumber).toEqual(3);
+
+        pagesMapper.copyPages(new Uint32Array([1]));
+        pagesMapper.deletePages([1]);
+        pagesMapper.cancelCopy();
+        pagesMapper.cancelDelete();
+        expect(pagesMapper.hasBeenAltered()).toBeFalse();
+
+        // Undo only the last change.
+        pagesMapper.movePages(new Set([3]), [3], 0);
+        pagesMapper.deletePages([1]);
+        pagesMapper.cancelDelete();
+        expect(pagesMapper.getMapping()).toEqual(new Uint32Array([3, 1, 2]));
+
+        await loadingTask.destroy();
+      });
+
       it("removes a deleted annotation and its popup when extracting pages", async function () {
         let loadingTask = getDocument(
           buildGetDocumentParams("highlight_popup.pdf")

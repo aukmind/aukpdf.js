@@ -176,14 +176,15 @@ class PagesMapper {
    *   unique and sorted ascending.
    */
   deletePages(pagesToDelete) {
+    const savedPageNumberToId = this.#pageNumberToId;
     this.#ensureInit();
     const pageNumberToId = this.#pageNumberToId;
     const prevIdToPageNumber = this.#buildIdToPageNumber();
 
     this.#savedData = {
-      pageNumberToId: pageNumberToId.slice(),
+      pageNumberToId: savedPageNumberToId,
       pagesNumber: this.#pagesNumber,
-      prevPageNumbers: this.#prevPageNumbers.slice(),
+      prevPageNumbers: this.#prevPageNumbers,
     };
 
     const newN = this.#pagesNumber - pagesToDelete.length;
@@ -229,10 +230,9 @@ class PagesMapper {
    * @param {Uint32Array} pagesToCopy - Page numbers to copy (1-indexed).
    */
   copyPages(pagesToCopy) {
-    this.#ensureInit();
     this.#clipboard = {
       pageNumbers: pagesToCopy,
-      pageIds: pagesToCopy.map(n => this.#pageNumberToId[n - 1]),
+      pageIds: pagesToCopy.map(n => this.getPageId(n)),
     };
   }
 
