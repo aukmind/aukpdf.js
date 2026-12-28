@@ -518,7 +518,11 @@ class Type1Parser {
   }
 
   readNumberArray() {
-    this.getToken(); // read '[' or '{' (arrays can start with either)
+    const start = this.getToken();
+    if (start !== "[" && start !== "{") {
+      const number = parseFloat(start);
+      return isNaN(number) ? [] : [number];
+    }
     const array = [];
     while (true) {
       const token = this.getToken();
@@ -533,6 +537,13 @@ class Type1Parser {
   readNumber() {
     const token = this.getToken();
     return parseFloat(token || 0);
+  }
+
+  #setNumber(privateData, name) {
+    const number = this.readNumber();
+    if (!isNaN(number)) {
+      privateData.set(name, number);
+    }
   }
 
   readInt() {
@@ -685,7 +696,8 @@ class Type1Parser {
           subrsParsed = true;
           this.readInt(); // num
           this.getToken(); // read in 'array'
-          while ((token = this.getToken()) === "dup") {
+          token = this.getToken();
+          while (token === "dup") {
             const index = this.readInt();
             length = this.readInt();
             this.getToken(); // read in 'RD' or '-|'
@@ -698,6 +710,9 @@ class Type1Parser {
             token = this.getToken(); // read in 'NP' or '|'
             if (token === "noaccess") {
               this.getToken(); // read in 'put'
+            }
+            if (token !== "/" && token !== "dup") {
+              token = this.getToken();
             }
             subrs[index] = encoded;
           }
@@ -734,7 +749,7 @@ class Type1Parser {
         case "BlueFuzz":
         case "BlueScale":
         case "LanguageGroup":
-          privateData.set(token, this.readNumber());
+          this.#setNumber(privateData, token);
           break;
         case "ExpansionFactor":
           // Firefox doesn't render correctly a font with a null factor on
@@ -919,7 +934,7 @@ class Type1Parser {
         case "BlueFuzz":
         case "BlueScale":
         case "LanguageGroup":
-          privateData.set(token, this.readNumber());
+          this.#setNumber(privateData, token);
           break;
         case "ExpansionFactor":
           privateData.set(token, this.readNumber() || 0.06);

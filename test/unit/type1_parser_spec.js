@@ -146,6 +146,13 @@ describe("Type1Parser", function () {
     expect(parser.readNumberArray()).toEqual([1, 2]);
   });
 
+  it("parses a number instead of an array", function () {
+    const stream = new StringStream("50 def /StdVW [80]");
+    const parser = new Type1Parser(stream, false, SEAC_ANALYSIS_ENABLED);
+    expect(parser.readNumberArray()).toEqual([50]);
+    expect(parser.getToken()).toEqual("def");
+  });
+
   it("skips comments", function () {
     const stream = new StringStream(
       "%!PS-AdobeFont-1.0: CMSY10 003.002\n" +
@@ -174,13 +181,32 @@ describe("Type1Parser", function () {
   });
 
   it("finds the glyphs when the end of Subrs is missing", function () {
+    for (const subrs of [
+      "dup 0 1 RD x NP\n",
+      "dup 0 1 RD x\n",
+      "dup 0 1 RD x\ndup 1 1 RD x noaccess put\n",
+    ]) {
+      const stream = new StringStream(
+        `/Subrs 2 array\n${subrs}/CharStrings 1 dict dup begin\n` +
+          "/A 1 RD x ND\nend"
+      );
+      const parser = new Type1Parser(stream, false, SEAC_ANALYSIS_ENABLED);
+      const { charstrings } = parser.extractFontProgram({});
+      expect(charstrings.map(({ glyphName }) => glyphName)).toEqual(["A"]);
+    }
+  });
+
+  it("uses the default lenIV when it isn't a number", function () {
     const stream = new StringStream(
-      "/Subrs 1 array\ndup 0 1 RD x NP\n" +
-        "/CharStrings 1 dict dup begin\n/A 1 RD x ND\nend"
+      "/lenIV x def /StdHW 50 def /BlueFuzz 2 def"
     );
     const parser = new Type1Parser(stream, false, SEAC_ANALYSIS_ENABLED);
-    const { charstrings } = parser.extractFontProgram({});
-    expect(charstrings.map(({ glyphName }) => glyphName)).toEqual(["A"]);
+    const { privateData } = parser.extractFontProgram({}).properties;
+    expect([...privateData]).toEqual([
+      ["lenIV", 4],
+      ["StdHW", 50],
+      ["BlueFuzz", 2],
+    ]);
   });
 
   it("fills the missing widths of all the codes of a glyph", function () {
