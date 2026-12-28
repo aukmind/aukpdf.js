@@ -2749,6 +2749,7 @@ gulp.task(
       testProcess.on("close", function (code) {
         if (code !== 0) {
           done(new Error(`Downloading PDFs failed.`));
+          return;
         }
         done();
       });

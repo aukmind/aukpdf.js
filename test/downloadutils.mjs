@@ -34,7 +34,10 @@ async function downloadFile(file, url) {
   if (!response.ok) {
     throw new Error(`${response.status} ${STATUS_CODES[response.status]}`);
   }
-  return fs.promises.writeFile(file, response.body);
+  // An interrupted download must not look like a complete file.
+  const tmpFile = `${file}.tmp`;
+  await fs.promises.writeFile(tmpFile, response.body);
+  await fs.promises.rename(tmpFile, file);
 }
 
 async function downloadManifestFiles(manifest) {
