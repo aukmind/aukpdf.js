@@ -531,6 +531,30 @@ describe("Scripting", function () {
       ).toEqual([["1", "2"], "2", 1, "2", 1]);
     });
 
+    it("should keep the checked button when another one is unchecked or hovered", async () => {
+      const buttons = ["Y1", "Y2"].map(exportValues =>
+        createText({ value: "Y2", exportValues, type: "checkbox" })
+      );
+      createSandbox({ box: buttons });
+      const getState = () =>
+        myeval(
+          `[getField("box").value, ...[0, 1].map(i => getField("box").isBoxChecked(i))]`
+        );
+
+      await myeval(`(getField("box").checkThisBox(0, false), 0)`);
+      expect(await getState()).toEqual(["Y2", false, true]);
+      expect(send_queue.has(buttons[0].id)).toBeFalse();
+
+      await sandbox.dispatchEventInSandbox({
+        id: buttons[0].id,
+        name: "Mouse Enter",
+      });
+      expect(await getState()).toEqual(["Y2", false, true]);
+
+      await myeval(`(getField("box").checkThisBox(1, false), 0)`);
+      expect(await getState()).toEqual(["Off", false, false]);
+    });
+
     it("should report unchecked radio buttons and checkboxes", async () => {
       sandbox.createSandbox({
         appInfo: { language: "en-US", platform: "Linux x86_64" },

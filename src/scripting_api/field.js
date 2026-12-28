@@ -209,7 +209,7 @@ class Field {
         this.exportValues.push(widget.exportValues);
         this.#radioIds.push(widget.id);
         if (data.value === widget.exportValues) {
-          this.#id = widget.id;
+          this.#check(this.#radioIds.length - 1, data.value);
         }
       }
       this.#value = data.value || "";
@@ -282,16 +282,15 @@ class Field {
       // Select the button widget targeted by the event.
       prepareEvent(f, id, event) {
         f.#widgetIndex = f.#radioIds
-          ? 0
+          ? Math.max(0, f.#radioIds.indexOf(id))
           : 1 + (f.#otherWidgetIds?.indexOf(id) ?? -1);
         if (f.#radioIds) {
-          f.#id = id;
           event.value =
             f.#isCheckbox && !event.value
               ? "Off"
-              : f.exportValues[f.#checkedIndex];
+              : f.exportValues[f.#widgetIndex];
           if (event.name === "Action") {
-            f.#value = event.value;
+            f.#check(f.#widgetIndex, event.value);
           }
         }
       },
@@ -570,8 +569,9 @@ class Field {
     return true;
   }
 
-  get #checkedIndex() {
-    return this.#radioIds.indexOf(this.#id);
+  // The button which got the last event, or which was checked since then.
+  get #currentWidgetId() {
+    return this.#radioIds?.[this.#widgetIndex] ?? this.#id;
   }
 
   #getWidgetIndex(nWidget) {
@@ -589,6 +589,7 @@ class Field {
   }
 
   #check(index, value) {
+    this.#widgetIndex = index;
     this.#id = this.#radioIds[index];
     this.#value = value;
   }
@@ -701,6 +702,9 @@ class Field {
     const index = this.#getWidgetIndex(nWidget);
     if (index === -1 || (!bCheckIt && !this.#isCheckbox)) {
       return;
+    }
+    if (!bCheckIt && this.#value !== this.exportValues[index]) {
+      return; // Already unchecked.
     }
     const value = bCheckIt ? this.exportValues[index] : "Off";
     this.#check(index, value);
@@ -864,7 +868,7 @@ class Field {
   }
 
   setFocus() {
-    this.#send({ id: this.#id, focus: true });
+    this.#send({ id: this.#currentWidgetId, focus: true });
   }
 
   setItems(oArray) {
@@ -903,8 +907,7 @@ class Field {
 
   #getActions(eventName) {
     // Use the current widget's actions, even if it is an unchecked button.
-    const index = this.#radioIds ? this.#checkedIndex : this.#widgetIndex;
-    const actions = this.#widgetActions[index].get(eventName);
+    const actions = this.#widgetActions[this.#widgetIndex].get(eventName);
     if (actions || this.#radioIds || !FIELD_EVENTS.has(eventName)) {
       return actions;
     }
@@ -928,7 +931,7 @@ class Field {
         this.#sendError(
           serializeError(
             error,
-            `Error when executing "${eventName}" for field "${this.#id}"\n`
+            `Error when executing "${eventName}" for field "${this.#currentWidgetId}"\n`
           )
         );
       }
