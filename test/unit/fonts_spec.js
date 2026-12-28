@@ -356,6 +356,22 @@ describe("Font", () => {
       });
     }
 
+    it("uses the style flags to pick the standard font", () => {
+      for (const [name, flags, standardFontName] of [
+        ["Arial", 32, "Helvetica"],
+        ["Arial", 262176, "Helvetica-Bold"],
+        ["Arial-Bold", 96, "Helvetica-BoldOblique"],
+        ["TimesNewRoman", 98, "Times-Italic"],
+        ["CourierNew", 262241, "Courier-BoldOblique"],
+        ["Symbol", 262148, "Symbol"],
+        ["ZapfDingbats", 262148, "ZapfDingbats"],
+      ]) {
+        expect(loadFont(name, { flags }).standardFontName)
+          .withContext(`${name} ${flags}`)
+          .toEqual(standardFontName);
+      }
+    });
+
     it("ignores the prefix of a font subset", () => {
       const font = loadCIDFont("ABCDEF+ArialMT");
       expect(font.standardFontName).toEqual("Helvetica");

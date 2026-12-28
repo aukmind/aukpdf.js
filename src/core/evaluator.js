@@ -4240,8 +4240,7 @@ class PartialEvaluator {
             this.systemFontCache,
             this.idFactory,
             baseFontName,
-            getStandardFontName(baseFontName),
-            type
+            getStandardFontName(baseFontName)
           );
         }
 
@@ -4334,6 +4333,10 @@ class PartialEvaluator {
       warn(`translateFont - fetching "${fontName.name}" font file: "${ex}".`);
       fontFile = null;
     }
+    let flags = descriptor.get("Flags");
+    if (!Number.isInteger(flags)) {
+      flags = 0;
+    }
     let systemFontInfo = null;
     if (fontFile) {
       if (fontFile.dict) {
@@ -4371,7 +4374,7 @@ class PartialEvaluator {
         this.idFactory,
         fontName.name,
         getStandardFontName(fontName.name),
-        type
+        flags
       );
     }
 
@@ -4398,10 +4401,6 @@ class PartialEvaluator {
     let capHeight = descriptor.get("CapHeight");
     if (typeof capHeight !== "number") {
       capHeight = 0;
-    }
-    let flags = descriptor.get("Flags");
-    if (!Number.isInteger(flags)) {
-      flags = 0;
     }
     let italicAngle = descriptor.get("ItalicAngle");
     if (typeof italicAngle !== "number") {
@@ -4470,7 +4469,7 @@ class PartialEvaluator {
         this.idFactory,
         fontName.name,
         standardFontName,
-        type
+        flags
       );
       if (substitution) {
         if (substitution.guessFallback) {

@@ -25,8 +25,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      undefined,
-      "TrueType"
+      undefined
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -48,8 +47,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      undefined,
-      "TrueType"
+      undefined
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -71,8 +69,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      undefined,
-      "TrueType"
+      undefined
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -94,8 +91,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      undefined,
-      "TrueType"
+      undefined
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -117,8 +113,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      undefined,
-      "TrueType"
+      undefined
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -140,8 +135,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      "Helvetica",
-      "TrueType"
+      "Helvetica"
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -164,14 +158,35 @@ describe("getFontSubstitution", function () {
     expect(fontSubstitution.css).toMatch(/^"Foo",g_d(\d+)_sf(\d+),sans-serif$/);
   });
 
+  it("should use the style flags of an unknown font", () => {
+    const cache = new Map();
+    for (const [flags, style, weight] of [
+      [32, "normal", "normal"],
+      [96, "italic", "normal"],
+      [262176, "normal", "bold"],
+      [262240, "italic", "bold"],
+    ]) {
+      const fontSubstitution = getFontSubstitution(
+        cache,
+        idFactory,
+        "ABCDEF+MyriadPro-It",
+        undefined,
+        flags
+      );
+      expect(fontSubstitution.src).toEqual("local(MyriadPro-It)");
+      expect(fontSubstitution.style)
+        .withContext(flags)
+        .toEqual({ style, weight });
+    }
+  });
+
   it("should substitute an unknown sans-serif font but with a standard italic font", () => {
     const fontName = "Foo-Italic";
     const fontSubstitution = getFontSubstitution(
       new Map(),
       idFactory,
       fontName,
-      "Helvetica-Oblique",
-      "TrueType"
+      "Helvetica-Oblique"
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -203,8 +218,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      "Helvetica-Bold",
-      "TrueType"
+      "Helvetica-Bold"
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -235,8 +249,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      "Helvetica-BoldOblique",
-      "TrueType"
+      "Helvetica-BoldOblique"
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -269,8 +282,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      "Times-Roman",
-      "TrueType"
+      "Times-Roman"
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -299,8 +311,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      "Times-Italic",
-      "TrueType"
+      "Times-Italic"
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -331,8 +342,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      "Times-Bold",
-      "TrueType"
+      "Times-Bold"
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -363,8 +373,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      "Times-BoldItalic",
-      "TrueType"
+      "Times-BoldItalic"
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -395,8 +404,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      undefined,
-      "TrueType"
+      undefined
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -428,8 +436,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      undefined,
-      "TrueType"
+      undefined
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -463,8 +470,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      undefined,
-      "TrueType"
+      undefined
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -498,8 +504,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      undefined,
-      "TrueType"
+      undefined
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -533,8 +538,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      undefined,
-      "CIDFontType2"
+      undefined
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -563,8 +567,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      undefined,
-      "CIDFontType0"
+      undefined
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({
@@ -593,8 +596,7 @@ describe("getFontSubstitution", function () {
       new Map(),
       idFactory,
       fontName,
-      undefined,
-      "CIDFontType2"
+      undefined
     );
     expect(fontSubstitution).toEqual(
       jasmine.objectContaining({

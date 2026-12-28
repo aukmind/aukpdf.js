@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-import { normalizeFontName } from "./fonts_utils.js";
+import { FontFlags, normalizeFontName } from "./fonts_utils.js";
 import { validateFontName } from "./core_utils.js";
 import { warn } from "../shared/util.js";
 
@@ -697,7 +697,7 @@ function generateFont(
  * @param {string} baseFontName The font name to be substituted.
  * @param {string | undefined} standardFontName The standard font name to use
  *   if the base font is not available.
- * @param {string} type The font type.
+ * @param {number} [flags] The flags of the font descriptor.
  * @returns {object | null} An object with the CSS, the loaded name, the src
  *   and the style, or `null` when no substitution can be made.
  */
@@ -706,7 +706,7 @@ function getFontSubstitution(
   idFactory,
   baseFontName,
   standardFontName,
-  type
+  flags = 0
 ) {
   if (baseFontName.startsWith("InvalidPDFjsFont_")) {
     return null;
@@ -716,7 +716,9 @@ function getFontSubstitution(
   // just replace them by a dash.
   baseFontName = normalizeFontName(baseFontName);
 
-  const key = baseFontName;
+  const isBold = !!(flags & FontFlags.ForceBold);
+  const isItalic = !!(flags & FontFlags.Italic);
+  const key = `${baseFontName}_${isBold}_${isItalic}`;
   let substitutionInfo = systemFontCache.get(key);
   if (substitutionInfo) {
     return substitutionInfo;
@@ -752,8 +754,8 @@ function getFontSubstitution(
       return null;
     }
     // Maybe we'll be lucky and the OS will have the font.
-    const bold = /bold/i.test(baseFontName);
-    const italic = /oblique|italic/i.test(baseFontName);
+    const bold = isBold || /bold/i.test(baseFontName);
+    const italic = isItalic || /oblique|italic/i.test(baseFontName);
     const style =
       (bold && italic && BOLDITALIC) ||
       (bold && BOLD) ||

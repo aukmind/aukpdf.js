@@ -1409,6 +1409,12 @@ class Font {
     this.italic =
       /oblique|italic/i.test(fontName) ||
       !!(properties.flags & FontFlags.Italic);
+    if (this.standardFontName && (this.bold || this.italic)) {
+      const family = this.standardFontName.split("-", 1)[0];
+      const style = (this.bold ? "Bold" : "") + (this.italic ? "Italic" : "");
+      this.standardFontName =
+        stdFontMap[`${family}-${style}`] ?? this.standardFontName;
+    }
 
     // Use 'name' instead of 'fontName' here because the original
     // name ArialBlack for example will be replaced by Helvetica.
