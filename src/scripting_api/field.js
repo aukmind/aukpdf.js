@@ -99,8 +99,6 @@ class Field {
 
   #otherWidgetIds = null;
 
-  #page;
-
   #radioIds = null;
 
   #rotation;
@@ -186,7 +184,6 @@ class Field {
     this.#isChoice = Array.isArray(data.items);
     this.#items = data.items || [];
     this.#kidIds = data.kidIds || null;
-    this.#page = data.page || 0;
     this.#rotation = data.rotation || 0;
     // Fields without widgets still report action errors.
     this.#send = data.send || (() => {});
@@ -471,7 +468,8 @@ class Field {
   }
 
   get page() {
-    return this.#page;
+    const pages = this.#widgetPages;
+    return pages.length > 1 ? [...pages] : pages[0];
   }
 
   set page(_) {

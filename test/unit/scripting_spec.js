@@ -949,6 +949,16 @@ describe("Scripting", function () {
       ).toEqual(["A", "B", "label A", "undefined"]);
     });
 
+    it("should give the pages of all the widgets of a field", async () => {
+      createSandbox({
+        one: [createText({ page: 1 })],
+        two: [createText({ page: 0 }), createText({ page: 2 })],
+      });
+      expect(
+        await myeval(`[getField("one").page, getField("two").page]`)
+      ).toEqual([1, [0, 2]]);
+    });
+
     it("should only convert the text of decimal numbers", async () => {
       createSandbox({
         text: [createText()],
