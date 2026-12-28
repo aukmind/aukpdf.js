@@ -2721,6 +2721,43 @@ describe("PDF viewer", () => {
         })
       );
     });
+
+    it("prints each page at its own size", async () => {
+      pages = await loadPrintTest(
+        "boundingBox_invalid.pdf",
+        ".textLayer .endOfContent",
+        () => {
+          window._capturePrint = () => {
+            const rules = document.adoptedStyleSheets.flatMap(sheet =>
+              Array.from(sheet.cssRules)
+            );
+            return Array.from(
+              document.querySelectorAll("#printContainer .printedPage"),
+              ({ style: { page, width, height } }) => [
+                width,
+                height,
+                rules.find(rule => rule.selectorText === page).style.size,
+              ]
+            );
+          };
+        }
+      );
+
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          if (browserName === "firefox") {
+            return;
+          }
+          expect(await printAndCapture(page))
+            .withContext(`In ${browserName}`)
+            .toEqual([
+              ["", "", "612pt 792pt"],
+              ["600pt", "800pt", "600pt 800pt"],
+              ["600pt", "800pt", "600pt 800pt"],
+            ]);
+        })
+      );
+    });
   });
 
   describe("Open a new PDF via the file input", () => {

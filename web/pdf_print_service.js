@@ -109,26 +109,33 @@ class PDFPrintService {
     body.setAttribute("data-pdfjsprinting", true);
 
     const { width, height } = this.pagesOverview[0];
-    const hasEqualPageSizes = this.pagesOverview.every(
-      size => size.width === width && size.height === height
-    );
-    if (!hasEqualPageSizes) {
-      console.warn(
-        "Not all pages have the same size. The printed result may be incorrect!"
+    const rules = new Set([`@page { size: ${width}pt ${height}pt; }`]);
+    // Named pages: other browsers may print a page larger than the first one
+    // on several sheets.
+    const hasNamedPages = /Chrome\//.test(navigator.userAgent);
+    for (const page of this.pagesOverview) {
+      if (page.width === width && page.height === height) {
+        continue;
+      }
+      if (!hasNamedPages) {
+        console.warn(
+          "Not all pages have the same size. The printed result may be incorrect!"
+        );
+        break;
+      }
+      page.name = `size-${page.width}-${page.height}`.replaceAll(".", "_");
+      rules.add(
+        `@page ${page.name} { size: ${page.width}pt ${page.height}pt; }`
       );
     }
 
-    // Insert a @page + size rule to make sure that the page size is correctly
-    // set. Note that we assume that all pages have the same size, because
-    // variable-size pages are not supported yet (e.g. in Chrome & Firefox).
-    // TODO(robwu): Use named pages when size calculation bugs get resolved
-    // (e.g. https://crbug.com/355116) AND when support for named pages is
-    // added (http://www.w3.org/TR/css3-page/#using-named-pages).
+    // Insert the @page + size rules to make sure that the page sizes are
+    // correctly set.
     // In browsers where @page + size is not supported, the next stylesheet
     // will be ignored and the user has to select the correct paper size in
     // the UI if wanted.
     this.pageStyleSheet = new CSSStyleSheet();
-    this.pageStyleSheet.replaceSync(`@page { size: ${width}pt ${height}pt;}`);
+    this.pageStyleSheet.replaceSync([...rules].join("\n"));
     document.adoptedStyleSheets.push(this.pageStyleSheet);
   }
 
@@ -212,6 +219,13 @@ class PDFPrintService {
     const wrapper = document.createElement("div");
     wrapper.className = "printedPage";
     wrapper.append(img);
+    const { width, height, name } = this.pagesOverview[this.currentPage];
+    if (name) {
+      // 100% is the size of the first page.
+      wrapper.style.page = name;
+      wrapper.style.width = `${width}pt`;
+      wrapper.style.height = `${height}pt`;
+    }
     this.printContainer.append(wrapper);
 
     const { promise, resolve, reject } = createPromiseCapability();
