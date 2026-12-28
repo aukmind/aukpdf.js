@@ -14,12 +14,10 @@
  */
 
 const PDF_PATH = "../../web/compressed.tracemonkey-pldi-09.pdf";
+const CMAP_URL = "../../node_modules/pdfjs-dist/cmaps/";
 const PAGE_NUMBER = 1;
 const PAGE_SCALE = 1.5;
 const SVG_NS = "http://www.w3.org/2000/svg";
-
-pdfjsLib.GlobalWorkerOptions.workerSrc =
-  "../../node_modules/pdfjs-dist/build/pdf.worker.mjs";
 
 function buildSVG(viewport, textContent) {
   // Building SVG with size of the viewport (for simplicity)
@@ -50,7 +48,10 @@ function buildSVG(viewport, textContent) {
 
 async function pageLoaded() {
   // Loading document and page text content
-  const loadingTask = pdfjsLib.getDocument({ url: PDF_PATH });
+  const loadingTask = pdfjsLib.getDocument({
+    url: PDF_PATH,
+    cMapUrl: CMAP_URL,
+  });
   const pdfDocument = await loadingTask.promise;
   const page = await pdfDocument.getPage(PAGE_NUMBER);
   const viewport = page.getViewport({ scale: PAGE_SCALE });
@@ -68,5 +69,7 @@ document.addEventListener("DOMContentLoaded", function () {
     alert("Please build the pdfjs-dist library using\n  `gulp dist-install`");
     return;
   }
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "../../node_modules/pdfjs-dist/build/pdf.worker.mjs";
   pageLoaded();
 });

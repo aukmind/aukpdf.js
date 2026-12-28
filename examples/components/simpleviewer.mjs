@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-if (!pdfjsLib.getDocument || !pdfjsViewer.PDFViewer) {
+if (!globalThis.pdfjsLib?.getDocument || !globalThis.pdfjsViewer?.PDFViewer) {
   // eslint-disable-next-line no-alert
   alert("Please build the pdfjs-dist library using\n  `gulp dist-install`");
 }
@@ -41,6 +41,9 @@ const SANDBOX_BUNDLE_SRC = new URL(
 );
 
 const WASM_URL = "../../node_modules/pdfjs-dist/wasm/";
+
+// Icons of the annotations.
+const IMAGES_URL = "../../node_modules/pdfjs-dist/web/images/";
 
 const container = document.getElementById("viewerContainer");
 
@@ -70,6 +73,7 @@ const pdfViewer = new pdfjsViewer.PDFViewer({
   linkService: pdfLinkService,
   findController: pdfFindController,
   scriptingManager: pdfScriptingManager,
+  imageResourcesPath: IMAGES_URL,
 });
 pdfLinkService.setViewer(pdfViewer);
 pdfScriptingManager.setViewer(pdfViewer);
@@ -90,6 +94,7 @@ const loadingTask = pdfjsLib.getDocument({
   cMapUrl: CMAP_URL,
   cMapPacked: CMAP_PACKED,
   enableXfa: ENABLE_XFA,
+  wasmUrl: WASM_URL,
 });
 
 const pdfDocument = await loadingTask.promise;
