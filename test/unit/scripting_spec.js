@@ -2268,6 +2268,29 @@ describe("Scripting", function () {
         }
       });
 
+      it("should reject a date which doesn't exist", async () => {
+        for (const [cFormat, cDate, exists] of [
+          ["mm/dd/yyyy", "13/45/2020", false],
+          ["mm/dd/yyyy", "00/10/2020", false],
+          ["mm/dd/yyyy", "01/00/2020", false],
+          ["mm/dd/yyyy", "02/31/2020", false],
+          ["mm/dd/yyyy", "2/31/2020", false],
+          ["mm/dd/yyyy", "02/29/2021", false],
+          ["mm/dd/yyyy", "02/29/2020", true],
+          ["mm/dd/yyyy", "2/29/2020", true],
+          ["HH:MM", "25:70", false],
+          ["HH:MM", "24:00", false],
+          ["HH:MM", "23:59", true],
+          ["HH:MM:ss", "12:00:60", false],
+          ["h:MM tt", "25:30 pm", false],
+          ["h:MM tt", "12:30 pm", true],
+        ]) {
+          expect(await myeval(`util.scand("${cFormat}", "${cDate}") !== null`))
+            .withContext(cDate)
+            .toEqual(exists);
+        }
+      });
+
       it("should handle a format with repeated specifiers", async () => {
         const cFormat = "Hm".repeat(40);
         const cDate = `${"1".repeat(84)}x`;
@@ -3764,6 +3787,33 @@ describe("Scripting", function () {
           formattedValue: "02.06.2023",
         });
         send_queue.delete(refId);
+      });
+    });
+
+    describe("AFDate_KeystrokeEx", function () {
+      it("should reject a date which doesn't exist", async () => {
+        const refId = createSandboxWithField({
+          Validate: [`AFDate_KeystrokeEx("mm/dd/yyyy");`],
+        });
+        for (const [value, exists] of [
+          ["02/31/2020", false],
+          ["2/31/2020", false],
+          ["Feb 31 2020", false],
+          ["02/29/2020", true],
+          ["Feb 29 2020", true],
+        ]) {
+          send_queue.delete("alert");
+          await sandbox.dispatchEventInSandbox({
+            id: refId,
+            value,
+            name: "Keystroke",
+            willCommit: true,
+            allowDialog: true,
+          });
+          expect(send_queue.has("alert")).withContext(value).toEqual(!exists);
+          send_queue.delete(refId);
+        }
+        send_queue.delete("alert");
       });
     });
 

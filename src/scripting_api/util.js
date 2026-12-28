@@ -355,6 +355,16 @@ class Util {
     return false;
   }
 
+  // The date is invalid when it doesn't exist, like February 31.
+  static #createDate({ year, month, day, hours, minutes, seconds, am }) {
+    const isTime = hours < 24 && minutes < 60 && seconds < 60;
+    if (am !== null) {
+      hours = (hours % 12) + (am ? 0 : 12);
+    }
+    const date = new Date(year, month, day, hours, minutes, seconds);
+    return isTime && date.getMonth() === month ? date : new Date(NaN);
+  }
+
   #findMonthName(cDate) {
     // Match either the full name or its three-letter abbreviation.
     this.#monthNamesRegex ??= new RegExp(
@@ -443,6 +453,7 @@ class Util {
       hours: 12,
       minutes: 0,
       seconds: 0,
+      am: null,
     };
 
     const month = this.#findMonthName(cDate);
@@ -470,17 +481,10 @@ class Util {
       ? /\d\s*([ap])(?:\.?m)?\b/i.exec(cDate)?.[1].toLowerCase()
       : null;
     if (period) {
-      data.hours = (data.hours % 12) + (period === "a" ? 0 : 12);
+      data.am = period === "a";
     }
 
-    return new Date(
-      data.year,
-      data.month,
-      data.day,
-      data.hours,
-      data.minutes,
-      data.seconds
-    );
+    return Util.#createDate(data);
   }
 
   #createScandData(cFormat) {
@@ -633,17 +637,32 @@ class Util {
     if (typeof cDate !== "string") {
       return new Date(cDate);
     }
+    const date = this.#readDate(cFormat, cDate);
+    return isNaN(date) ? null : date;
+  }
+
+  /**
+   * Like `scand`, but gives an invalid date and not null for a date which was
+   * read and doesn't exist. Scripts can't reach the static methods.
+   */
+  static readDate(util, cFormat, cDate) {
+    return typeof cDate === "string"
+      ? util.#readDate(cFormat, cDate)
+      : new Date(cDate);
+  }
+
+  #readDate(cFormat, cDate) {
     if (cDate === "") {
       return new Date();
     }
 
     switch (cFormat) {
       case 0:
-        return this.scand("D:yyyymmddHHMMss", cDate);
+        return this.#readDate("D:yyyymmddHHMMss", cDate);
       case 1:
-        return this.scand("yyyy.mm.dd HH:MM:ss", cDate);
+        return this.#readDate("yyyy.mm.dd HH:MM:ss", cDate);
       case 2:
-        return this.scand("m/d/yy h:MM:ss tt", cDate);
+        return this.#readDate("m/d/yy h:MM:ss tt", cDate);
     }
 
     const [regex, actions] = (this.#scandCache ??=
@@ -664,18 +683,7 @@ class Util {
       am: null,
     };
     actions.forEach((action, i) => action(matches[i + 1], data));
-    if (data.am !== null) {
-      data.hours = (data.hours % 12) + (data.am ? 0 : 12);
-    }
-
-    return new Date(
-      data.year,
-      data.month,
-      data.day,
-      data.hours,
-      data.minutes,
-      data.seconds
-    );
+    return Util.#createDate(data);
   }
 
   spansToXML() {

@@ -14,10 +14,10 @@
  */
 
 import { DateFormats, TimeFormats } from "../shared/scripting_utils.js";
+import { NumberSeparators, Util } from "./util.js";
 import { GlobalConstants } from "./constants.js";
 import { MathClamp } from "../shared/proposals.js";
 import { mergeChange } from "./event.js";
-import { NumberSeparators } from "./util.js";
 
 class AForm {
   #document;
@@ -51,10 +51,10 @@ class AForm {
   #parseDate(cFormat, cDate) {
     let date = null;
     try {
-      date = this.#util.scand(cFormat, cDate);
+      date = Util.readDate(this.#util, cFormat, cDate);
     } catch {}
     if (date) {
-      return date;
+      return isNaN(date) ? null : date;
     }
 
     date = Date.parse(cDate);
