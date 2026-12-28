@@ -310,6 +310,59 @@ describe("Data serializer", function () {
     ).toContain('<foo b="new B"><bar>new A</bar>');
   });
 
+  it("should save all the choices of a list", function () {
+    const parse = (mode, bind, datasets, form = "") => {
+      const root = new XFAParser().parse(`
+<?xml version="1.0"?>
+<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">
+  <template xmlns="http://www.xfa.org/schema/xfa-template/3.3">
+    <subform name="root" mergeMode="${mode}">
+      <field name="A">${bind}<ui><choiceList open="multiSelect"/></ui><value><text/></value></field>
+    </subform>
+  </template>
+  ${datasets}${form}
+</xdp:xdp>`);
+      const binder = new Binder(root);
+      const bound = binder.bind();
+      return {
+        root,
+        binder,
+        bound,
+        field: searchNode(bound, bound, "root.A")[0],
+      };
+    };
+    const getDatasets = content =>
+      `<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"><xfa:data><root>${content}</root></xfa:data></xfa:datasets>`;
+
+    for (const mode of ["consumeData", "matchTemplate"]) {
+      let datasets = getDatasets("<A>x</A>");
+      for (const [value, content] of [
+        [["a", "b&"], "<A><value>a</value><value>b&amp;</value></A>"],
+        [["c"], "<A><value>c</value></A>"],
+        [[], "<A/>"],
+      ]) {
+        const { root, binder, field } = parse(mode, "", datasets);
+        datasets = new DataHandler(root, binder.getData()).serialize(
+          new Map([[field[$data][$uid], { value }]])
+        );
+        expect(datasets).withContext(mode).toEqual(getDatasets(content));
+        expect(parse(mode, "", datasets).field[$text]())
+          .withContext(mode)
+          .toEqual(value.join("\n"));
+      }
+    }
+
+    // Without data.
+    const none = ["consumeData", '<bind match="none"/>', getDatasets("")];
+    const { bound, field } = parse(...none);
+    const form = serializeForm(
+      undefined,
+      bound,
+      new Map([[field[$uid], { value: ["a", "b"] }]])
+    );
+    expect(parse(...none, form).field[$text]()).toEqual("a\nb");
+  });
+
   describe("values which aren't in the data", function () {
     const bind = form => {
       const field = (name, items = "") =>

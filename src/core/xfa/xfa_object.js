@@ -871,8 +871,10 @@ class XFAAttribute {
     return this[$content].trim();
   }
 
-  [$setValue](value) {
-    this[$content] = (value.value ?? "").toString();
+  [$setValue]({ value }) {
+    this[$content] = Array.isArray(value)
+      ? value.join("\n")
+      : (value ?? "").toString();
   }
 
   [$text]() {
@@ -1067,16 +1069,26 @@ class XmlObject extends XFAObject {
     return this[$isDataValue]() ? this[$text]().trim() : null;
   }
 
-  [$setValue](value) {
-    this[$content] = (value.value ?? "").toString();
+  [$setValue]({ value }) {
     this[_children] = [];
+    if (Array.isArray(value)) {
+      // The choices of a list, see `Binder._bindValue`.
+      this[$content] = "";
+      for (const choice of value) {
+        const child = new XmlObject(this[$namespaceId], "value");
+        child[$content] = choice;
+        this[$appendChild](child);
+      }
+    } else {
+      this[$content] = (value ?? "").toString();
+    }
     if (this[$source]) {
       // The new value is some plain text.
       const { tagName, attributes } = this[$source];
       this[$source] = {
         tagName,
         attributes: attributes.filter(
-          ({ name }) => !/:(?:contentType|nil)$/.test(name)
+          ({ name }) => !/:(?:contentType|dataNode|nil)$/.test(name)
         ),
       };
     }

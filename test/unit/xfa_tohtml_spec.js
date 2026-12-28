@@ -992,6 +992,44 @@ describe("XFAFactory", function () {
       return div;
     }
 
+    it("should store all the choices of a list", function () {
+      const annotationStorage = new AnnotationStorage();
+      const renderList = intent => {
+        const options = ["A", "B", "C"].map(value => ({
+          name: "option",
+          attributes: { value },
+          value,
+        }));
+        // Shown when nothing is selected, see ChoiceList.
+        options.unshift({
+          name: "option",
+          attributes: { hidden: true, selected: true, value: undefined },
+          value: " ",
+        });
+        const list = {
+          name: "select",
+          attributes: { dataId: "list", multiple: true },
+          children: options,
+        };
+        return render([list], annotationStorage, intent).querySelector(
+          "select"
+        );
+      };
+
+      const select = renderList("display");
+      select.options[1].selected = select.options[3].selected = true;
+      select.dispatchEvent(new Event("input"));
+      expect(annotationStorage.getRawValue("list").value).toEqual(["A", "C"]);
+
+      for (const intent of ["display", "print"]) {
+        const selected = Array.from(
+          renderList(intent).selectedOptions,
+          o => o.value
+        );
+        expect(selected).withContext(intent).toEqual(["A", "C"]);
+      }
+    });
+
     it("should only check the stored radio button of a group", function () {
       const annotationStorage = new AnnotationStorage();
       annotationStorage.setValue("group", { value: "1" });

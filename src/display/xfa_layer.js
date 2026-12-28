@@ -211,8 +211,9 @@ class XfaLayer {
       case "select":
         if (storedData.value !== null) {
           html.setAttribute("value", storedData.value);
+          const values = [].concat(storedData.value);
           for (const option of element.children) {
-            if (option.attributes.value === storedData.value) {
+            if (values.includes(option.attributes.value)) {
               option.attributes.selected = true;
             } else if (Object.hasOwn(option.attributes, "selected")) {
               delete option.attributes.selected;
@@ -223,11 +224,16 @@ class XfaLayer {
           break;
         }
         html.addEventListener("input", event => {
-          const options = event.target.options;
-          const value =
-            options.selectedIndex === -1
-              ? ""
-              : options[options.selectedIndex].value;
+          const { multiple, options, selectedIndex } = event.target;
+          let value;
+          if (multiple) {
+            // The placeholder of an empty list has no value.
+            value = Array.from(options)
+              .filter(o => o.selected && o.hasAttribute("value"))
+              .map(o => o.value);
+          } else {
+            value = selectedIndex === -1 ? "" : options[selectedIndex].value;
+          }
           storage.setValue(id, { value });
         });
         break;

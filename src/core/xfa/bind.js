@@ -74,6 +74,10 @@ function getEmbeddings(node) {
   return node.embed ? [node] : node[$getChildren]().flatMap(getEmbeddings);
 }
 
+function isMultiSelect(node) {
+  return node instanceof Field && node.ui?.choiceList?.open === "multiSelect";
+}
+
 class Binder {
   constructor(root) {
     this.root = root;
@@ -189,10 +193,7 @@ class Binder {
         const value = data[$getDataValue]();
         // TODO: use picture.
         formNode[$setValue](createText(value));
-      } else if (
-        formNode instanceof Field &&
-        formNode.ui?.choiceList?.open === "multiSelect"
-      ) {
+      } else if (isMultiSelect(formNode)) {
         const value = data[$getChildren]()
           .map(child => child[$text]().trim())
           .join("\n");
@@ -210,6 +211,13 @@ class Binder {
     }
   }
 
+  /**
+   * @param {string} name
+   * @param {boolean|null} isValue - Null for a value or a group: the choices
+   *   of a list are the children of its data.
+   * @param {XmlObject} dataNode
+   * @param {boolean} global
+   */
   _findDataByNameToConsume(name, isValue, dataNode, global) {
     if (!name) {
       return null;
@@ -233,7 +241,7 @@ class Binder {
           break;
         }
 
-        if (isValue === match[$isDataValue]()) {
+        if (isValue === null || isValue === match[$isDataValue]()) {
           return match;
         }
       }
@@ -827,7 +835,7 @@ class Binder {
           while (matches.length < max) {
             const found = this._findDataByNameToConsume(
               child.name,
-              child[$hasSettableValue](),
+              isMultiSelect(child) ? null : child[$hasSettableValue](),
               dataNode,
               global
             );

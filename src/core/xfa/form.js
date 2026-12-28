@@ -164,7 +164,10 @@ function serializeForm(packet, form, storage) {
       1,
       createElement(`${prefix}value`, { override: "1" }, [
         createElement(`${prefix}text`, {}, [
-          new SimpleDOMNode("#text", `${value}`),
+          new SimpleDOMNode(
+            "#text",
+            Array.isArray(value) ? value.join("\n") : `${value}`
+          ),
         ]),
       ])
     );
