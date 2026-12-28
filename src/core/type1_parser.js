@@ -378,9 +378,8 @@ class Type1CharString {
     const start = stackLength - howManyArgs;
     for (let i = start; i < stackLength; i++) {
       let value = this.stack[i];
-      if (Number.isInteger(value)) {
-        this.output.push(28, (value >> 8) & 0xff, value & 0xff);
-      } else {
+      const abs = Math.abs(value);
+      if (!Number.isInteger(value)) {
         // fixed point
         value = (65536 * value) | 0;
         this.output.push(
@@ -390,6 +389,13 @@ class Type1CharString {
           (value >> 8) & 0xff,
           value & 0xff
         );
+      } else if (abs <= 107) {
+        this.output.push(value + 139);
+      } else if (abs <= 1131) {
+        const n = abs - 108;
+        this.output.push((value > 0 ? 247 : 251) + (n >> 8), n & 0xff);
+      } else {
+        this.output.push(28, (value >> 8) & 0xff, value & 0xff);
       }
     }
     this.output.push(...command);

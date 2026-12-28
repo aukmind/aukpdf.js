@@ -271,18 +271,36 @@ describe("Type1Parser", function () {
     ).toEqual([[14], [14]]);
   });
 
+  it("writes the small integers with one or two bytes", function () {
+    const line = [
+      32,
+      246,
+      5, // -107 107 rlineto
+      247,
+      0,
+      250,
+      255,
+      5, // 108 1131 rlineto
+      251,
+      0,
+      254,
+      255,
+      5, // -108 -1131 rlineto
+    ];
+    const [glyph] = convertCharstrings(
+      [],
+      [[...hsbw, ...line, /* 1132 hlineto */ 255, 0, 0, 4, 108, 6, 14]]
+    );
+    expect(glyph).toEqual([189, 139, 22, ...line, 28, 4, 108, 6, 14]);
+  });
+
   it("rejects charstrings exceeding the maximum length", function () {
-    // Here, hsbw/rlineto emit 7 bytes and hlineto emits 4.
+    // Here, hsbw/rlineto emit 3 bytes and hlineto emits 2.
     const [tooLong, longest] = convertCharstrings(
       [],
       [
-        [
-          ...hsbw,
-          ...repeat([139, 139, /* rlineto */ 5], 9360),
-          ...repeat([139, /* hlineto */ 6], 2),
-          14,
-        ],
-        [...hsbw, ...repeat([139, 139, 5], 9361), 14],
+        [...hsbw, ...repeat([139, 139, /* rlineto */ 5], 21844), 14],
+        [...hsbw, ...repeat([139, 139, 5], 21843), 139, /* hlineto */ 6, 14],
       ]
     );
     expect(tooLong).toEqual([14]);
