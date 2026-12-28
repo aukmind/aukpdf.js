@@ -5423,6 +5423,9 @@ class LineAnnotation extends MarkupAnnotation {
 
     const lineCoordinates = lookupRect(dict.getArray("L"), [0, 0, 0, 0]);
     this.data.lineCoordinates = Util.normalizeRect(lineCoordinates);
+    // Internal: the direction, which is lost in the normalized coordinates.
+    const [x1, y1, x2, y2] = lineCoordinates;
+    this.data._isRising = (x2 - x1) * (y2 - y1) > 0;
 
     if (typeof PDFJSDev === "undefined" || !PDFJSDev.test("MOZCENTRAL")) {
       this.setLineEndings(dict.getArray("LE"));

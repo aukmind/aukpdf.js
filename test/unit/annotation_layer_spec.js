@@ -521,5 +521,24 @@ describe("AnnotationLayer", function () {
       getElement("link").click();
       expect(isRefused).toBeTrue();
     });
+
+    it("follows the direction of a line", async function () {
+      const getLine = (l, y) =>
+        "<< /Type /Annot /Subtype /Line /F 4 /Contents (Hello) " +
+        `/Rect [10 ${y} 50 ${y + 30}] /L [${l}] >>`;
+      const data = await openPage([
+        getLine("15 15 40 35", 10),
+        getLine("15 85 40 65", 60),
+      ]);
+      await renderLayer(data);
+      expect(
+        Array.from(pageDiv.querySelectorAll("line"), line =>
+          ["x1", "y1", "x2", "y2"].map(name => +line.getAttribute(name))
+        )
+      ).toEqual([
+        [6, 6, 31, 26],
+        [6, 26, 31, 6],
+      ]);
+    });
   });
 });

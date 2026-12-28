@@ -4125,10 +4125,12 @@ class LineAnnotationElement extends AnnotationElement {
     // PDF coordinates are calculated from a bottom left origin, so transform
     // the line coordinates to a top left origin for the SVG element.
     const line = (this.#line = svgFactory.createElement("svg:line"));
-    line.setAttribute("x1", data.rect[2] - data.lineCoordinates[0]);
-    line.setAttribute("y1", data.rect[3] - data.lineCoordinates[1]);
-    line.setAttribute("x2", data.rect[2] - data.lineCoordinates[2]);
-    line.setAttribute("y2", data.rect[3] - data.lineCoordinates[3]);
+    const [left, bottom, right, top] = data.lineCoordinates;
+    const [y1, y2] = data._isRising ? [bottom, top] : [top, bottom];
+    line.setAttribute("x1", left - data.rect[0]);
+    line.setAttribute("y1", data.rect[3] - y1);
+    line.setAttribute("x2", right - data.rect[0]);
+    line.setAttribute("y2", data.rect[3] - y2);
     // Ensure that the 'stroke-width' is always non-zero, since otherwise it
     // won't be possible to open/close the popup (note e.g. issue 11122).
     line.setAttribute("stroke-width", data.borderStyle.width || 1);
