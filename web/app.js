@@ -1722,7 +1722,12 @@ const PDFViewerApplication = {
         // Flattening requires a save even without edits.
         const mustSave =
           pdfDocument && (flatten || pdfDocument.annotationStorage.size > 0);
-        await (mustSave ? this.save({ flatten, intent }) : this.download());
+        if (mustSave) {
+          await this.save({ flatten, intent });
+        } else {
+          await this.download();
+          pdfDocument?.annotationStorage.resetModified();
+        }
       }
       delete this._mergedDocumentNeedsSaving;
     } finally {

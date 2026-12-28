@@ -4470,6 +4470,29 @@ describe("Unsaved changes in the title", () => {
     );
   });
 
+  it("must clear the indicator when nothing is left to save", async () => {
+    await withPages(
+      "empty.pdf",
+      ".annotationEditorLayer",
+      async (browserName, page) => {
+        const titles = await page.evaluate(async () => {
+          const app = window.PDFViewerApplication;
+          const { annotationStorage } = app.pdfDocument;
+          annotationStorage.setValue("x", { value: "y" });
+          await app.downloadOrSave();
+          annotationStorage.remove("x");
+          app.setTitle();
+          const { title } = document;
+          await app.downloadOrSave();
+          return [title, document.title];
+        });
+        expect(titles)
+          .withContext(`In ${browserName}`)
+          .toEqual(["* empty.pdf", "empty.pdf"]);
+      }
+    );
+  });
+
   it("must keep the indicator when saving fails", async () => {
     await withPages(
       "empty.pdf",
