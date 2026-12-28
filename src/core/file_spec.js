@@ -27,6 +27,9 @@ import { stringToPDFString } from "./string_utils.js";
  * @import { CatalogAttachmentContent } from "./catalog.js";
  */
 
+// In the order to look for the filename.
+const PLATFORM_KEYS = ["UF", "F", "Unix", "Mac", "DOS"];
+
 /**
  * "A PDF file can refer to the contents of another file by using a File
  * Specification (PDF 1.1)", see the spec (7.11) for more details.
@@ -51,14 +54,16 @@ class FileSpec {
   }
 
   get filename() {
-    const item = FileSpec.pickPlatformItem(this.root);
-    if (item && typeof item === "string") {
-      // NOTE: The following replacement order is INTENTIONAL, regardless of
-      //       what some static code analysers (e.g. CodeQL) may claim.
-      return stringToPDFString(item, /* keepEscapeSequence = */ true)
-        .replaceAll("\\\\", "\\")
-        .replaceAll("\\/", "/")
-        .replaceAll("\\", "/");
+    for (const key of PLATFORM_KEYS) {
+      const item = this.root?.get(key);
+      if (item && typeof item === "string") {
+        // NOTE: The following replacement order is INTENTIONAL, regardless of
+        //       what some static code analysers (e.g. CodeQL) may claim.
+        return stringToPDFString(item, /* keepEscapeSequence = */ true)
+          .replaceAll("\\\\", "\\")
+          .replaceAll("\\/", "/")
+          .replaceAll("\\", "/");
+      }
     }
     return "";
   }
@@ -91,8 +96,7 @@ class FileSpec {
    */
   static pickPlatformItem(dict, raw = false) {
     if (dict instanceof Dict) {
-      // Look for the filename in this order: UF, F, Unix, Mac, DOS
-      for (const key of ["UF", "F", "Unix", "Mac", "DOS"]) {
+      for (const key of PLATFORM_KEYS) {
         if (dict.has(key)) {
           return raw ? dict.getRaw(key) : dict.get(key);
         }

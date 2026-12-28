@@ -881,7 +881,7 @@ class Catalog {
   #readDests() {
     const obj = this.#catDict.get("Names");
     const rawDests = [];
-    if (obj?.has("Dests")) {
+    if (obj instanceof Dict && obj.has("Dests")) {
       rawDests.push(new NameTree(obj.getRaw("Dests"), this.xref));
     }
     if (this.#catDict.has("Dests")) {
@@ -973,6 +973,10 @@ class Catalog {
         }
       }
 
+      // The length of the other styles grows with the number.
+      if (style && style !== "D" && currentIndex > 1e5) {
+        throw new FormatError("Too large number in PageLabel dictionary.");
+      }
       switch (style) {
         case "D":
           currentLabel = currentIndex;
@@ -1193,8 +1197,13 @@ class Catalog {
       const resultObj = { url: null, dest: null, action: null };
       Catalog.parseDestDictionary({ destDict, resultObj });
 
-      if (Array.isArray(resultObj.dest)) {
-        openAction.set("dest", resultObj.dest);
+      const { dest } = resultObj;
+      const explicitDest =
+        typeof dest === "string"
+          ? this.#tryRead("open action", () => this.getDestination(dest))
+          : dest;
+      if (explicitDest) {
+        openAction.set("dest", explicitDest);
       } else if (resultObj.action) {
         openAction.set("action", resultObj.action);
       }
@@ -1753,15 +1762,12 @@ class Catalog {
       const kidPromises = [];
       let found = false;
       for (const kid of kids) {
-        if (!(kid instanceof Ref)) {
-          throw new FormatError("Kid must be a reference.");
-        }
-        if (isRefsEqual(kid, ref)) {
+        if (kid instanceof Ref && isRefsEqual(kid, ref)) {
           found = true;
           break;
         }
         kidPromises.push(
-          xref.fetchAsync(kid).then(obj => {
+          xref.fetchIfRefAsync(kid).then(obj => {
             if (!(obj instanceof Dict)) {
               throw new FormatError("Kid node must be a dictionary.");
             }

@@ -79,6 +79,29 @@ describe("Catalog", function () {
         "Pages tree contains circular reference."
       );
     });
+
+    it("should count a page placed directly in `Kids`", async function () {
+      const pageRef = Ref.get(4, 0);
+      const pagesRef = Ref.get(5, 0);
+
+      const inlinePage = new Dict();
+      inlinePage.set("Type", Name.get("Page"));
+
+      const pageDict = new Dict();
+      pageDict.set("Type", Name.get("Page"));
+      pageDict.set("Parent", pagesRef);
+
+      const pagesDict = new Dict();
+      pagesDict.set("Type", Name.get("Pages"));
+      pagesDict.set("Kids", [inlinePage, pageRef]);
+      pagesDict.set("Count", 2);
+
+      const catalog = makeCatalog([
+        { ref: pageRef, data: pageDict },
+        { ref: pagesRef, data: pagesDict },
+      ]);
+      expect(await catalog.getPageIndex(pageRef)).toEqual(1);
+    });
   });
 
   describe("parseDestDictionary", function () {

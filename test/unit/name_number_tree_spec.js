@@ -119,6 +119,22 @@ describe("NameOrNumberTree", function () {
       const map = tree.getAll(/* isRaw = */ true);
       expect(map.get("mykey")).toBe(valRef);
     });
+
+    it("should not find a key in an invalid tree", function () {
+      const xref = new XRefMock();
+      const leaf = new Dict();
+      leaf.set("Names", ["key1", "val1"]);
+
+      // A kid without /Limits, a kid of the wrong type, and an invalid root.
+      for (const kids of [[leaf], ["leaf"], null]) {
+        let root = [];
+        if (kids) {
+          root = new Dict();
+          root.set("Kids", kids);
+        }
+        expect(new NameTree(root, xref).get("key1")).toBeNull();
+      }
+    });
   });
 
   describe("NumberTree", function () {

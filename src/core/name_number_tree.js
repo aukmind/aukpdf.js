@@ -92,7 +92,7 @@ class NameOrNumberTree {
 
     // Perform a binary search to quickly find the entry that
     // contains the key we are looking for.
-    while (kidsOrEntries.has("Kids")) {
+    while (kidsOrEntries instanceof Dict && kidsOrEntries.has("Kids")) {
       if (++loopCount > MAX_LEVELS) {
         warn(`Search depth limit reached for "${this._type}" tree.`);
         return null;
@@ -108,7 +108,10 @@ class NameOrNumberTree {
       while (l <= r) {
         const m = (l + r) >> 1;
         const kid = xref.fetchIfRef(kids[m]);
-        const limits = kid.get("Limits");
+        const limits = kid instanceof Dict && kid.get("Limits");
+        if (!Array.isArray(limits)) {
+          return null;
+        }
 
         if (key < xref.fetchIfRef(limits[0])) {
           r = m - 1;
@@ -126,7 +129,8 @@ class NameOrNumberTree {
 
     // If we get here, then we have found the right entry. Now go through the
     // entries in the dictionary until we find the key we're looking for.
-    const entries = kidsOrEntries.get(this._type);
+    const entries =
+      kidsOrEntries instanceof Dict && kidsOrEntries.get(this._type);
     if (Array.isArray(entries)) {
       // Perform a binary search to reduce the lookup time.
       let l = 0,

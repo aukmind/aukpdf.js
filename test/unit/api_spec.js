@@ -2313,6 +2313,22 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    it("gets a destination, from /Dests dictionary with an invalid /Names", async function () {
+      const loadingTask = getDocument({
+        data: buildSinglePagePdf(
+          "/MediaBox [0 0 100 100]",
+          [],
+          "/Names [] /Dests << /a [3 0 R /Fit] >>"
+        ),
+      });
+      const pdfDoc = await loadingTask.promise;
+      expect(await pdfDoc.getDestination("a")).toEqual([
+        { num: 3, gen: 0 },
+        { name: "Fit" },
+      ]);
+      await loadingTask.destroy();
+    });
+
     it("gets non-string destination", async function () {
       let numberPromise = pdfDocument.getDestination(4.3);
       let booleanPromise = pdfDocument.getDestination(true);
@@ -2401,6 +2417,21 @@ describe("api", function () {
         loadingTask2.destroy(),
         loadingTask3.destroy(),
       ]);
+    });
+
+    it("ignores page labels that would be too long", async function () {
+      for (const style of ["A", "r"]) {
+        const loadingTask = getDocument({
+          data: buildSinglePagePdf(
+            "/MediaBox [0 0 100 100]",
+            [],
+            `/PageLabels << /Nums [0 << /S /${style} /St 26000000 >>] >>`
+          ),
+        });
+        const pdfDoc = await loadingTask.promise;
+        expect(await pdfDoc.getPageLabels()).toBeNull();
+        await loadingTask.destroy();
+      }
     });
 
     it("gets default page layout", async function () {
@@ -2531,6 +2562,21 @@ describe("api", function () {
       expect(openAction.action).toBeUndefined();
     });
 
+    it("gets non-default open action (with a named destination)", async function () {
+      const loadingTask = getDocument({
+        data: buildSinglePagePdf(
+          "/MediaBox [0 0 100 100]",
+          [],
+          "/OpenAction << /S /GoTo /D (a) >> /Names << /Dests << /Names [(a) [3 0 R /Fit]] >> >>"
+        ),
+      });
+      const pdfDoc = await loadingTask.promise;
+      expect(await pdfDoc.getOpenAction()).toEqual(
+        new Map([["dest", [{ num: 3, gen: 0 }, { name: "Fit" }]]])
+      );
+      await loadingTask.destroy();
+    });
+
     it("gets non-default open action (with Print action)", async function () {
       // PDF document with "Print" Named action in the OpenAction dictionary.
       const loadingTask1 = getDocument(
@@ -2601,6 +2647,20 @@ describe("api", function () {
       expect(content).toBeInstanceOf(Uint8Array);
       expect(content.length).toEqual(2357);
 
+      await loadingTask.destroy();
+    });
+
+    it("gets attachments, with an empty /UF", async function () {
+      const loadingTask = getDocument({
+        data: buildSinglePagePdf(
+          "/MediaBox [0 0 100 100]",
+          [],
+          "/Names << /EmbeddedFiles << /Names [(a) << /UF () /F (real.txt) >>] >> >>"
+        ),
+      });
+      const pdfDoc = await loadingTask.promise;
+      const attachments = await pdfDoc.getAttachments();
+      expect(attachments.get("a").filename).toEqual("real.txt");
       await loadingTask.destroy();
     });
 
