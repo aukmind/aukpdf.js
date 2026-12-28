@@ -82,6 +82,11 @@
   z-index: 1;
   isolation: isolate;
 
+  /* The popups must be above the editors and their drawings. */
+  &:not(.disabled):has(.popupAnnotation:not([hidden])) {
+    z-index: 100001;
+  }
+
   &[data-main-rotation="90"] .norotate {
     transform: rotate(270deg);
 

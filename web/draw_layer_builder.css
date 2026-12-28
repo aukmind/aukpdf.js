@@ -13,6 +13,15 @@
  * limitations under the License.
  */
 
+/* A rotated editor layer is a stacking context, so the drawings can't be stacked
+ * with its editors: keep them below. */
+.page:has(
+    > .annotationEditorLayer[data-main-rotation]:not([data-main-rotation="0"])
+  )
+  > .canvasWrapper {
+  isolation: isolate;
+}
+
 .canvasWrapper {
   svg {
     transform: none;
