@@ -2731,7 +2731,9 @@ class PartialEvaluator {
         return;
       }
       const glyphs = font.charsToGlyphs(chars);
-      const unitScale = fontMatrix[0] * 1000;
+      const unitScale =
+        (fontMatrix[0] || (font.isType3Font ? 0 : FONT_IDENTITY_MATRIX[0])) *
+        1000;
       // A negative font matrix mirrors the glyphs, which then advance against
       // the text space x axis.
       const axisSign = !vertical && unitScale < 0 ? -1 : 1;

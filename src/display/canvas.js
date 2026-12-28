@@ -3025,7 +3025,9 @@ class CanvasGraphics {
     const glyphsLength = glyphs.length;
     const vertical = font.vertical;
     const spacingDir = vertical ? 1 : -1;
-    const widthAdvanceScale = fontSize * current.fontMatrix[0];
+    // The first element is 0 when the glyphs are rotated by 90 degrees.
+    const widthAdvanceScale =
+      fontSize * (current.fontMatrix[0] || FONT_IDENTITY_MATRIX[0]);
 
     const simpleFillText =
       current.textRenderingMode === TextRenderingMode.FILL &&

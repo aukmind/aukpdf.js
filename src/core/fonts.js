@@ -136,8 +136,9 @@ const EXPORT_DATA_EXTRA_PROPERTIES = [
 ];
 
 function adjustWidths(properties) {
+  // The first element is 0 when the glyphs are rotated by 90 degrees.
   if (
-    !properties.fontMatrix ||
+    !properties.fontMatrix?.[0] ||
     properties.fontMatrix[0] === FONT_IDENTITY_MATRIX[0]
   ) {
     return;

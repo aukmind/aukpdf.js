@@ -1198,6 +1198,17 @@ describe("Font", () => {
       );
     }
 
+    it("should keep the widths of a font with a rotated matrix", () => {
+      const font = createFont([0, 0, 1000, 1000], [0, 0.001, -0.001, 0, 0, 0], {
+        widths: { 65: 600 },
+        defaultWidth: 500,
+      });
+      expect(font.missingFile).toBeFalse();
+      expect(font.fontMatrix[0]).toEqual(0);
+      expect(font.widths).toEqual({ 65: 600 });
+      expect(font.defaultWidth).toEqual(500);
+    });
+
     function getHorizontalExtents(data) {
       const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
       const numTables = view.getUint16(4);

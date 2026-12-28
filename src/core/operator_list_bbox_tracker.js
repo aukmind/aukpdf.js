@@ -588,8 +588,12 @@ class OperatorListBBoxTracker {
     if (info) {
       return info;
     }
+    const fontMatrix = font?.fontMatrix || FONT_IDENTITY_MATRIX;
     info = {
-      fontMatrix: font?.fontMatrix || FONT_IDENTITY_MATRIX,
+      fontMatrix,
+      // The first element is 0 when the glyphs are rotated by 90 degrees.
+      advanceScale:
+        fontMatrix[0] || (font?.isType3Font ? 0 : FONT_IDENTITY_MATRIX[0]),
       type3BBoxes: font?.isType3Font ? new Map() : null,
       renderer: undefined,
       ascent: Number.isFinite(font?.ascent) ? Math.max(font.ascent, 1) : 1,
@@ -669,8 +673,7 @@ class OperatorListBBoxTracker {
     }
     // The substitute font is unknown (e.g. accents can exceed the ascent),
     // so pad the advance box on all sides.
-    const advance =
-      (glyph.width || font.defaultWidth || 0) * info.fontMatrix[0];
+    const advance = (glyph.width || font.defaultWidth || 0) * info.advanceScale;
     const width = Math.abs(advance) || 0;
     return width < Infinity
       ? [-1, info.descent - 1, width + 1, info.ascent + 1]
@@ -787,7 +790,7 @@ class OperatorListBBoxTracker {
     baseTransform[3] *= sy;
     const axisAligned = baseTransform[1] === 0 && baseTransform[2] === 0;
 
-    const widthAdvanceScale = fontSize * info.fontMatrix[0];
+    const widthAdvanceScale = fontSize * info.advanceScale;
     const glyphScaleY = isType3 ? fontSize : -fontSize;
     const runBBox = BBOX_INIT.slice();
     let hasGlyphBBox = false;
