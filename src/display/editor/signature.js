@@ -440,6 +440,18 @@ class SignatureEditor extends DrawingEditor {
     if (isForCopying) {
       serialized.paths = { lines, points };
       serialized.uuid = this.#signatureUUID;
+      if (this.#signatureData) {
+        // It's needed to edit the description of the copy.
+        const { newCurves, areContours, width, height } = this.#signatureData;
+        serialized.signatureData = {
+          // The typed arrays can't be serialized in JSON.
+          newCurves: newCurves.map(curve => Array.from(curve)),
+          areContours,
+          thickness: this.#signatureData.thickness,
+          width,
+          height,
+        };
+      }
       serialized.isCopy = true;
     } else {
       serialized.lines = lines;
@@ -487,6 +499,7 @@ class SignatureEditor extends DrawingEditor {
     editor.#isExtracted = data.areContours;
     editor.description = data.accessibilityData?.alt || "";
     editor.#signatureUUID = data.uuid;
+    editor.#signatureData = data.signatureData || null;
     return editor;
   }
 }

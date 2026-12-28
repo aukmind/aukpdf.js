@@ -35,6 +35,7 @@ import {
   waitForSerialized,
   waitForTextToBe,
   waitForTimeout,
+  withPages,
 } from "./test_utils.mjs";
 import fs from "fs";
 import path from "path";
@@ -705,6 +706,54 @@ describe("Signature Editor", () => {
           .withContext(`In ${browserName}`)
           .toEqual(originalL10nParameter);
       }
+    });
+  });
+
+  describe("Description of a pasted signature", () => {
+    it("must be editable", async () => {
+      await withPages(
+        "empty.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await switchToSignature(page);
+          await page.click("#editorSignatureAddSignature");
+          await page.waitForSelector("#addSignatureDialog", { visible: true });
+          await page.type("#addSignatureTypeInput", "Hello");
+          await page.waitForSelector(`${addButtonSelector}:not(:disabled)`);
+          await page.click("#addSignatureAddButton");
+          await page.waitForSelector(getEditorSelector(0), { visible: true });
+
+          const dialog = "#editSignatureDescriptionDialog";
+          const getPreview = async id => {
+            await page.click(
+              `${getEditorSelector(id)} .altText.editDescription`
+            );
+            await page.waitForSelector(dialog, { visible: true });
+            const preview = await page.$eval(`${dialog} svg`, svg => [
+              svg.getAttribute("viewBox"),
+              svg.innerHTML,
+            ]);
+            await page.keyboard.press("Escape");
+            await page.waitForSelector(dialog, { visible: false });
+            return preview;
+          };
+          const expected = await getPreview(0);
+
+          // The copy of a copy must also work.
+          for (const id of [1, 2]) {
+            await waitForSelectedEditor(page, getEditorSelector(id - 1));
+            await copy(page);
+            await paste(page);
+            await page.waitForSelector(getEditorSelector(id), {
+              visible: true,
+            });
+            await waitForSelectedEditor(page, getEditorSelector(id));
+            expect(await getPreview(id))
+              .withContext(`In ${browserName}, ${id}`)
+              .toEqual(expected);
+          }
+        }
+      );
     });
   });
 
