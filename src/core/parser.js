@@ -755,6 +755,7 @@ class Parser {
     if (filter instanceof Name) {
       if (Array.isArray(params)) {
         warn("/DecodeParms should not be an Array, when /Filter is a Name.");
+        params = this.#fetchIfRef(params[0]);
       }
       return this.makeFilter(
         stream,
