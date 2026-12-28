@@ -403,7 +403,7 @@ class Preferences extends BasePreferences {
           delete items.enableHandToolOnLoad;
 
           // Migration code for https://github.com/mozilla/pdf.js/pull/9479.
-          if (items.textLayerMode !== 1 && items.disableTextLayer) {
+          if (items.textLayerMode === 1 && items.disableTextLayer) {
             items.textLayerMode = 0;
           }
           delete items.disableTextLayer;
