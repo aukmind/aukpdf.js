@@ -1464,6 +1464,7 @@ class PDFPageProxy {
     this.destroyed = false;
     this.#pagesMapper = pagesMapper;
     this.imageCoordinates = null;
+    this._imageCoordinatesRotation = 0;
   }
 
   clone(id) {
@@ -1729,6 +1730,7 @@ class PDFPageProxy {
 
       if (shouldRecordImages && !error) {
         this.imageCoordinates = internalRenderTask.imageCoordinates;
+        this._imageCoordinatesRotation = viewport.rotation;
       }
 
       // Attempt to reduce memory usage during *printing*, by always running

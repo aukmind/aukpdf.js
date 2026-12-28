@@ -101,6 +101,67 @@ describe("Text layer images", () => {
     });
   });
 
+  describe("rotated view", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait(
+        "images.pdf",
+        `.page[data-page-number = "1"] .endOfContent`,
+        "page-fit",
+        { earlySetup: `() => { window.devicePixelRatio = 1 }` },
+        { imagesRightClickMinSize: 16 },
+        { width: 800, height: 600, devicePixelRatio: 1 }
+      );
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must copy the same image after rotating the view", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          const selector = `.page[data-page-number="1"] > .textLayer > .textLayerImages > canvas`;
+          // A small version of the image, whatever its resolution.
+          const copyImage = async () => {
+            await page.click(selector, { button: "right" });
+            return page.$eval(selector, el => {
+              const canvas = new OffscreenCanvas(8, 8);
+              const ctx = canvas.getContext("2d");
+              ctx.imageSmoothingQuality = "high";
+              ctx.drawImage(el, 0, 0, 8, 8);
+              return Array.from(ctx.getImageData(0, 0, 8, 8).data);
+            });
+          };
+          const before = await copyImage();
+          // Release the copy of the first image.
+          await page.click(`${selector}:nth-child(2)`, { button: "right" });
+
+          await page.evaluate(
+            () =>
+              new Promise(resolve => {
+                const { eventBus, pdfViewer } = window.PDFViewerApplication;
+                eventBus.on("textlayerrendered", resolve, { once: true });
+                pdfViewer.pagesRotation = 90;
+              })
+          );
+          await page.waitForSelector(
+            `.page[data-page-number="1"] > .textLayer[data-main-rotation="90"]:not([hidden])`
+          );
+          const after = await copyImage();
+          const difference = before.reduce(
+            (sum, value, i) => sum + Math.abs(after[i] - value),
+            0
+          );
+          expect(difference / before.length)
+            .withContext(`In ${browserName}`)
+            .toBeLessThan(5);
+        })
+      );
+    });
+  });
+
   describe("transforms", () => {
     let pages;
 

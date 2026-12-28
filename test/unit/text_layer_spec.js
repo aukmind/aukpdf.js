@@ -20,6 +20,7 @@ import {
 } from "../../src/shared/util.js";
 import {
   buildGetDocumentParams,
+  buildSinglePagePdf,
   buildTextPdf,
   buildToUnicodeTextPdf,
   buildVerticalTextPdf,
@@ -35,6 +36,7 @@ import { PDFFindController } from "../../web/pdf_find_controller.js";
 import { PDFPageView } from "../../web/pdf_page_view.js";
 import { SimpleLinkService } from "../../web/pdf_link_service.js";
 import { TextHighlighter } from "../../web/text_highlighter.js";
+import { TextLayerImages } from "../../src/display/text_layer_images.js";
 import { yieldToEventLoop } from "../../src/display/display_utils.js";
 
 function getTextLayout({ textDivs }) {
@@ -1055,6 +1057,88 @@ describe("textLayer", function () {
 
     TextLayer.cleanup();
     await loadingTask.destroy();
+  });
+
+  describe("images", function () {
+    const RED = [255, 0, 0, 255];
+    const GREEN = [0, 255, 0, 255];
+    const BLUE = [0, 0, 255, 255];
+    const BLACK = [0, 0, 0, 255];
+
+    async function render(pdfPage, viewport) {
+      const canvas = document.createElement("canvas");
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      await pdfPage.render({ canvas, viewport, recordImages: true }).promise;
+      return canvas;
+    }
+
+    it("places and copies an image whatever the rotations", async function () {
+      const content =
+        "q 80 0 0 40 20 30 cm BI /W 2 /H 2 /BPC 8 /CS /RGB /F /AHx " +
+        "ID FF000000FF000000FF000000> EI Q";
+      const data = buildSinglePagePdf(
+        "/MediaBox [0 0 200 100] /Contents 4 0 R",
+        [`<< /Length ${content.length} >>\nstream\n${content}\nendstream`]
+      );
+
+      for (const rotation of [0, 90, 180, 270]) {
+        // The coordinates are only recorded once per page.
+        const loadingTask = getDocument({ data: data.slice() });
+        const pdfPage = await (await loadingTask.promise).getPage(1);
+        let viewport = pdfPage.getViewport({ scale: 1, rotation });
+        let canvas = await render(pdfPage, viewport);
+        const images = new TextLayerImages(
+          1,
+          pdfPage.imageCoordinates,
+          viewport,
+          () => canvas,
+          pdfPage._imageCoordinatesRotation,
+          () => viewport.rotation
+        );
+        const image = images.render().firstChild;
+        const { left, top, width, height } = image.style;
+        for (const [value, expected] of [
+          [left, 10],
+          [top, 30],
+          [width, 40],
+          [height, 40],
+        ]) {
+          expect(parseFloat(value))
+            .withContext(`Recorded at ${rotation}`)
+            .toBeCloseTo(expected, 1);
+        }
+
+        // The image is copied again when the canvas has changed.
+        for (const scale of [1, 2]) {
+          const context = `Recorded at ${rotation}, copied at ${viewport.rotation}`;
+          image.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+          const w = image.width;
+          const h = image.height;
+          expect(Math.abs(w - 80 * scale))
+            .withContext(context)
+            .toBeLessThanOrEqual(1);
+          expect(Math.abs(h - 40 * scale))
+            .withContext(context)
+            .toBeLessThanOrEqual(1);
+          const ctx = image.getContext("2d");
+          expect(
+            [
+              [0, 0],
+              [w - 1, 0],
+              [0, h - 1],
+              [w - 1, h - 1],
+            ].map(([x, y]) => Array.from(ctx.getImageData(x, y, 1, 1).data))
+          )
+            .withContext(context)
+            .toEqual([RED, GREEN, BLUE, BLACK]);
+
+          viewport = pdfPage.getViewport({ scale: 2, rotation: rotation + 90 });
+          canvas = await render(pdfPage, viewport);
+        }
+        await loadingTask.destroy();
+      }
+    });
   });
 
   describe("language", function () {

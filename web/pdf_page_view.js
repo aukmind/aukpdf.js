@@ -505,7 +505,9 @@ class PDFPageView extends BasePDFPageView {
               this.imagesRightClickMinSize,
               this.imageCoordinates,
               this.viewport,
-              () => this.canvas
+              () => this.canvas,
+              this.pdfPage._imageCoordinatesRotation,
+              () => this.#originalViewport.rotation
             )
           : null,
       });
