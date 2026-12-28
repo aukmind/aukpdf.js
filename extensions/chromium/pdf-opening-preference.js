@@ -20,6 +20,8 @@ limitations under the License.
 
 const pdfOpeningPref = "openPdfAutomatically";
 const pdfOpeningStorageArea = chrome.storage.sync ? "sync" : "local";
+// The last known value of the managed preference, in chrome.storage.local.
+const managedPdfOpeningPref = "managedOpenPdfAutomatically";
 
 async function getAutomaticPdfOpening() {
   const storage = chrome.storage[pdfOpeningStorageArea];
@@ -36,17 +38,34 @@ async function getAutomaticPdfOpening() {
     return true;
   }
 
+  // The first read in a session can take 5 seconds, don't wait for it.
+  return Promise.race([
+    getManagedPdfOpening(),
+    new Promise(resolve => {
+      setTimeout(resolve, 500);
+    }).then(async () => {
+      const prefs = await chrome.storage.local.get(managedPdfOpeningPref);
+      return prefs[managedPdfOpeningPref] !== false;
+    }),
+  ]);
+}
+
+async function getManagedPdfOpening() {
   // Managed storage can be unavailable without administrator policies.
   const managed = chrome.storage.managed;
   const prefs = await managed?.get(pdfOpeningPref).catch(() => null);
-  return prefs?.[pdfOpeningPref] !== false;
+  const enabled = prefs?.[pdfOpeningPref] !== false;
+  // This triggers onAutomaticPdfOpeningChanged when the value is a new one.
+  chrome.storage.local.set({ [managedPdfOpeningPref]: enabled });
+  return enabled;
 }
 
 function onAutomaticPdfOpeningChanged(callback) {
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (
-      (areaName === pdfOpeningStorageArea || areaName === "managed") &&
-      pdfOpeningPref in changes
+      ((areaName === pdfOpeningStorageArea || areaName === "managed") &&
+        pdfOpeningPref in changes) ||
+      (areaName === "local" && managedPdfOpeningPref in changes)
     ) {
       callback();
     }

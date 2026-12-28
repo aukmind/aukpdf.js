@@ -213,6 +213,36 @@ describe("pdfHandler", function () {
     });
   });
 
+  describe("redirect rules", function () {
+    it("uses the last known managed preference when it loads slowly", async function () {
+      for (const [last, expected] of [
+        [undefined, true],
+        [false, false],
+      ]) {
+        const { promise, resolve } = Promise.withResolvers();
+        const background = loadBackground({
+          local:
+            last === undefined ? {} : { managedOpenPdfAutomatically: last },
+          managed: promise,
+        });
+        await background.settle();
+        expect(background.dynamicRules.length).toEqual(0);
+
+        background.runTimeouts();
+        await background.settle();
+        expect(background.dynamicRules.length > 0).toEqual(expected);
+
+        // The managed value is the opposite of what was assumed.
+        resolve({ openPdfAutomatically: !expected });
+        await background.settle();
+        expect(background.dynamicRules.length > 0).toEqual(!expected);
+        expect(background.storage.local.data).toEqual({
+          managedOpenPdfAutomatically: !expected,
+        });
+      }
+    });
+  });
+
   describe("Referer", function () {
     const url = "https://example.com/a.pdf";
     const referer = "https://example.com/page.html";

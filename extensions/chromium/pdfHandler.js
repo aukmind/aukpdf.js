@@ -28,24 +28,14 @@ onAutomaticPdfOpeningChanged(() => {
   automaticPdfOpening = getAutomaticPdfOpening();
   syncPdfRedirectRules();
 });
-// Managed preferences can take 5 seconds to load on the first use in a session.
-// Don't wait for them to register the rules, which are wanted by default.
-syncPdfRedirectRules(
-  Promise.race([
-    automaticPdfOpening,
-    new Promise(resolve => {
-      setTimeout(resolve, 500, true);
-    }),
-  ])
-);
 syncPdfRedirectRules();
 
-function syncPdfRedirectRules(preference = automaticPdfOpening) {
+function syncPdfRedirectRules() {
   // Serialize updates so a slow rule registration cannot override a later
   // change to the setting.
   pdfRedirectUpdate = pdfRedirectUpdate
     .then(async () => {
-      const enabled = await preference;
+      const enabled = await automaticPdfOpening;
       // Reconcile on the first worker startup of each session as well as on
       // preference changes. Dynamic rules can remain from an earlier version.
       const { pdfRedirectRulesEnabled } = await chrome.storage.session.get(
