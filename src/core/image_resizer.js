@@ -306,8 +306,8 @@ class ImageResizer {
       const prevWidth = newWidth;
       const prevHeight = newHeight;
 
-      newWidth = Math.floor(newWidth / step);
-      newHeight = Math.floor(newHeight / step);
+      newWidth = Math.max(1, Math.floor(newWidth / step));
+      newHeight = Math.max(1, Math.floor(newHeight / step));
 
       const canvas = new OffscreenCanvas(newWidth, newHeight);
       const ctx = canvas.getContext("2d");

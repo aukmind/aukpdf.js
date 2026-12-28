@@ -148,6 +148,19 @@ describe("image_resizer", function () {
       }
     });
 
+    it("keeps at least one row of a very wide image", async function () {
+      const width = 40000;
+      const { bitmap, height } = await resizer.createImage({
+        data: new Uint8Array(width / 8).fill(255),
+        width,
+        height: 1,
+        kind: ImageKind.GRAYSCALE_1BPP,
+      });
+      expect(height).toEqual(1);
+      expect(bitmap.width).toBeLessThan(width);
+      bitmap.close();
+    });
+
     it("resizes the rescaled data of a huge image", async function () {
       const small = new ImageResizer({ canvasMaxAreaInBytes: 16 * 4 });
       // Pretend that the image is too large for an RGBA buffer.
