@@ -232,6 +232,8 @@ async function isHeaderConditionSupported() {
   try {
     // Throws synchronously if not supported.
     await chrome.declarativeNetRequest.updateSessionRules({
+      // It can be left over when the service worker was stopped below.
+      removeRuleIds: [ruleId],
       addRules: [
         {
           id: ruleId,

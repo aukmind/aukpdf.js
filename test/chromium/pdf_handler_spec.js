@@ -241,6 +241,15 @@ describe("pdfHandler", function () {
         });
       }
     });
+
+    it("ignores a test rule which was left over", async function () {
+      const background = loadBackground({
+        sessionRules: [{ id: 123456, condition: {} }],
+      });
+      await background.settle();
+      expect(background.dynamicRules.length).toBeGreaterThan(0);
+      expect(background.sessionRules.size).toEqual(0);
+    });
   });
 
   describe("Referer", function () {
