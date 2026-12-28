@@ -2895,11 +2895,16 @@ class WorkerTransport {
         return;
       }
 
+      let isEmpty = true;
       sink.onPull = () => {
         rangeReader
           .read()
           .then(function ({ value, done }) {
             if (done) {
+              if (isEmpty) {
+                // Let the worker tell an empty response from no request at all.
+                sink.enqueue(new Uint8Array(0), 1);
+              }
               sink.close();
               return;
             }
@@ -2907,6 +2912,7 @@ class WorkerTransport {
               value instanceof ArrayBuffer,
               "GetRangeReader - expected an ArrayBuffer."
             );
+            isEmpty = false;
             sink.enqueue(new Uint8Array(value), 1, [value]);
           })
           .catch(reason => {

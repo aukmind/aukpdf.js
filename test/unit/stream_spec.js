@@ -67,6 +67,31 @@ describe("stream", function () {
       expect((await promise).isDataLoaded).toBeTrue();
     });
 
+    it("keeps a short range response while streaming", async function () {
+      pdfStream._fullReader = { isStreamingSupported: true };
+      responses.push(new Uint8Array(10).fill(7));
+
+      const promise = manager.requestRange(0, 20);
+      await expectAsync(manager.requestRange(0, 5)).toBeResolved();
+      manager.onReceiveData({ chunk: new Uint8Array(20).buffer });
+      await expectAsync(promise).toBeResolved();
+    });
+
+    it("rejects an empty range response", async function () {
+      responses.push(new Uint8Array(0));
+      await expectAsync(manager.requestRange(0, 5)).toBeRejectedWithError(
+        "Invalid range response: expected 10 bytes, but got 0 bytes."
+      );
+    });
+
+    it("doesn't ask for data after the end of the file", async function () {
+      responses.push(new Uint8Array(20));
+      await manager.requestRange(0, 20);
+      // In the first chunk after the last one.
+      const stream = manager.getStream().makeSubStream(25);
+      expect(stream.getByte()).toEqual(-1);
+    });
+
     it("rejects the request for the whole file when a range is invalid", async function () {
       responses.push(new Uint8Array(3), new Uint8Array(20).fill(7));
 

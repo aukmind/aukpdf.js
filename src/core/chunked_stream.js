@@ -294,14 +294,15 @@ class ChunkedStreamManager {
       chunks.push(value);
     }
 
-    if (chunks.length === 0 && this.disableAutoFetch) {
+    if (chunks.length === 0) {
       // The range request wasn't dispatched, see the "GetRangeReader" handler
       // in the `src/display/api.js` file.
       return;
     }
     const data = arrayBuffersToBytes(chunks);
     chunks = null;
-    if (data.length > 0 && data.length < end - begin) {
+    // When streaming, the rest of the data arrives without this request.
+    if (!this.#isStreaming && data.length < end - begin) {
       throw new Error(
         `Invalid range response: expected ${end - begin} bytes, but got ${data.length} bytes.`
       );

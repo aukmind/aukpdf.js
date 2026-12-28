@@ -267,6 +267,27 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    it("rejects when the range responses are empty", async function () {
+      if (isNodeJS) {
+        pending("The Fetch API isn't used in Node.js.");
+      }
+      spyOn(globalThis, "fetch").and.callFake(async (url, { headers }) =>
+        headers.has("Range")
+          ? new Response("", { status: 206 })
+          : new Response(new Uint8Array(10), {
+              headers: { "Accept-Ranges": "bytes", "Content-Length": 1000000 },
+            })
+      );
+      const loadingTask = getDocument({
+        url: TestPdfsServer.resolveURL(basicApiFileName),
+        disableStream: true,
+      });
+      await expectAsync(loadingTask.promise).toBeRejectedWithError(
+        /^Invalid range response: expected \d+ bytes, but got 0 bytes\.$/
+      );
+      await loadingTask.destroy();
+    });
+
     it("creates pdf doc from URL", async function () {
       const loadingTask = getDocument(basicApiGetDocumentParams);
       expect(loadingTask).toBeInstanceOf(PDFDocumentLoadingTask);
