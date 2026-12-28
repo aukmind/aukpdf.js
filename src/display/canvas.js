@@ -2433,8 +2433,16 @@ class CanvasGraphics {
       let [left, top, right, bottom] = box;
       const width = right - left,
         height = bottom - top;
-      // Small dots would get too big, and empty clips must stay empty.
-      if ((width >= 1 || height >= 1) && width > 0 && height > 0) {
+      // Small dots would get too big, except the ones of about a pixel, which
+      // can be the corners of thin lines. Empty clips must stay empty.
+      const minSize = ii > 13 || !canWiden ? 1 : 0.45;
+      if (
+        (width >= 1 ||
+          height >= 1 ||
+          (width >= minSize && height >= minSize)) &&
+        width > 0 &&
+        height > 0
+      ) {
         if (canWiden || width >= 1) {
           [left, right] = snapToPixels(left, right);
         }

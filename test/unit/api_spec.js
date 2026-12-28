@@ -12094,6 +12094,24 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(column(70, 6, 19)).toEqual(new Array(13).fill(0));
     });
 
+    it("fills the corners between thin lines", async function () {
+      const getPixel = await renderContent(
+        // Black squares of 0.48 between lines, as in the tables of Word.
+        "10.2 80.2 0.48 0.48 re f 10.68 80.2 29.52 0.48 re f " +
+          "40.2 80.2 0.48 0.48 re f 10.2 50.2 0.48 30 re f " +
+          "40.2 50.2 0.48 30 re f",
+        "",
+        []
+      );
+      for (let x = 10; x <= 40; x++) {
+        expect(getPixel(x, 19)).withContext(x).toEqual([0, 0, 0]);
+      }
+      for (let y = 19; y < 49; y++) {
+        expect(getPixel(10, y)).withContext(y).toEqual([0, 0, 0]);
+        expect(getPixel(40, y)).withContext(y).toEqual([0, 0, 0]);
+      }
+    });
+
     it("keeps the edges of thin frames made of two rectangles", async function () {
       const getPixel = await renderContent(
         "10 10 30 80 re 10.4 10.4 29.2 79.2 re f* " +
