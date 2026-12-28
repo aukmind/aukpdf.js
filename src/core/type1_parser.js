@@ -549,6 +549,16 @@ class Type1Parser {
     return token === "true" ? 1 : 0;
   }
 
+  readFontBBox(properties) {
+    const fontBBox = this.readNumberArray();
+    if (fontBBox.some(coord => coord !== 0)) {
+      // adjusting ascent/descent
+      properties.ascent = Math.max(fontBBox[3], fontBBox[1]);
+      properties.descent = Math.min(fontBBox[1], fontBBox[3]);
+      properties.ascentScaled = true;
+    }
+  }
+
   nextChar() {
     return (this.currentChar = this.stream.getByte());
   }
@@ -675,7 +685,7 @@ class Type1Parser {
           subrsParsed = true;
           this.readInt(); // num
           this.getToken(); // read in 'array'
-          while (this.getToken() === "dup") {
+          while ((token = this.getToken()) === "dup") {
             const index = this.readInt();
             length = this.readInt();
             this.getToken(); // read in 'RD' or '-|'
@@ -690,6 +700,10 @@ class Type1Parser {
               this.getToken(); // read in 'put'
             }
             subrs[index] = encoded;
+          }
+          if (token === "/") {
+            // The expected 'ND' or '|-' token is missing.
+            this.prevChar();
           }
           break;
         case "BlueValues":
@@ -734,6 +748,7 @@ class Type1Parser {
       }
     }
 
+    const glyphWidths = new Map();
     let tokens = 0;
     for (const { encoded, glyph } of charstrings) {
       const charString = new Type1CharString();
@@ -761,19 +776,16 @@ class Type1Parser {
       } else {
         program.charstrings.push(charStringObject);
       }
+      glyphWidths.getOrInsert(glyph, charString.width);
+    }
 
-      // Attempt to replace missing widths, from the font dictionary /Widths
-      // entry, with ones from the font data (fixes issue11150_reduced.pdf).
-      if (properties.builtInEncoding) {
-        const index = properties.builtInEncoding.indexOf(glyph);
-        if (
-          index > -1 &&
-          properties.widths[index] === undefined &&
-          index >= properties.firstChar &&
-          index <= properties.lastChar
-        ) {
-          properties.widths[index] = charString.width;
-        }
+    // Attempt to replace missing widths, from the font dictionary /Widths
+    // entry, with ones from the font data (fixes issue11150_reduced.pdf).
+    const { builtInEncoding, firstChar, lastChar, widths } = properties;
+    for (const code in builtInEncoding) {
+      const width = glyphWidths.get(builtInEncoding[code]);
+      if (width !== undefined && code >= firstChar && code <= lastChar) {
+        widths[code] ??= width;
       }
     }
 
@@ -864,10 +876,7 @@ class Type1Parser {
           inFDArray = true;
           break;
         case "FontBBox":
-          const fontBBox = this.readNumberArray();
-          properties.ascent = Math.max(fontBBox[3], fontBBox[1]);
-          properties.descent = Math.min(fontBBox[1], fontBBox[3]);
-          properties.ascentScaled = true;
+          this.readFontBBox(properties);
           break;
         case "CIDCount":
           cidCount = this.readInt();
@@ -1123,11 +1132,7 @@ class Type1Parser {
           properties.builtInEncoding = encoding;
           break;
         case "FontBBox":
-          const fontBBox = this.readNumberArray();
-          // adjusting ascent/descent
-          properties.ascent = Math.max(fontBBox[3], fontBBox[1]);
-          properties.descent = Math.min(fontBBox[1], fontBBox[3]);
-          properties.ascentScaled = true;
+          this.readFontBBox(properties);
           break;
       }
     }

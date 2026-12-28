@@ -173,6 +173,38 @@ describe("Type1Parser", function () {
     expect(program.properties.privateData.get("ExpansionFactor")).toEqual(99);
   });
 
+  it("finds the glyphs when the end of Subrs is missing", function () {
+    const stream = new StringStream(
+      "/Subrs 1 array\ndup 0 1 RD x NP\n" +
+        "/CharStrings 1 dict dup begin\n/A 1 RD x ND\nend"
+    );
+    const parser = new Type1Parser(stream, false, SEAC_ANALYSIS_ENABLED);
+    const { charstrings } = parser.extractFontProgram({});
+    expect(charstrings.map(({ glyphName }) => glyphName)).toEqual(["A"]);
+  });
+
+  it("fills the missing widths of all the codes of a glyph", function () {
+    const stream = createFontProgramStream([], [[...hsbw, 14]]);
+    const parser = new Type1Parser(stream, false, SEAC_ANALYSIS_ENABLED);
+    const builtInEncoding = [];
+    for (const code of [31, 32, 33, 160, 161]) {
+      builtInEncoding[code] = "g0";
+    }
+    const widths = [];
+    widths[33] = 7;
+    parser.extractFontProgram({
+      builtInEncoding,
+      widths,
+      firstChar: 32,
+      lastChar: 160,
+    });
+    expect(Object.entries(widths)).toEqual([
+      ["32", 50],
+      ["33", 7],
+      ["160", 50],
+    ]);
+  });
+
   it("rejects charstrings with too deeply nested subrs", function () {
     const subrs = [];
     for (let i = 0; i < 16; i++) {
@@ -576,6 +608,21 @@ describe("Type1Parser", function () {
       ["65", "A"],
       ["74", "J"],
     ]);
+  });
+
+  it("ignores an empty font bounding box", function () {
+    const parse = bbox => {
+      const props = { ascent: 700, descent: -200 };
+      new Type1Parser(
+        new StringStream(`/FontBBox ${bbox} def\n`),
+        false,
+        SEAC_ANALYSIS_ENABLED
+      ).extractFontHeader(props);
+      return [props.ascent, props.descent, !!props.ascentScaled];
+    };
+    expect(parse("{0 0 0 0}")).toEqual([700, -200, false]);
+    expect(parse("{}")).toEqual([700, -200, false]);
+    expect(parse("{0 -300 1000 800}")).toEqual([800, -300, true]);
   });
 
   describe("Type1Font", function () {
