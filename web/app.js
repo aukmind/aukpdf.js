@@ -1046,7 +1046,6 @@ const PDFViewerApplication = {
       // than a fragment separator, since the viewer takes its own hash
       // parameters from the *viewer* URL (issue 19990).
       file = URL.parse(file)?.href ?? file.replaceAll("#", "%23");
-      validateFileURL(file);
     } else if (PDFJSDev.test("MOZCENTRAL")) {
       file = window.location.href;
     } else if (PDFJSDev.test("CHROME")) {
@@ -1082,7 +1081,7 @@ const PDFViewerApplication = {
         }
       });
       appConfig.mainContainer.addEventListener("drop", function (evt) {
-        if (evt.dataTransfer.files?.[0].type !== "application/pdf") {
+        if (!findPdf(evt.dataTransfer.files)) {
           return;
         }
         stopEvent(evt);
@@ -1136,6 +1135,7 @@ const PDFViewerApplication = {
 
     if (typeof PDFJSDev === "undefined" || PDFJSDev.test("GENERIC")) {
       if (file) {
+        validateFileURL(file);
         this.open({ url: file });
       } else {
         this._hideViewBookmark();
@@ -3071,11 +3071,17 @@ if (typeof PDFJSDev === "undefined" || PDFJSDev.test("GENERIC")) {
   };
 
   // eslint-disable-next-line no-var
+  var findPdf = function (files) {
+    return Array.from(files).find(({ type }) => type === "application/pdf");
+  };
+
+  // eslint-disable-next-line no-var
   var onFileInputChange = function (evt) {
     if (this.pdfViewer?.isInPresentationMode) {
       return; // Opening a new PDF file isn't supported in Presentation Mode.
     }
-    const file = evt.fileInput.files[0];
+    const { files } = evt.fileInput;
+    const file = findPdf(files) ?? files[0];
 
     this.open({
       url: URL.createObjectURL(file),
@@ -3085,7 +3091,11 @@ if (typeof PDFJSDev === "undefined" || PDFJSDev.test("GENERIC")) {
 
   // eslint-disable-next-line no-var
   var onOpenFile = function (evt) {
-    this._openFileInput?.click();
+    if (this._openFileInput) {
+      // Otherwise there's no "change" event when picking the same file again.
+      this._openFileInput.value = null;
+      this._openFileInput.click();
+    }
   };
 }
 

@@ -2788,6 +2788,39 @@ describe("PDF viewer", () => {
         })
       );
     });
+
+    it("must be possible to pick the same file again", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          const fileInput = await page.$("#fileInput");
+          await fileInput.uploadFile(
+            path.join(__dirname, "../pdfs/basicapi.pdf")
+          );
+          await page.waitForFunction(
+            () => window.PDFViewerApplication.pdfDocument?.numPages === 3
+          );
+
+          const count = await fileInput.evaluate(input => {
+            input.click = () => {};
+            window.PDFViewerApplication.eventBus.dispatch("openfile", {});
+            return input.files.length;
+          });
+          expect(count).withContext(`In ${browserName}`).toEqual(0);
+        })
+      );
+    });
+
+    it("must work after a file parameter was refused", async () => {
+      await withPages(
+        "http://example.com/a.pdf",
+        `#viewer > [role="alert"]`,
+        async (browserName, page) => {
+          expect(await page.$("#fileInput"))
+            .withContext(`In ${browserName}`)
+            .not.toBeNull();
+        }
+      );
+    });
   });
 
   describe("Changing the document", () => {
@@ -3271,6 +3304,37 @@ describe("PDF viewer", () => {
           expect(result)
             .withContext(`In ${browserName}`)
             .toEqual([true, "copy"]);
+        }
+      );
+    });
+
+    it("must open the first PDF and ignore the rest", async () => {
+      await withPages(
+        "empty.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const results = await page.evaluate(async () => {
+            const errors = [];
+            window.addEventListener("error", e => errors.push(e.message));
+            const drop = files => {
+              const event = new Event("drop", { cancelable: true });
+              event.dataTransfer = { files };
+              document.getElementById("viewerContainer").dispatchEvent(event);
+              return event.defaultPrevented;
+            };
+            const response = await fetch("/test/pdfs/basicapi.pdf");
+            const pdf = new File([await response.blob()], "basicapi.pdf", {
+              type: "application/pdf",
+            });
+            const image = new File(["x"], "a.png", { type: "image/png" });
+            return [drop([]), drop([image]), drop([image, pdf]), errors];
+          });
+          expect(results)
+            .withContext(`In ${browserName}`)
+            .toEqual([false, false, true, []]);
+          await page.waitForFunction(
+            () => window.PDFViewerApplication.pagesCount === 3
+          );
         }
       );
     });
