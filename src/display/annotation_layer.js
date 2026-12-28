@@ -698,13 +698,19 @@ class AnnotationElement {
       },
       userName: event => {
         // tooltip
-        event.target.title = event.detail.userName;
+        const { userName } = event.detail;
+        event.target.title = userName;
+        this.annotationStorage.setScriptValue(this.data.id, { userName });
       },
       readonly: event => {
-        event.target.disabled = event.detail.readonly;
+        const { readonly } = event.detail;
+        event.target.disabled = readonly;
+        this.annotationStorage.setScriptValue(this.data.id, { readonly });
       },
       required: event => {
-        this._setRequired(event.target, event.detail.required);
+        const { required } = event.detail;
+        this._setRequired(event.target, required);
+        this.annotationStorage.setScriptValue(this.data.id, { required });
       },
       bgColor: event => {
         setColor("bgColor", "backgroundColor", event);
@@ -834,10 +840,10 @@ class AnnotationElement {
           detail: { [name]: storedData[name] },
           target: element,
         });
-        // The action has been consumed: no need to keep it.
-        delete storedData[name];
       }
     }
+    // The focus must only be set once.
+    delete storedData.focus;
   }
 
   /**

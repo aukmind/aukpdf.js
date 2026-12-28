@@ -407,5 +407,26 @@ describe("AnnotationLayer", function () {
         expect(select.selectedOptions[0].hidden).toBeTrue();
       });
     });
+
+    it("keeps the properties set by a script when rendered again", async function () {
+      const data = await openPage([getWidget("/FT /Tx /T (a)")]);
+      const annotationStorage = new AnnotationStorage();
+      const params = { ...scripting, annotationStorage };
+      let layer = await renderLayer(data, params);
+      updateFromSandbox(getElement("4R"), {
+        readonly: true,
+        required: true,
+        userName: "Name",
+      });
+
+      for (let i = 0; i < 2; i++) {
+        layer.destroy();
+        layer = await renderLayer(data, params);
+        const input = getElement("4R");
+        expect(input.disabled).toBeTrue();
+        expect(input.required).toBeTrue();
+        expect(input.title).toEqual("Name");
+      }
+    });
   });
 });
