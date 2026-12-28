@@ -3590,6 +3590,52 @@ describe("PDF viewer", () => {
         }
       );
     });
+
+    it("must only hide the zoom buttons when there is no room for them", async () => {
+      await withPages(
+        "empty.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const checkToolbar = async (viewportWidth, hasZoom) => {
+            await page.setViewport({ width: viewportWidth, height: 700 });
+            await page.waitForFunction(
+              w => window.innerWidth === w,
+              {},
+              viewportWidth
+            );
+            const { x, width } = await getRect(
+              page,
+              "#secondaryToolbarToggleButton"
+            );
+            expect(x + width)
+              .withContext(`In ${browserName}, at ${viewportWidth}px`)
+              .toBeLessThanOrEqual(viewportWidth);
+            expect(
+              await page.$eval("#zoomInButton", el => el.checkVisibility())
+            )
+              .withContext(`In ${browserName}, at ${viewportWidth}px`)
+              .toEqual(hasZoom);
+          };
+          const showButtons = hidden =>
+            page.evaluate(value => {
+              for (const id of [
+                "editorComment",
+                "editorSignature",
+                "editorEraser",
+              ]) {
+                document.getElementById(id).hidden = value;
+              }
+            }, hidden);
+
+          await showButtons(true);
+          await checkToolbar(420, true);
+          await showButtons(false);
+          await checkToolbar(600, true);
+          await checkToolbar(445, false);
+          await checkToolbar(380, false);
+        }
+      );
+    });
   });
 
   describe("Page parameter with a rotated page", () => {

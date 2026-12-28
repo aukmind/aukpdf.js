@@ -1958,12 +1958,25 @@ dialog :link {
   #scaleSelectContainer {
     display: none;
   }
+
+  /* Hide the zoom buttons, two squares, when there is no room for them. */
+  #toolbarContainer #toolbarViewer #toolbarViewerMiddle {
+    flex: 0 1 auto;
+    min-width: 0;
+    aspect-ratio: 2.2;
+    container-type: size;
+
+    > * {
+      @container (max-aspect-ratio: 2.1) {
+        display: none;
+      }
+    }
+  }
 }
 
 /* Keep the button of the secondary toolbar reachable on phones. */
 @media all and (max-width: 440px) {
-  #numPages,
-  #toolbarViewerMiddle {
+  #numPages {
     display: none;
   }
 }
