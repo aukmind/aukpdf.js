@@ -3948,6 +3948,137 @@ describe("Reorganize Pages View", () => {
     });
   });
 
+  describe("Interrupted merge", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait(
+        "three_pages_with_number.pdf",
+        "#viewsManagerToggleButton",
+        "page-fit",
+        null,
+        { enableSplitMerge: true }
+      );
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    // Start a merge which waits for `window.endMerge`.
+    async function startMerge(page) {
+      await waitForThumbnailVisible(page, 1);
+      await page.evaluate(() => {
+        const { pdfDocument } = window.PDFViewerApplication;
+        const extractPages = pdfDocument.extractPages.bind(pdfDocument);
+        const { promise, resolve, reject } = Promise.withResolvers();
+        window.endMerge = success => {
+          if (success) {
+            resolve();
+          } else {
+            reject(new Error("Broken file"));
+          }
+        };
+        pdfDocument.extractPages = async (...args) => {
+          const data = await extractPages(...args);
+          window.isMergeWaiting = true;
+          await promise;
+          return data;
+        };
+      });
+      const picker = await page.$("#viewsManagerAddFilePicker");
+      await picker.uploadFile(
+        path.join(__dirname, "../pdfs/three_pages_with_number.pdf")
+      );
+      await page.waitForFunction(() => window.isMergeWaiting);
+      await page.waitForSelector("#viewsManagerStatusWaiting", {
+        visible: true,
+      });
+    }
+
+    async function openOther(page) {
+      const handleLoaded = await createPromise(page, resolve => {
+        window.PDFViewerApplication.eventBus.on("pagesloaded", resolve, {
+          once: true,
+        });
+      });
+      await page.evaluate(() =>
+        window.PDFViewerApplication.open({
+          url: "/test/pdfs/page_with_number.pdf",
+        })
+      );
+      await awaitPromise(handleLoaded);
+    }
+
+    async function checkOther(browserName, page) {
+      await waitForBrowserTrip(page);
+      const state = await page.evaluate(() => ({
+        page: window.PDFViewerApplication.page,
+        pagesCount: window.PDFViewerApplication.pagesCount,
+        selected: document.querySelectorAll("#thumbnailsView input:checked")
+          .length,
+      }));
+      expect(state)
+        .withContext(`In ${browserName}`)
+        .toEqual({ page: 1, pagesCount: 17, selected: 0 });
+    }
+
+    it("must keep the later edits when the merge is cancelled", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await startMerge(page);
+          await waitAndClick(page, "#viewsManagerStatusWaitingCloseButton");
+          await page.waitForSelector("#viewsManagerStatusAction", {
+            visible: true,
+          });
+          await waitAndClick(
+            page,
+            `.thumbnail:has(${getThumbnailSelector(3)}) input`
+          );
+          const handleEdited = await waitForPagesEdited(page, "delete");
+          await kbDelete(page);
+          await awaitPromise(handleEdited);
+
+          await page.evaluate(() => window.endMerge(true));
+          await waitForBrowserTrip(page);
+          expect(
+            await page.evaluate(() => [
+              window.PDFViewerApplication.pagesCount,
+              document.querySelectorAll("#thumbnailsView > .thumbnail").length,
+            ])
+          )
+            .withContext(`In ${browserName}`)
+            .toEqual([3, 2]);
+        })
+      );
+    });
+
+    it("must forget a merge which failed", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await startMerge(page);
+          await page.evaluate(() => window.endMerge(false));
+          await page.waitForSelector("#viewsManagerStatusAction", {
+            visible: true,
+          });
+          await openOther(page);
+          await checkOther(browserName, page);
+        })
+      );
+    });
+
+    it("must forget the merge when another document is opened", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await startMerge(page);
+          await openOther(page);
+          await page.evaluate(() => window.endMerge(true));
+          await checkOther(browserName, page);
+        })
+      );
+    });
+  });
+
   describe("Drag-and-drop PDF merge", () => {
     let pages;
 

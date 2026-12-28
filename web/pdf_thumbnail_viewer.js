@@ -202,6 +202,8 @@ class PDFThumbnailViewer {
 
   #toggleBarId = 0;
 
+  #mergeAC = null;
+
   /**
    * @param {PDFThumbnailViewerOptions} options
    */
@@ -354,16 +356,19 @@ class PDFThumbnailViewer {
         const { picker, button } = addFileComponent;
         picker.addEventListener("change", () => {
           const files = Array.from(picker.files ?? []);
+          // Allow to choose the same files again.
+          picker.value = "";
           if (files.length) {
             this.#mergeFiles(files, this._currentPageNumber - 1);
           }
         });
         button.addEventListener("click", () => {
-          picker.click();
+          if (!this.#mergeAC) {
+            picker.click();
+          }
         });
         this.#waitingBar.closeButton?.addEventListener("click", () => {
-          this.#toggleBar("status");
-          picker.value = "";
+          this.#mergeAC?.abort();
         });
       }
     } else {
@@ -385,6 +390,23 @@ class PDFThumbnailViewer {
 
   async #mergeFiles(files, insertAfter) {
     this.#toggleBar("waiting", "pdfjs-views-manager-waiting-for-file");
+    // The merge uses the current pages, so they can't be edited until it ends.
+    this.container.inert = true;
+    this.#toggleMenuEntries(false);
+
+    const mergeAC = (this.#mergeAC = new AbortController());
+    const { signal } = mergeAC;
+    signal.addEventListener(
+      "abort",
+      () => {
+        if (this.#mergeAC === mergeAC) {
+          this.#stopMerge();
+          this.#updateSelectionStatus();
+        }
+      },
+      { once: true }
+    );
+
     const entries = [];
     for (const file of files) {
       const isImage = file.type?.startsWith("image/");
@@ -406,8 +428,11 @@ class PDFThumbnailViewer {
         entries.push({ document: await file.bytes(), insertAfter });
       }
     }
+    if (signal.aborted || this.#mergeAC !== mergeAC) {
+      return;
+    }
     if (entries.length === 0) {
-      this.#toggleBar("status");
+      mergeAC.abort();
       return;
     }
     const pagesCount = this.#pagesMapper.pagesNumber;
@@ -418,12 +443,6 @@ class PDFThumbnailViewer {
     this.eventBus.on(
       "pagesloaded",
       () => {
-        // Clear any pre-merge selection: thumbnails are rebuilt fresh
-        // (all unchecked), so the old set would cause a label/visual
-        // mismatch.
-        this.#selectedPages = null;
-        this.#updateMenuEntries();
-        this.#toggleBar("status");
         const newPagesCount = this.#pagesMapper.pagesNumber;
         const insertedPagesCount = newPagesCount - pagesCount;
         if (insertedPagesCount) {
@@ -436,13 +455,19 @@ class PDFThumbnailViewer {
           this.#updateCurrentPage(firstInsertedPage, /* force = */ true);
         }
       },
-      { once: true, ...internalOpt }
+      { once: true, signal, ...internalOpt }
     );
     this.#reportTelemetry({ action: "merge" });
     this.eventBus.dispatch("saveandload", {
       source: this,
       data,
+      mergeAC,
     });
+  }
+
+  #stopMerge() {
+    this.#mergeAC = null;
+    this.container.inert = false;
   }
 
   getThumbnail(index) {
@@ -551,6 +576,13 @@ class PDFThumbnailViewer {
   #resetView() {
     this.#cancelSelectionRectangle?.();
     this.#replaceThumbnails();
+    this.#selectedPages?.clear();
+    this.#savedThumbnails = null;
+    this.#copiedThumbnails = null;
+    this.#deletedPageNumbers = null;
+    this.#isCut = false;
+    this.#togglePasteMode(false);
+    this.#stopMerge();
     this._currentPageNumber = 1;
     this._pageLabels = null;
     this._pagesRotation = 0;
@@ -563,6 +595,9 @@ class PDFThumbnailViewer {
     if (this.pdfDocument) {
       this.#cancelRendering();
       this.#resetView();
+      if (this._manageMenu) {
+        this.#updateSelectionStatus();
+      }
     }
 
     this.pdfDocument = pdfDocument;
@@ -957,7 +992,7 @@ class PDFThumbnailViewer {
       this.linkService.goToPage(newPageNumber);
       const thumbnailView = this._thumbnails[newPageNumber - 1];
       if (forceFocus || !this.container.contains(document.activeElement)) {
-        thumbnailView.imageContainer.focus();
+        thumbnailView?.imageContainer.focus();
       }
     }, 0);
   }
@@ -1060,7 +1095,6 @@ class PDFThumbnailViewer {
         break;
       case "status": {
         const label = this.#statusLabel;
-        message ||= label.getAttribute("data-l10n-id");
         // Format first, then update the label and controls together.
         this.#l10n.get(message, args).then(text => {
           if (id !== this.#toggleBarId) {

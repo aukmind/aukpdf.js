@@ -182,6 +182,7 @@ const PDFViewerApplication = {
   mlManager: null,
   _downloadUrl: "",
   _isMergedDocument: false,
+  _mergeAC: null,
   _eventBusAC: null,
   _windowAC: null,
   _globalAbortController: new AbortController(),
@@ -1416,6 +1417,8 @@ const PDFViewerApplication = {
     if (!this.pdfLoadingTask) {
       return;
     }
+    this._mergeAC?.abort();
+    this._mergeAC = null;
     if (
       (typeof PDFJSDev === "undefined" ||
         PDFJSDev.test("GENERIC && !TESTING")) &&
@@ -2965,37 +2968,42 @@ const PDFViewerApplication = {
     );
   },
 
-  async onSaveAndLoad({ data: { pageInfos, copyLevels } }) {
+  async onSaveAndLoad({ data: { pageInfos, copyLevels }, mergeAC }) {
     const { pdfDocument } = this;
     if (!pdfDocument) {
       return;
     }
-    const modifiedPdfBytes = await pdfDocument.extractPages(
-      pageInfos,
-      copyLevels,
-      { printToPDF: this.externalServices.printToPDF }
-    );
-    if (!modifiedPdfBytes) {
-      console.error(
-        "Something wrong happened when saving the edited PDF.\nPlease file a bug."
+    this._mergeAC = mergeAC;
+    try {
+      const modifiedPdfBytes = await pdfDocument.extractPages(
+        pageInfos,
+        copyLevels,
+        { printToPDF: this.externalServices.printToPDF }
       );
-      return;
+      if (mergeAC?.signal.aborted || pdfDocument !== this.pdfDocument) {
+        return; // Cancelled, or the document was closed while merging.
+      }
+      if (!modifiedPdfBytes) {
+        throw new Error("Unable to save the edited PDF, please file a bug.");
+      }
+      // Closing the current document is a part of the merge from here.
+      this._mergeAC = null;
+      // Keep the original download URL when reopening the merged PDF.
+      const { _downloadUrl, _docFilename } = this;
+      await this.close();
+      if (this.pdfLoadingTask) {
+        return; // Another document was opened in the meantime.
+      }
+      this._downloadUrl = _downloadUrl;
+      this._mergedDocumentNeedsSaving = this._isMergedDocument = true;
+      await this.open({
+        data: modifiedPdfBytes,
+        filename: _docFilename,
+      });
+    } catch (ex) {
+      console.error("onSaveAndLoad:", ex);
+      mergeAC?.abort();
     }
-    if (pdfDocument !== this.pdfDocument) {
-      return; // The document was closed while merging.
-    }
-    // Keep the original download URL when reopening the merged PDF.
-    const { _downloadUrl, _docFilename } = this;
-    await this.close();
-    if (this.pdfLoadingTask) {
-      return; // Another document was opened in the meantime.
-    }
-    this._downloadUrl = _downloadUrl;
-    this._mergedDocumentNeedsSaving = this._isMergedDocument = true;
-    await this.open({
-      data: modifiedPdfBytes,
-      filename: _docFilename,
-    });
   },
 
   _accumulateTicks(ticks, prop) {
