@@ -458,6 +458,20 @@ describe("Signature Editor", () => {
       );
     });
 
+    it("must not add a signature made of spaces", async () => {
+      await Promise.all(
+        pages.map(async ([_, page]) => {
+          await switchToSignature(page);
+          await openDialog(page);
+          await page.type("#addSignatureTypeInput", "a");
+          await page.waitForSelector(`${addButtonSelector}:not(:disabled)`);
+          await page.keyboard.press("Backspace");
+          await page.type("#addSignatureTypeInput", "  ");
+          await page.waitForSelector(`${addButtonSelector}:disabled`);
+        })
+      );
+    });
+
     it("must add the signature when it cannot be saved", async () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {
@@ -479,6 +493,28 @@ describe("Signature Editor", () => {
           expect(await page.$(".toolbarAddSignatureButton"))
             .withContext(`In ${browserName}`)
             .toBeNull();
+        })
+      );
+    });
+
+    it("must save the signature once with a double click", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await switchToSignature(page);
+          await openDialog(page);
+          await page.type("#addSignatureTypeInput", "PDF.js");
+          await page.waitForSelector(`${addButtonSelector}:not(:disabled)`);
+          await page.$eval(addButtonSelector, button => {
+            button.click();
+            button.click();
+          });
+          await waitForClosedDialog(page);
+          await waitForSerialized(page, 1);
+          expect(
+            await page.$$eval(".toolbarAddSignatureButton", els => els.length)
+          )
+            .withContext(`In ${browserName}`)
+            .toEqual(1);
         })
       );
     });

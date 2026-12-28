@@ -357,7 +357,7 @@ class SignatureManager {
       this.#resetTab("type");
     }
 
-    this.#disableButtons(this.#typeInput.value);
+    this.#disableButtons(this.#typeInput.value.trim());
 
     const { signal } = this.#currentTabAC;
     const options = { passive: true, signal };
@@ -370,7 +370,7 @@ class SignatureManager {
             value;
           this.#clearDescription.disabled = value === "";
         }
-        this.#disableButtons(value);
+        this.#disableButtons(value.trim());
       },
       options
     );
@@ -947,6 +947,11 @@ class SignatureManager {
         data = this.#extractedSignatureData;
         break;
     }
+    if (!data) {
+      return;
+    }
+    // A second click mustn't add the signature again.
+    this.#disableButtons(false);
     let uuid = null;
     const description = this.#description.value;
     if (this.#saveCheckbox.checked) {
