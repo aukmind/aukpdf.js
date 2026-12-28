@@ -5470,7 +5470,8 @@ describe("annotation", function () {
       expect(data.hidden).toBeFalse();
       expect(data.combo).toBeFalse();
       expect(data.multiSelect).toBeFalse();
-      expect(annotation.getFieldObject().editable).toBeFalse();
+      expect(annotation.getFieldObject().editable).toBeTrue();
+      expect(annotation.getFieldObject()._editable).toBeFalse();
     });
 
     it("should set valid flags", async function () {
@@ -5500,8 +5501,8 @@ describe("annotation", function () {
       expect(data.combo).toBeTrue();
       expect(data.edit).toBeTrue();
       expect(data.multiSelect).toBeTrue();
-      // Read-only and editable represent independent field flags.
-      expect(annotation.getFieldObject().editable).toBeTrue();
+      expect(annotation.getFieldObject().editable).toBeFalse();
+      expect(annotation.getFieldObject()._editable).toBeTrue();
     });
 
     it("should save and print a combo with a custom value", async function () {

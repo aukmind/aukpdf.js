@@ -166,7 +166,7 @@ class Field {
     this.#globalEval = data.globalEval;
     this.#hasDateOrTime = !!data.hasDatetimeHTML;
     // Changing editable later cannot replace a <select> with a text input.
-    this.#hasTextEntry = !!data.editable;
+    this.#hasTextEntry = !!(data._editable ?? data.editable);
     this.#hasValue = Object.hasOwn(data, "value");
     this.#id = data.id;
     this.#isChoice = Array.isArray(data.items);
@@ -183,6 +183,7 @@ class Field {
     this.#viewProps = Object.fromEntries(
       VIEW_PROPERTIES.map(name => [name, data[name]])
     );
+    this.#viewProps.editable = data._editable ?? data.editable;
     this.#viewProps.multipleSelection = !!data.multipleSelection;
 
     if (data.type === "radiobutton" || data.type === "checkbox") {

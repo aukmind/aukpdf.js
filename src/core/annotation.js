@@ -4752,7 +4752,9 @@ class ChoiceWidgetAnnotation extends WidgetAnnotation {
       id: this.data.id,
       value,
       defaultValue: this.data.defaultFieldValue,
-      editable: this.data.combo && this.data.edit,
+      editable: !this.data.readOnly,
+      // Internal: the meaning of `editable` for the scripts.
+      _editable: this.data.combo && this.data.edit,
       name: this.data.fieldName,
       rect: this.data.rect,
       numItems: this.data.fieldValue.length,
