@@ -11789,6 +11789,28 @@ have written that much by now. So, here’s to squashing bugs.`);
       }
     });
 
+    it("fills a group of image masks with a pattern", async function () {
+      // Only the first and last columns are different.
+      const masks = Array.from({ length: 10 }, (_, i) =>
+        imageMask(8, 8, String.fromCharCode(((i & 3) << 6) | (i >> 2)))
+      );
+      const getPixel = await renderContent(
+        "/Pattern cs /P scn " +
+          masks
+            .map((_, i) => `q 9 0 0 9 ${10 * i} 10 cm /M${i} Do Q`)
+            .join(" "),
+        `/Pattern << /P 15 0 R >> /XObject << ${masks
+          .map((_, i) => `/M${i} ${5 + i} 0 R`)
+          .join(" ")} >>`,
+        [...masks, `<< /PatternType 2 /Shading << ${RED_THEN_BLUE} >> >>`]
+      );
+      for (let i = 0; i < 10; i++) {
+        expect(getPixel(10 * i + 4, 83))
+          .withContext(i)
+          .toEqual(i < 5 ? [255, 0, 0] : [0, 0, 255]);
+      }
+    });
+
     it("destroys the canvases of the image masks used several times", async function () {
       const canvases = [];
       const image = "q 40 0 0 40 10 10 cm /M Do Q ";

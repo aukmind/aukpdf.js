@@ -4154,14 +4154,21 @@ class CanvasGraphics {
 
       maskCtx.globalCompositeOperation = "source-in";
 
-      maskCtx.fillStyle = isPatternFill
-        ? fillColor.getPattern(
-            maskCtx,
-            this,
-            getCurrentTransformInverse(ctx),
-            PathType.FILL
-          )
-        : fillColor;
+      if (isPatternFill) {
+        const maskToCanvas = Util.transform(
+          Util.transform(getCurrentTransform(ctx), transform),
+          [1 / width, 0, 0, -1 / height, 0, 1]
+        );
+        const inverse = Util.inverseTransform(maskToCanvas);
+        maskCtx.fillStyle = fillColor.getPattern(
+          maskCtx,
+          this,
+          inverse,
+          PathType.FILL
+        );
+      } else {
+        maskCtx.fillStyle = fillColor;
+      }
       maskCtx.fillRect(0, 0, width, height);
 
       maskCtx.restore();
