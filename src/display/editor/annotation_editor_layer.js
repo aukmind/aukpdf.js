@@ -607,6 +607,8 @@ class AnnotationEditorLayer {
       this.#uiManager.addDeletedAnnotationElement(editor);
       AnnotationEditor.deleteAnnotationElement(editor);
       editor.annotationElementId = null;
+      // Only the original annotation is deleted.
+      editor.deleted = false;
     }
 
     this.attach(editor);

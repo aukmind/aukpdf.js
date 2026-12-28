@@ -1947,6 +1947,19 @@ describe("Stamp Editor", () => {
             {},
             editorSelector
           );
+
+          const serialized = await getSerialized(page, ({ id, deleted }) => [
+            id ?? null,
+            !!deleted,
+          ]);
+          expect(serialized)
+            .withContext(`In ${browserName}`)
+            .toEqual(
+              jasmine.arrayWithExactContents([
+                ["24R", true],
+                [null, false],
+              ])
+            );
         })
       );
     });
