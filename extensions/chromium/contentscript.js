@@ -139,9 +139,10 @@ function watchObjectOrEmbed(elem) {
       return;
     }
     const enabled = await isAutomaticPdfOpeningEnabled();
-    // The "securitypolicyviolation" event is dispatched asynchronously.
+    // Chrome loads a new URL when it renders the next frame. The
+    // "securitypolicyviolation" event comes before the frame after that.
     await new Promise(resolve => {
-      setTimeout(resolve);
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
     });
     if (
       !elem.isConnected ||
