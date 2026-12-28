@@ -621,6 +621,10 @@ class TilingPattern {
   // 10in @ 300dpi shall be enough.
   static MAX_PATTERN_SIZE = 3000;
 
+  // The pattern shared by the image masks, since drawing a tile is slow and can
+  // use a lot of memory, and there's often one mask for each glyph of a text.
+  #sharedTile = null;
+
   constructor(IR, ctx, canvasGraphicsFactory, baseTransform) {
     this.color = IR[1];
     this.operatorList = IR[2];
@@ -1000,7 +1004,29 @@ class TilingPattern {
     current.fillColor = current.strokeColor = color;
   }
 
-  getPattern(ctx, owner, inverse, pathType) {
+  #createTile(ctx, owner) {
+    const { canvas, canvasEntry, offsetX, offsetY, scaleX, scaleY } =
+      this.createPatternCanvas(owner);
+    const pattern = ctx.createPattern(canvas, "repeat");
+    owner.canvasFactory.destroy(canvasEntry);
+    return { pattern, offsetX, offsetY, scaleX, scaleY };
+  }
+
+  #getSharedTile(ctx, owner) {
+    // The tile inherits it, see `_paintTile`.
+    const { transferMapsFallback } = owner.current;
+    if (this.#sharedTile?.transferMapsFallback !== transferMapsFallback) {
+      this.#sharedTile = {
+        ...this.#createTile(ctx, owner),
+        transferMapsFallback,
+      };
+    }
+    return this.#sharedTile;
+  }
+
+  // With `isShared`, the same object is returned each time with another
+  // transform, hence it must be used before the next call.
+  getPattern(ctx, owner, inverse, pathType, isShared = false) {
     // PDF spec 8.7.2: prepend inverse CTM to patternBaseMatrix to position
     // the CSS pattern.
     const matrix =
@@ -1008,22 +1034,16 @@ class TilingPattern {
         ? Util.transform(inverse, this.patternBaseMatrix)
         : inverse;
 
-    const temporaryPatternCanvas = this.createPatternCanvas(owner);
+    const { pattern, offsetX, offsetY, scaleX, scaleY } = isShared
+      ? this.#getSharedTile(ctx, owner)
+      : this.#createTile(ctx, owner);
 
     let domMatrix = new DOMMatrix(matrix);
     // Rescale and so that the ctx.createPattern call generates a pattern with
     // the desired size.
-    domMatrix = domMatrix.translate(
-      temporaryPatternCanvas.offsetX,
-      temporaryPatternCanvas.offsetY
-    );
-    domMatrix = domMatrix.scale(
-      1 / temporaryPatternCanvas.scaleX,
-      1 / temporaryPatternCanvas.scaleY
-    );
+    domMatrix = domMatrix.translate(offsetX, offsetY);
+    domMatrix = domMatrix.scale(1 / scaleX, 1 / scaleY);
 
-    const pattern = ctx.createPattern(temporaryPatternCanvas.canvas, "repeat");
-    owner.canvasFactory.destroy(temporaryPatternCanvas.canvasEntry);
     pattern.setTransform(domMatrix);
 
     return pattern;

@@ -21,6 +21,7 @@ import {
   GlobalColorSpaceCache,
   LocalColorSpaceCache,
 } from "../../src/core/image_utils.js";
+import { PathType, TilingPattern } from "../../src/display/pattern_helper.js";
 import { Stream, StringStream } from "../../src/core/stream.js";
 import { AsciiHexStream } from "../../src/core/ascii_hex_stream.js";
 import { compilePatternInfo } from "../../src/core/obj_bin_transform_core.js";
@@ -461,6 +462,71 @@ describe("pattern", function () {
       await expectAsync(
         createShading({ numInputs: 1, numOutputs: 1 })
       ).toBeRejectedWithError(FormatError);
+    });
+  });
+
+  describe("TilingPattern", function () {
+    it("must draw the tile only once for the image masks", function () {
+      if (typeof DOMMatrix === "undefined") {
+        pending("DOMMatrix is not supported.");
+      }
+      const pattern = new TilingPattern(
+        [
+          "TilingPattern",
+          /* color = */ null,
+          /* operatorList = */ null,
+          /* matrix = */ null,
+          /* bbox = */ [0, 0, 10, 10],
+          /* xstep = */ 10,
+          /* ystep = */ 10,
+          /* paintType = */ 1,
+          /* tilingType = */ 1,
+        ],
+        /* ctx = */ null,
+        /* canvasGraphicsFactory = */ null,
+        /* baseTransform = */ IDENTITY_MATRIX
+      );
+      spyOn(pattern, "createPatternCanvas").and.callFake(() => ({
+        canvas: {},
+        canvasEntry: {},
+        scaleX: 2,
+        scaleY: 2,
+        offsetX: 0,
+        offsetY: 0,
+      }));
+      const ctx = {
+        createPattern: () => ({
+          setTransform(matrix) {
+            this.matrix = matrix;
+          },
+        }),
+      };
+      const owner = {
+        canvasFactory: { destroy: jasmine.createSpy("destroy") },
+        current: { transferMapsFallback: null },
+      };
+      const get = (x, isShared) => {
+        const inverse = [1, 0, 0, 1, x, 0];
+        return pattern.getPattern(ctx, owner, inverse, PathType.FILL, isShared);
+      };
+      const getOffset = x => get(x, /* isShared = */ true).matrix.e;
+
+      expect(getOffset(5)).toEqual(5);
+      expect(getOffset(7)).toEqual(7);
+      expect(pattern.createPatternCanvas).toHaveBeenCalledTimes(1);
+      expect(owner.canvasFactory.destroy).toHaveBeenCalledTimes(1);
+
+      // The colors of the tile depend on the transfer maps.
+      owner.current.transferMapsFallback = {};
+      expect(getOffset(9)).toEqual(9);
+      expect(pattern.createPatternCanvas).toHaveBeenCalledTimes(2);
+
+      // The other patterns can be used at the same time.
+      const first = get(11),
+        second = get(13);
+      expect(first.matrix.e).toEqual(11);
+      expect(second.matrix.e).toEqual(13);
+      expect(pattern.createPatternCanvas).toHaveBeenCalledTimes(4);
     });
   });
 

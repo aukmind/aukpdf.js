@@ -1419,7 +1419,13 @@ class CanvasGraphics {
     fillCtx.setTransform(1, 0, 0, 1, 0, 0);
     const inverse = [1, 0, 0, 1, -Math.round(offsetX), -Math.round(offsetY)];
     fillCtx.fillStyle = isPatternFill
-      ? fillColor.getPattern(ctx, this, inverse, PathType.FILL)
+      ? fillColor.getPattern(
+          ctx,
+          this,
+          inverse,
+          PathType.FILL,
+          /* isShared = */ true
+        )
       : fillColor;
     fillCtx.fillRect(0, 0, drawnWidth, drawnHeight);
 
@@ -4287,7 +4293,8 @@ class CanvasGraphics {
           maskCtx,
           this,
           inverse,
-          PathType.FILL
+          PathType.FILL,
+          /* isShared = */ true
         );
       } else {
         maskCtx.fillStyle = fillColor;
