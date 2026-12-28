@@ -13,13 +13,13 @@
  * limitations under the License.
  */
 
+import { bytesToString, utf8StringToString } from "../../src/shared/util.js";
 import { Dict, Name, Ref, RefMap } from "../../src/core/primitives.js";
 import {
   incrementalUpdate,
   writeDict,
   writeValue,
 } from "../../src/core/writer.js";
-import { bytesToString } from "../../src/shared/util.js";
 import { StringStream } from "../../src/core/stream.js";
 import { XRefMock } from "./test_utils.js";
 
@@ -341,6 +341,66 @@ describe("Writer", function () {
         "%%EOF\n";
 
       expect(data).toEqual(expected);
+    });
+
+    describe("AcroForm values", function () {
+      const datasetsRef = Ref.get(10, 0);
+      const acroFormRef = Ref.get(20, 0);
+
+      async function save({ xfa, datasets = null, path = "a.b", ...params }) {
+        const acroForm = new Dict(null);
+        acroForm.set("XFA", xfa);
+        const changes = new RefMap();
+        changes.put(Ref.get(1, 0), {
+          data: "field\n",
+          xfa: { path, value: "\u00fc" },
+        });
+        const data = await incrementalUpdate({
+          originalData: new Uint8Array(),
+          xrefInfo: { newRef: Ref.get(30, 0), infoMap: new Map() },
+          changes,
+          xref: new XRefMock(
+            datasets === null
+              ? []
+              : [{ ref: datasetsRef, data: new StringStream(datasets) }]
+          ),
+          hasXfa: true,
+          xfaDatasetsRef: datasetsRef,
+          hasXfaDatasetsEntry: datasets !== null,
+          acroFormRef,
+          acroForm,
+          ...params,
+        });
+        return bytesToString(data);
+      }
+
+      it("should keep the non-ASCII datasets", async function () {
+        const xfa = ["datasets", datasetsRef];
+        expect(
+          await save({
+            xfa,
+            datasets: utf8StringToString(
+              "<a><n\u00e9>\u00e9\u20ac</n\u00e9><b>x</b></a>"
+            ),
+          })
+        ).toContain(
+          utf8StringToString(
+            "<a><n\u00e9>&#xE9;&#x20AC;</n\u00e9><b>&#xFC;</b></a>"
+          )
+        );
+        // The path has non-ASCII names too.
+        expect(
+          await save({
+            xfa,
+            datasets: utf8StringToString("<a><n\u00e9>x</n\u00e9></a>"),
+            path: "a.n\u00e9",
+          })
+        ).toContain(utf8StringToString("<a><n\u00e9>&#xFC;</n\u00e9></a>"));
+        // Not UTF-8.
+        expect(
+          await save({ xfa, datasets: "<a><c>\xe9</c><b>x</b></a>" })
+        ).toContain("<a><c>&#xE9;</c><b>&#xFC;</b></a>");
+      });
     });
   });
 

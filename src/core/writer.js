@@ -13,7 +13,14 @@
  * limitations under the License.
  */
 
-import { bytesToString, info, noopFn, warn } from "../shared/util.js";
+import {
+  bytesToString,
+  info,
+  noopFn,
+  stringToUTF8String,
+  utf8StringToString,
+  warn,
+} from "../shared/util.js";
 import { Dict, isDict, isName, Name, Ref } from "./primitives.js";
 import {
   escapePDFName,
@@ -273,6 +280,11 @@ function computeMD5(filesize, xrefInfo) {
 }
 
 function writeXFADataForAcroform(str, changes) {
+  try {
+    str = stringToUTF8String(str);
+  } catch {
+    warn("XFA - Invalid utf-8 string.");
+  }
   const xml = new SimpleXMLParser({ hasAttributes: true }).parseFromString(str);
 
   for (const { xfa } of changes) {
@@ -299,7 +311,7 @@ function writeXFADataForAcroform(str, changes) {
   }
   const buffer = [];
   xml.documentElement.dump(buffer);
-  return buffer.join("");
+  return utf8StringToString(buffer.join(""));
 }
 
 async function updateAcroform({
