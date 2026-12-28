@@ -198,6 +198,100 @@ describe("Debugging tools", function () {
     });
   });
 
+  describe("SplitView", function () {
+    it("ends a drag which is interrupted", async function () {
+      const { SplitView } = await import("../../web/internal/split_view.js");
+      const onResize = jasmine.createSpy("onResize");
+      const { element } = new SplitView(
+        document.createElement("div"),
+        document.createElement("div"),
+        { direction: "row", onResize }
+      );
+      container.append(element);
+      const resizer = element.children[1];
+
+      for (const type of ["pointercancel", "blur"]) {
+        onResize.calls.reset();
+        resizer.dispatchEvent(new PointerEvent("pointerdown"));
+        expect(resizer.classList.contains("dragging")).toBeTrue();
+        window.dispatchEvent(new Event(type));
+        expect(resizer.classList.contains("dragging")).toBeFalse();
+        expect(onResize).toHaveBeenCalledTimes(1);
+      }
+    });
+  });
+
+  describe("DrawOpsView", function () {
+    let details;
+
+    async function load(fn, args, renderedPage = null) {
+      const { DrawOpsView } =
+        await import("../../web/internal/draw_ops_view.js");
+      const list = document.createElement("div");
+      details = document.createElement("div");
+      container.append(list, details);
+      const view = new DrawOpsView(list, details, {
+        onHighlight() {},
+        onClearHighlight() {},
+        prefersDark: { matches: false },
+      });
+      view.load({ fnArray: [fn], argsArray: [args] }, renderedPage);
+      const line = await waitFor(() => container.querySelector(".op-line"));
+      line.click();
+      return line;
+    }
+
+    it("keeps both swatches of a color in sync", async function () {
+      const line = await load(OPS.setFillRGBColor, ["#ff0000"]);
+      const pick = (swatch, color) => {
+        swatch.click();
+        const input = document.querySelector(".color-picker-input");
+        const old = input.value;
+        input.value = color;
+        input.dispatchEvent(new Event("input"));
+        return old;
+      };
+
+      const listSwatch = line.querySelector(".color-swatch");
+      expect(pick(listSwatch, "#00ff00")).toEqual("#ff0000");
+      expect(details.textContent).toContain("#00ff00");
+      expect(pick(details.querySelector(".color-swatch"), "#0000ff")).toEqual(
+        "#00ff00"
+      );
+      expect(line.textContent).toContain("#0000ff");
+      expect(pick(listSwatch, "#ffffff")).toEqual("#0000ff");
+    });
+
+    it("previews a global image decoded as a VideoFrame", async function () {
+      if (typeof VideoFrame === "undefined") {
+        pending("VideoFrame is not supported.");
+      }
+      const canvas = new OffscreenCanvas(16, 16);
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "red";
+      ctx.fillRect(0, 0, 16, 16);
+      const bitmap = new VideoFrame(canvas, { timestamp: 0 });
+      const name = "g_d0_img_p0_1";
+      await load(OPS.paintImageXObject, [name, 16, 16], {
+        objs: new Map(),
+        commonObjs: new Map([
+          [name, { width: 16, height: 16, bitmap, data: null }],
+        ]),
+      });
+      bitmap.close();
+
+      const preview = details.querySelector(".image-preview");
+      expect(preview).not.toBeNull();
+      const [r, g, b, a] = preview
+        .getContext("2d")
+        .getImageData(8, 8, 1, 1).data;
+      expect(r).toBeGreaterThan(200);
+      expect(g).toBeLessThan(50);
+      expect(b).toBeLessThan(50);
+      expect(a).toEqual(255);
+    });
+  });
+
   describe("Internal viewer", function () {
     let frame;
 
@@ -261,6 +355,30 @@ describe("Debugging tools", function () {
       frame.style.width = "900px";
       await waitFor(() => scroller.clientWidth < clientWidth);
       expect(getHighlight(line)).toEqual(before);
+    });
+
+    it("gives each temporary canvas its own label", async function () {
+      const doc = await open("empty.pdf");
+      await waitFor(() => !doc.getElementById("goto-input").disabled);
+      const { PageView } = await frame.contentWindow.eval(
+        `import("${new URL("page_view.js", frame.src)}")`
+      );
+      const { DebugCanvasFactory } = new PageView({ onMarkLoading() {} });
+      frame.contentWindow.StepperManager._active = {};
+      const factory = new DebugCanvasFactory();
+      const first = factory.create(1, 1);
+      const second = factory.create(1, 1);
+      factory.destroy(first);
+      const third = factory.create(1, 1);
+
+      expect(
+        Array.from(
+          doc.querySelectorAll(".temp-canvas-label"),
+          el => el.textContent
+        )
+      ).toEqual(["Temp 2 — 1×1", "Temp 3 — 1×1"]);
+      factory.destroy(third);
+      expect(() => second.context.save()).not.toThrow();
     });
 
     it("closes the password dialog with Escape", async function () {

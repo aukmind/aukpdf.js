@@ -42,7 +42,7 @@ const MIMETYPE_TO_FORMAT = new Map([
 ]);
 
 class FontView {
-  // Persistent map of all fonts seen since the document was opened,
+  // Persistent map of all fonts seen since the document was first shown,
   // keyed by loadedName (= the PDF resource name / CSS font-family).
   // Never cleared on page navigation so fonts cached in commonObjs
   // (which only trigger fontAdded once per document) are always available.
@@ -156,6 +156,11 @@ class FontView {
       }
     }
     this.#render(fonts);
+  }
+
+  // Call when another document is shown.
+  clearFonts() {
+    this.#fontMap.clear();
   }
 
   clear() {

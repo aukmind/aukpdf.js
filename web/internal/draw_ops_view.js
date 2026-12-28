@@ -108,12 +108,12 @@ function openColorPicker(hex, onPick) {
   colorPickerInput.click();
 }
 
-// Creates a color swatch. If `onPick` is provided the swatch is clickable and
-// opens the browser color picker; onPick(newHex) is called on each change.
-function makeColorSwatch(hex, onPick) {
+// Creates a swatch for the color `args[i]`. A click opens the browser color
+// picker, which updates the argument and calls onPick(newHex) on each change.
+function makeColorSwatch(args, i, onPick) {
   const swatch = document.createElement("span");
   swatch.className = "color-swatch";
-  swatch.style.background = hex;
+  swatch.style.background = args[i];
   if (onPick) {
     swatch.role = "button";
     swatch.tabIndex = 0;
@@ -121,8 +121,8 @@ function makeColorSwatch(hex, onPick) {
     swatch.title = "Click to change color";
     const activate = e => {
       e.stopPropagation();
-      openColorPicker(hex, newHex => {
-        hex = newHex;
+      openColorPicker(args[i], newHex => {
+        args[i] = newHex;
         swatch.style.background = newHex;
         onPick(newHex);
       });
@@ -267,15 +267,13 @@ class DrawOpDetailView {
       }
       row.append(idx);
       if (typeof args[i] === "string" && /^#[0-9a-f]{6}$/i.test(args[i])) {
-        const argIdx = i;
         const originalHex = originalColors.get(opIdx);
         if (originalHex && args[i] !== originalHex) {
           val.classList.add("changed-value");
           val.title = `Original: ${originalHex}`;
         }
         row.append(
-          makeColorSwatch(args[i], newHex => {
-            args[argIdx] = newHex;
+          makeColorSwatch(args, i, newHex => {
             val.textContent = JSON.stringify(newHex);
             const changed = originalHex && newHex !== originalHex;
             val.classList.toggle("changed-value", !!changed);
@@ -296,7 +294,7 @@ class DrawOpDetailView {
       }
       row.append(val);
       argsContainer.append(row);
-      if (typeof args[i] === "string" && args[i].startsWith("img_")) {
+      if (typeof args[i] === "string" && /^(?:g_.+_)?img_/.test(args[i])) {
         const preview = this.#makeImageArgPreview(args[i], renderedPage);
         if (preview) {
           imagePreviews.push(preview);
@@ -373,7 +371,7 @@ class DrawOpDetailView {
 
   // Render an img_ argument value into a canvas preview using the decoded image
   // stored in renderedPage.objs (or commonObjs for global images starting with
-  // g_). Handles ImageBitmap and raw pixel data with ImageKind values
+  // g_). Handles decoded bitmaps and raw pixel data with ImageKind values
   // GRAYSCALE_1BPP, RGB_24BPP, and RGBA_32BPP.
   #makeImageArgPreview(name, renderedPage) {
     const objStore = name.startsWith("g_")
@@ -395,8 +393,9 @@ class DrawOpDetailView {
     canvas.ariaLabel = `${name} ${width}×${height}`;
     const ctx = canvas.getContext("2d");
 
-    // Fast path: if the browser already decoded it as an ImageBitmap, draw it.
-    if (imgObj.bitmap instanceof ImageBitmap) {
+    // Fast path: the browser already decoded it, as an ImageBitmap or a
+    // VideoFrame.
+    if (imgObj.bitmap) {
       ctx.drawImage(imgObj.bitmap, 0, 0);
       return canvas;
     }
@@ -697,13 +696,15 @@ class DrawOpsView {
     if (rgb) {
       this.#originalColors.set(i, rgb);
       line.append(
-        makeColorSwatch(rgb, newHex => {
-          args[0] = newHex;
+        makeColorSwatch(args, 0, newHex => {
           if (colorArgSpan) {
             const changed = newHex !== rgb;
             colorArgSpan.textContent = JSON.stringify(newHex);
             colorArgSpan.classList.toggle("changed-value", changed);
             colorArgSpan.title = changed ? `Original: ${rgb}` : "";
+          }
+          if (line === this.#selectedLine) {
+            line.click(); // Update the details.
           }
         })
       );

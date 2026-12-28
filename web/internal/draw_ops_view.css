@@ -122,6 +122,8 @@
 .op-line {
   display: flex;
   align-items: center;
+  /* Same as the line numbers. */
+  height: 22px;
   gap: 0.5ch;
   white-space: nowrap;
   cursor: pointer;

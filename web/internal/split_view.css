@@ -30,6 +30,7 @@
 
   > .spc-resizer {
     flex-shrink: 0;
+    touch-action: none;
     background: var(--spc-resizer-color, #ccc);
 
     &:hover,

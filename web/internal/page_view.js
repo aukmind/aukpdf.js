@@ -281,7 +281,10 @@ class PageView {
 
   // Show the debug view for a given page.
   async show(pdfDoc, pageNum) {
-    this.#pdfDoc = pdfDoc;
+    if (this.#pdfDoc !== pdfDoc) {
+      this.#fontView.clearFonts();
+      this.#pdfDoc = pdfDoc;
+    }
     if (this.#currentOpList === null) {
       await this.#showRenderView(pageNum);
     }
@@ -327,6 +330,9 @@ class PageView {
       // Wrapper objects currently alive: { canvas, context, wrapper, label }.
       #alive = [];
 
+      // Only grows during a session, since the labels must be unique.
+      #count = 0;
+
       // getDocument passes { ownerDocument, enableHWA } to the constructor.
       constructor({ ownerDocument, enableHWA } = {}) {
         super({ ownerDocument: ownerDocument ?? document, enableHWA });
@@ -334,7 +340,7 @@ class PageView {
 
       create(width, height) {
         const canvasAndCtx = super.create(width, height);
-        const label = `Temp ${this.#alive.length + 1}`;
+        const label = `Temp ${this.#count + 1}`;
         canvasAndCtx.context = gfxStateComp.wrapCanvasGetContext(
           canvasAndCtx.canvas,
           label
@@ -380,7 +386,7 @@ class PageView {
           entry.canvasAndCtx.canvas.width = 0;
           entry.canvasAndCtx.canvas.height = 0;
         }
-        this.#alive.length = 0;
+        this.#alive.length = this.#count = 0;
       }
 
       #attach(canvasAndCtx, width, height, ctxLabel) {
@@ -398,6 +404,7 @@ class PageView {
         wrapper.append(labelEl, checker);
         const entry = { canvasAndCtx, wrapper, labelEl, ctxLabel };
         this.#alive.push(entry);
+        this.#count++;
         this.#attachWrapper(entry);
       }
 

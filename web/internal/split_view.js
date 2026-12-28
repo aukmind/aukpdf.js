@@ -147,10 +147,15 @@ class SplitView {
       const ac = new AbortController();
       const { signal } = ac;
 
-      const cancelDrag = () => {
+      const endDrag = () => {
         ac.abort();
         this.#resizer.classList.remove("dragging");
         document.body.style.cursor = "";
+        this.#updateAria(
+          containerSize,
+          this.#resizer.getBoundingClientRect()[dimension]
+        );
+        this.#onResize?.();
       };
 
       window.addEventListener(
@@ -164,19 +169,9 @@ class SplitView {
         },
         { signal }
       );
-      window.addEventListener(
-        "pointerup",
-        () => {
-          cancelDrag();
-          this.#updateAria(
-            containerSize,
-            this.#resizer.getBoundingClientRect()[dimension]
-          );
-          this.#onResize?.();
-        },
-        { signal }
-      );
-      window.addEventListener("blur", cancelDrag, { signal });
+      for (const type of ["pointerup", "pointercancel", "blur"]) {
+        window.addEventListener(type, endDrag, { signal });
+      }
     };
     this.#resizer.addEventListener("pointerdown", this.#onPointerDown);
 
