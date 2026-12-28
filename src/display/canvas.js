@@ -2398,6 +2398,7 @@ class CanvasGraphics {
   /**
    * Align the rectangles of a path to the device pixels, like most PDF readers.
    * Otherwise thin ones vanish, and a line shows up between two touching ones.
+   * The path is in device space, since rounding errors would move the edges.
    * @returns {Path2D | null} - null if there's something else than rectangles,
    *   or if a hole would hide the edge of a thin frame.
    */
@@ -2408,7 +2409,6 @@ class CanvasGraphics {
     if (!isAligned || !data || data.length % 13 !== 0) {
       return null;
     }
-    const inverse = Util.inverseTransform(transform);
     // Thin shapes side by side would add up on the same pixels.
     const canWiden =
       isClip ||
@@ -2428,7 +2428,7 @@ class CanvasGraphics {
       if (!isRectangle) {
         return null;
       }
-      let box = [Infinity, Infinity, -Infinity, -Infinity];
+      const box = [Infinity, Infinity, -Infinity, -Infinity];
       transformedRectBoundingBox(x0, y0, x2, y2, transform, box);
       let [left, top, right, bottom] = box;
       const width = right - left,
@@ -2456,20 +2456,17 @@ class CanvasGraphics {
           hasSharedEdge ||= Math.abs(edge - box[j]) > 0.01;
         }
       }
-      box = [Infinity, Infinity, -Infinity, -Infinity];
-      transformedRectBoundingBox(left, top, right, bottom, inverse, box);
       // Keep the direction, since it can make a hole in another rectangle.
       const isReversed = (x1 - x0) * (y2 - y1) < (y1 - y0) * (x2 - x1);
       isEvenOdd ||= isReversed !== (wasReversed ??= isReversed);
       if (isEvenOdd && hasSharedEdge) {
         return null;
       }
-      const [minX, minY, maxX, maxY] = box;
       path.rect(
-        isReversed ? maxX : minX,
-        minY,
-        isReversed ? minX - maxX : maxX - minX,
-        maxY - minY
+        isReversed ? right : left,
+        top,
+        isReversed ? left - right : right - left,
+        bottom - top
       );
     }
     return path;
@@ -2495,6 +2492,7 @@ class CanvasGraphics {
         (op === OPS.fill || op === OPS.eoFill) && hasOnlyLines(data[0]);
       this._pathCache.set(opIdx, path);
     }
+    let snappedPath = null;
     if (
       !path.isLine &&
       (op === OPS.fill ||
@@ -2503,7 +2501,7 @@ class CanvasGraphics {
     ) {
       const isEvenOdd = op === OPS.eoFill || this.pendingClip === EO_CLIP;
       const isClip = op === OPS.endPath;
-      path = this.#snapRectangles(data[0], isEvenOdd, isClip) || path;
+      snappedPath = this.#snapRectangles(data[0], isEvenOdd, isClip);
     }
     transformedRectBoundingBox(
       minMax[0],
@@ -2534,6 +2532,14 @@ class CanvasGraphics {
       }
     }
 
+    if (snappedPath) {
+      const { ctx } = this;
+      const savedTransform = ctx.getTransform();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      this[op](opIdx, snappedPath);
+      ctx.setTransform(savedTransform);
+      return;
+    }
     this[op](opIdx, path);
   }
 
@@ -4414,7 +4420,14 @@ class CanvasGraphics {
     }
     const started = this.#beginKnockoutElement(this.current.fillAlpha);
     const data = getRectangleOps(0, 0, 1, 1);
-    this.ctx.fill(this.#snapRectangles(data) || makePathFromDrawOPS(data));
+    const path = this.#snapRectangles(data);
+    const { ctx } = this;
+    ctx.save();
+    if (path) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    ctx.fill(path || makePathFromDrawOPS(data));
+    ctx.restore();
     this.compose();
     this.#endKnockoutElement(started);
   }
@@ -4478,6 +4491,9 @@ class CanvasGraphics {
     const path =
       isThin &&
       this.#snapRectangles(data, /* isEvenOdd = */ false, /* isClip = */ true);
+    if (path) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
     ctx.clip(path || makePathFromDrawOPS(data));
     ctx.setTransform(savedTransform);
     current.minMax.set(box);

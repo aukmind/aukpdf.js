@@ -12149,6 +12149,25 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(column(70, 6, 19)).toEqual(new Array(13).fill(0));
     });
 
+    it("fills aligned rectangles up to their edges", async function () {
+      const content = Array.from(
+        { length: 48 },
+        (_, i) => `${1 + i * 0.37} ${1 + i * 2.03} ${60 + i * 0.43} 1.1 re f`
+      ).join("\n");
+      for (const scale of [1.25, 2.75, 3.75]) {
+        const getPixel = await renderContent(content, "", [], { scale });
+        const values = new Set();
+        for (let y = 0; y < 100 * scale; y++) {
+          for (let x = 0; x < 100 * scale; x++) {
+            values.add(getPixel(x, y)[0]);
+          }
+        }
+        expect([...values])
+          .withContext(scale)
+          .toEqual([255, 0]);
+      }
+    });
+
     it("fills the corners between thin lines", async function () {
       const getPixel = await renderContent(
         // Black squares of 0.48 between lines, as in the tables of Word.
