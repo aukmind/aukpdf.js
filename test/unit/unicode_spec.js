@@ -185,6 +185,14 @@ describe("unicode", function () {
       standardMap = dingbatsMap = null;
     });
 
+    it("should ignore names that only start with hexadecimal digits", function () {
+      for (const name of ["uDASH", "uEQUAL", "uni00G1"]) {
+        expect(getUnicodeForGlyph(name, standardMap))
+          .withContext(name)
+          .toEqual(-1);
+      }
+    });
+
     it("should get Unicode values for valid glyph names", function () {
       expect(getUnicodeForGlyph("A", standardMap)).toEqual(0x0041);
       expect(getUnicodeForGlyph("a1", dingbatsMap)).toEqual(0x2701);

@@ -307,7 +307,7 @@ function getUnicodeForGlyph(name, glyphsUnicodeMap) {
       return -1;
     }
     // Check for upper-case hexadecimal characters, to avoid false positives.
-    if (hexStr === hexStr.toUpperCase()) {
+    if (/^[0-9A-F]+$/.test(hexStr)) {
       unicode = parseInt(hexStr, 16);
       // Surrogates and values beyond U+10FFFF aren't valid characters.
       if (
