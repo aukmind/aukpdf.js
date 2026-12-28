@@ -491,6 +491,46 @@ describe("Scripting", function () {
       ]);
     });
 
+    it("should only use numbers for export values which keep their digits", async () => {
+      const values = ["1e5", "0x1F", "12345678901234567890", " 1.50 "];
+      createSandbox(
+        Object.fromEntries(
+          values.map((value, i) => [
+            `box${i}`,
+            [createText({ value, exportValues: value, type: "checkbox" })],
+          ])
+        )
+      );
+      expect(
+        await myeval(`[0, 1, 2, 3].map(i => getField("box" + i).value)`)
+      ).toEqual(["1e5", "0x1F", "12345678901234567890", 1.5]);
+    });
+
+    it("should select an option with the numeric value of a button", async () => {
+      const list = createChoice(["1", "02", "2"], { type: "listbox" });
+      createSandbox({
+        radio: [
+          createText({ value: "2", exportValues: "2", type: "radiobutton" }),
+        ],
+        select: [createChoice(["1", "2"])],
+        editable: [createChoice(["1", "2"], { editable: true })],
+        list: [{ ...list, multipleSelection: true }],
+      });
+      expect(
+        await myeval(`(() => {
+          const { value } = getField("radio");
+          getField("list").value = [value, 1];
+          const results = [getField("list").value];
+          for (const name of ["select", "editable"]) {
+            const field = getField(name);
+            field.value = value;
+            results.push(field.value, field.currentValueIndices);
+          }
+          return results;
+        })()`)
+      ).toEqual([["1", "2"], "2", 1, "2", 1]);
+    });
+
     it("should report unchecked radio buttons and checkboxes", async () => {
       sandbox.createSandbox({
         appInfo: { language: "en-US", platform: "Linux x86_64" },
@@ -883,6 +923,37 @@ describe("Scripting", function () {
           return [...items, typeof f.getItemAt(0)];
         })()`)
       ).toEqual(["A", "B", "label A", "undefined"]);
+    });
+
+    it("should only convert the text of decimal numbers", async () => {
+      createSandbox({
+        text: [createText()],
+        time: [
+          createText({
+            hasDatetimeHTML: true,
+            datetimeFormat: "HHMM",
+            actions: { Format: [`AFTime_FormatEx("HHMM");`] },
+          }),
+        ],
+        // Only the second widget has the format.
+        date: [
+          createText(),
+          createText({ actions: { Format: [`AFDate_FormatEx("mmyy");`] } }),
+        ],
+      });
+      expect(
+        await myeval(`[
+          ["text", "  "],
+          ["text", "0x1F"],
+          ["text", " -1,5 "],
+          ["time", "0125"],
+          ["date", "0125"],
+        ].map(([name, value]) => {
+          const field = getField(name);
+          field.value = value;
+          return field.value;
+        })`)
+      ).toEqual(["  ", "0x1F", -1.5, "0125", "0125"]);
     });
 
     it("should expose scripting constants globally", async () => {

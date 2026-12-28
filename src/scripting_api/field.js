@@ -39,6 +39,17 @@ const VIEW_PROPERTIES = [
 // Events of the field itself, whichever widget holds their actions.
 const FIELD_EVENTS = new Set(["Calculate", "Format", "Keystroke", "Validate"]);
 
+// Match the export value a number comes from, e.g. "01".
+function numberToExportValue(value, exportValues) {
+  if (typeof value !== "number") {
+    return value;
+  }
+  const text = `${value}`;
+  return exportValues.includes(text)
+    ? text
+    : (exportValues.find(v => v?.trim() && Number(v) === value) ?? text);
+}
+
 class Field {
   #appObjects;
 
@@ -160,7 +171,10 @@ class Field {
     this.#currentValueIndices = data.currentValueIndices || 0;
     this.#datetimeFormat = data.datetimeFormat || null;
     this.#fieldPath = data.fieldPath;
-    this.#fieldType = getFieldType(this.#widgetActions[0]);
+    this.#fieldType = getFieldType(
+      this.#widgetActions.find(actions => actions.has("Format")) ??
+        this.#widgetActions[0]
+    );
     this.#fillColor = data.fillColor || ["T"];
     this.#getTerminalChildren = data.getTerminalChildren;
     this.#globalEval = data.globalEval;
@@ -503,12 +517,13 @@ class Field {
 
   get value() {
     const value = this.#value;
-    // As in Acrobat, a numeric export value is a number.
-    if (this.#radioIds && typeof value === "string" && value.trim() !== "") {
-      const number = Number(value);
-      return isNaN(number) ? value : number;
-    }
-    return value;
+    // As in Acrobat, a numeric export value is a number, unless it would lose
+    // some digits.
+    return this.#radioIds &&
+      value?.length <= 15 &&
+      /^\s*[+-]?(?:\d+|\d*\.\d+)\s*$/.test(value)
+      ? Number(value)
+      : value;
   }
 
   set value(value) {
@@ -531,8 +546,7 @@ class Field {
       const date = this.#util.scand(this.#datetimeFormat, value);
       if (date) {
         this.#originalValue = date.valueOf();
-        value = this.#util.printd(this.#datetimeFormat, date);
-        this.#value = !isNaN(value) ? parseFloat(value) : value;
+        this.#value = this.#util.printd(this.#datetimeFormat, date);
         return true;
       }
     }
@@ -550,7 +564,9 @@ class Field {
 
     this.#originalValue = value;
     const _value = value.trim().replace(",", ".");
-    this.#value = !isNaN(_value) ? parseFloat(_value) : value;
+    const number = parseFloat(_value);
+    // They differ for an empty text, or for a number like 0x1F.
+    this.#value = number === Number(_value) ? number : value;
     return true;
   }
 
@@ -578,12 +594,7 @@ class Field {
   }
 
   #setRadioValue(value) {
-    if (typeof value === "number") {
-      // Match the export value the number comes from, e.g. "01".
-      value =
-        this.exportValues.find(v => v?.trim() && Number(v) === value) ??
-        `${value}`;
-    }
+    value = numberToExportValue(value, this.exportValues);
     // Non-export values uncheck the checkbox.
     if (
       this.#isCheckbox &&
@@ -612,9 +623,13 @@ class Field {
     if (!this.#viewProps.multipleSelection && Array.isArray(value)) {
       value = value[0];
     }
+    const exportValues = this.#items.map(({ exportValue }) => exportValue);
+    value = Array.isArray(value)
+      ? value.map(v => numberToExportValue(v, exportValues))
+      : numberToExportValue(value, exportValues);
     // Keep the selected options among the duplicated export values.
     let indices = getOptionIndices(
-      this.#items.map(({ exportValue }) => exportValue),
+      exportValues,
       value,
       keepSelection ? [].concat(this.#currentValueIndices) : []
     );
