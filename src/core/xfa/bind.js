@@ -44,6 +44,8 @@ import {
   Field,
   Items,
   SetProperty,
+  Subform,
+  SubformSet,
   Text,
 } from "./template.js";
 import { createDataNode, searchNode } from "./som.js";
@@ -69,6 +71,7 @@ class Binder {
     this.datasets = root.datasets;
     this.data = root.datasets?.data || new XmlObject(NS_DATASETS, "data");
     this.emptyMerge = this.data[$getChildren]().length === 0;
+    this.consumedCount = 0;
 
     this.root.form = this.form = root.template[$clone]();
   }
@@ -128,6 +131,13 @@ class Binder {
 
   getData() {
     return this.data;
+  }
+
+  _consume(node) {
+    if (!node[$consumed]) {
+      node[$consumed] = true;
+      this.consumedCount++;
+    }
   }
 
   _bindValue(formNode, data, picture) {
@@ -521,7 +531,73 @@ class Binder {
   _setAndBind(formNode, dataNode) {
     this._setProperties(formNode, dataNode);
     this._bindItems(formNode, dataNode);
+    if (formNode instanceof SubformSet && formNode.relation === "choice") {
+      this._choose(formNode, dataNode);
+    }
     this._bindElement(formNode, dataNode);
+  }
+
+  /**
+   * Keep only the child which matches the first data node.
+   */
+  _choose(subformSet, dataNode) {
+    const candidates = subformSet[$getChildren]().filter(
+      node => node instanceof Subform || node instanceof SubformSet
+    );
+    const matches = new Map();
+    for (const node of this._isConsumeData() ? candidates : []) {
+      const { match, ref } = node.bind || {};
+      let data = null;
+      if (match === "dataRef" && ref) {
+        data = searchNode(this.root, dataNode, ref, true, false)?.find(
+          x => !x[$consumed]
+        );
+      } else if (match !== "none") {
+        data = this._findDataByNameToConsume(node.name, false, dataNode, false);
+      }
+      if (data) {
+        matches.getOrInsert(data, node);
+      }
+    }
+    const first = dataNode[$getChildren]().find(node => matches.has(node));
+    const chosen =
+      matches.get(first) || matches.values().next().value || candidates[0];
+    for (const node of candidates) {
+      if (node !== chosen) {
+        subformSet[$removeChild](node);
+      }
+    }
+  }
+
+  /**
+   * Bind a container which has no data node of its own: it's repeated as long
+   * as its descendants find some new data.
+   */
+  _bindUnbound(formNode, dataNode, copies, uselessNodes) {
+    const max = (this._isConsumeData() && formNode.occur?.max) || 1;
+    const parent = formNode[$getParent]();
+    const pos = parent[$indexOf](formNode);
+    let baseClone;
+    if (max !== 1) {
+      baseClone = formNode[$clone]();
+      baseClone[$removeChild](baseClone.occur);
+      baseClone.occur = null;
+    }
+
+    for (let i = 1, node = formNode; ; i++) {
+      const count = this.consumedCount;
+      this._setAndBind(node, dataNode);
+      if (count === this.consumedCount && i > 1) {
+        uselessNodes.push(node);
+      }
+      if (count === this.consumedCount || i === max) {
+        break;
+      }
+      node = baseClone[$clone]();
+      copies.add(node);
+      parent[formNode[$nodeName]].push(node);
+      parent[$insertAt](pos + i, node);
+    }
   }
 
   _bindElement(formNode, dataNode) {
@@ -529,11 +605,12 @@ class Binder {
     // after the loop to avoid bad things.
 
     const uselessNodes = [];
+    const copies = new Set();
 
     this._createOccurrences(formNode);
 
     for (const child of formNode[$getChildren]()) {
-      if (child[$data]) {
+      if (child[$data] || copies.has(child)) {
         // Already bound.
         continue;
       }
@@ -576,7 +653,7 @@ class Binder {
       if (child.bind) {
         switch (child.bind.match) {
           case "none":
-            this._setAndBind(child, dataNode);
+            this._bindUnbound(child, dataNode, copies, uselessNodes);
             continue;
           case "global":
             global = true;
@@ -637,16 +714,14 @@ class Binder {
             match = null;
           }
           if (match && this._isConsumeData()) {
-            match.forEach(node => {
-              node[$consumed] = true;
-            });
+            match.forEach(node => this._consume(node));
           }
         }
       } else {
         if (child[$isTransparent]()) {
           // Unnamed nodes and areas must not be matched with a data node
           // (otherwise they could consume the data of a same-named subform).
-          this._setAndBind(child, dataNode);
+          this._bindUnbound(child, dataNode, copies, uselessNodes);
           continue;
         }
         if (this._isConsumeData()) {
@@ -664,7 +739,7 @@ class Binder {
             if (!found) {
               break;
             }
-            found[$consumed] = true;
+            this._consume(found);
             matches.push(found);
           }
           match = matches.length > 0 ? matches : null;

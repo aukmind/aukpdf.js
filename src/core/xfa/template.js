@@ -3969,14 +3969,11 @@ class Occur extends XFAObject {
             validate: x => true,
           })
         : "";
-    this.max =
-      attributes.max !== ""
-        ? getInteger({
-            data: attributes.max,
-            defaultValue: -1,
-            validate: x => true,
-          })
-        : "";
+    this.max = getInteger({
+      data: attributes.max,
+      defaultValue: "",
+      validate: x => true,
+    });
     this.min =
       attributes.min !== ""
         ? getInteger({
@@ -3992,19 +3989,13 @@ class Occur extends XFAObject {
 
   [$clean]() {
     const parent = this[$getParent]();
-    const originalMin = this.min;
+    const isPage = parent instanceof PageArea || parent instanceof PageSet;
 
     if (this.min === "") {
-      this.min =
-        parent instanceof PageArea || parent instanceof PageSet ? 0 : 1;
+      this.min = isPage ? 0 : 1;
     }
     if (this.max === "") {
-      if (originalMin === "") {
-        this.max =
-          parent instanceof PageArea || parent instanceof PageSet ? -1 : 1;
-      } else {
-        this.max = this.min;
-      }
+      this.max = isPage ? -1 : Math.max(this.min, 1);
     }
 
     if (this.max !== -1 && this.max < this.min) {
@@ -6653,6 +6644,8 @@ export {
   Field,
   Items,
   SetProperty,
+  Subform,
+  SubformSet,
   Template,
   TemplateNamespace,
   Text,

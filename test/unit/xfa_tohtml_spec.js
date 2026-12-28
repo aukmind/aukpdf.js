@@ -1487,4 +1487,76 @@ describe("XFAFactory", function () {
     );
     expect(colors).toEqual(["white", undefined, undefined]);
   });
+
+  async function getValues(factory) {
+    const pages = await factory._createPagesHelper();
+    const values = [];
+    const walk = ({ attributes, children = [] }) => {
+      if (attributes?.value !== undefined) {
+        values.push(attributes.value);
+      }
+      children.forEach(walk);
+    };
+    walk(pages);
+    return values.join(" ");
+  }
+
+  function createField(name, extra = "") {
+    return `
+      <field name="${name}" w="10pt" h="1pt">
+        <ui><textEdit/></ui>${extra}
+      </field>`;
+  }
+
+  it("should repeat a subform set as long as there is some data", async () => {
+    const data = `<root>${["b1", "c1", "c2", "a1", "a2", "b2"]
+      .map(x => `<${x[0]}><value>${x}</value></${x[0]}>`)
+      .join("")}</root>`;
+    const getTemplate = (relation, max) => `
+      <pageSet>${createPageArea("a")}</pageSet>
+      <subformSet>
+        <occur min="0" max="-1"/>
+        <subform name="start" layout="tb">
+          <bind match="none"/>
+          ${createField("x", '<bind match="none"/><value><text>|</text></value>')}
+        </subform>
+        <subformSet relation="${relation}">
+          ${["a", "b", "c"]
+            .map(
+              name => `
+            <subform name="${name}" layout="tb">
+              <occur min="0" ${max}/>${createField("value")}
+            </subform>`
+            )
+            .join("")}
+        </subformSet>
+      </subformSet>`;
+
+    for (const [relation, max, expected] of [
+      ["ordered", 'max="-1"', "| a1 a2 b1 b2 c1 c2"],
+      ["ordered", "", "| a1 b1 c1 | a2 b2 c2"],
+      ["choice", 'max="-1"', "| b1 b2 | c1 c2 | a1 a2"],
+      ["choice", "", "| b1 | c1 | c2 | a1 | a2 | b2"],
+    ]) {
+      const factory = createFactory(getTemplate(relation, max), { data });
+      expect(await getValues(factory)).toEqual(expected);
+    }
+  });
+
+  it("should repeat an unbound subform whose fields are bound", async () => {
+    const bind = ref => `<bind match="dataRef" ref="${ref}"/>`;
+    const factory = createFactory(
+      `<pageSet>${createPageArea("a")}</pageSet>
+      <subform name="item" layout="tb">
+        <occur max="-1"/>
+        <bind match="none"/>
+        ${createField("name", bind("$.item[*].name"))}
+        ${createField("item", bind("$.item[*]"))}
+        ${createField("missing", bind("$.missing"))}
+      </subform>`,
+      { data: `<root><item name="a">1</item><item name="b">2</item></root>` }
+    );
+
+    expect(await getValues(factory)).toEqual("a 1 b 2");
+  });
 });
