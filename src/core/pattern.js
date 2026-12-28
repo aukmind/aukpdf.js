@@ -342,46 +342,6 @@ class RadialAxialShading extends BaseShading {
   }
 }
 
-// Helpers for MeshShading, which builds its mesh from a stream.
-function meshUpdateBounds(self) {
-  const coords = self.coords,
-    bounds = BBOX_INIT.slice();
-  for (let i = 0, ii = coords.length; i < ii; i++) {
-    Util.pointBoundingBox(coords[i][0], coords[i][1], bounds);
-  }
-  self.bounds = bounds;
-}
-
-function meshPackData(self) {
-  const coords = self.coords;
-  const coordsPacked = new Float32Array(coords.length * 2);
-  for (let i = 0, ii = coords.length; i < ii; i++) {
-    coordsPacked.set(coords[i], i * 2);
-  }
-  self.coords = coordsPacked;
-
-  const colors = self.colors;
-  if (self.colorTable) {
-    self.colors = new Uint8Array(Float32Array.from(colors, c => c[0]).buffer);
-  } else {
-    // Stride 4 (RGB + 1 padding byte) so each color fits in one u32, letting
-    // the WebGPU vertex shader read colors as array<u32> without repacking.
-    const colorsPacked = new Uint8Array(colors.length * 4);
-    for (let i = 0, ii = colors.length; i < ii; i++) {
-      colorsPacked.set(colors[i], i * 4); // alpha is skipped, stays 0.
-    }
-    self.colors = colorsPacked;
-  }
-
-  // Store raw vertex indices (not byte offsets) so the GPU shader can
-  // address coords / colors without knowing their strides, and so the
-  // arrays are transferable Uint32Arrays.
-  for (const figure of self.figures) {
-    figure.coords = new Uint32Array(figure.coords);
-    figure.colors = new Uint32Array(figure.colors);
-  }
-}
-
 function buildMeshVertexData(coords, colors, figures) {
   // Count the total expanded vertex count first for a single allocation.
   let vertexCount = 0;
@@ -1190,11 +1150,33 @@ class MeshShading extends BaseShading {
   }
 
   _updateBounds() {
-    meshUpdateBounds(this);
+    const { coords } = this,
+      bounds = BBOX_INIT.slice();
+    for (const [x, y] of coords) {
+      Util.pointBoundingBox(x, y, bounds);
+    }
+    this.bounds = bounds;
   }
 
   _packData() {
-    meshPackData(this);
+    const { coords, colors } = this;
+    const coordsPacked = new Float32Array(coords.length * 2);
+    for (let i = 0, ii = coords.length; i < ii; i++) {
+      coordsPacked.set(coords[i], i * 2);
+    }
+    this.coords = coordsPacked;
+
+    if (this.colorTable) {
+      this.colors = new Uint8Array(Float32Array.from(colors, c => c[0]).buffer);
+      return;
+    }
+    // Stride 4 (RGB + 1 padding byte) so each color fits in one u32, letting
+    // the WebGPU vertex shader read colors as array<u32> without repacking.
+    const colorsPacked = new Uint8Array(colors.length * 4);
+    for (let i = 0, ii = colors.length; i < ii; i++) {
+      colorsPacked.set(colors[i], i * 4); // alpha is skipped, stays 0.
+    }
+    this.colors = colorsPacked;
   }
 
   getIR() {
