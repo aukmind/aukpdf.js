@@ -2542,6 +2542,7 @@ class PartialEvaluator {
     structParents = null,
     structParent = null,
     structActualTexts = null,
+    collectParentText = null,
   }) {
     if (stream.isAsync) {
       const bytes = await stream.asyncGetBytes();
@@ -2899,9 +2900,20 @@ class PartialEvaluator {
       if (textContent.items.length === 0) {
         return;
       }
+      collectParentText?.();
       textRuns.settlePendingBreak();
       textExtraction.collect(textContent);
       textContent.items = [];
+    }
+
+    // Only collect the text before a /Form XObject once the form has some text,
+    // since the text after it can still return to the line otherwise.
+    function collectPrecedingText() {
+      if (textContent.items.length > 0) {
+        collectTextContent();
+      } else {
+        collectParentText?.();
+      }
     }
 
     const timeSlotManager = new TimeSlotManager();
@@ -3147,6 +3159,7 @@ class PartialEvaluator {
                     structParents: hasLocalMcids ? xObjStructParents : null,
                     structParent: dict.get("StructParent"),
                     structActualTexts,
+                    collectParentText: collectPrecedingText,
                   })
                   .then(function () {
                     // Glyphs outside the page can be visible in another use.

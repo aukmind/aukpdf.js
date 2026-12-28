@@ -8783,6 +8783,28 @@ Each glyph shifted up and right
         );
       });
 
+      it("keeps lower text inline when a form follows it", async function () {
+        const form = "/Type /XObject /Subtype /Form /BBox [0 0 200 200]";
+        for (const [content, expected] of [
+          ["0 0 9 9 re f", "Big sub tail"],
+          ["/X2 Do", "Big sub tail"],
+          ["BT /F1 6 Tf 50 100 Td (form) Tj ET", "Big\nsubform\ntail"],
+        ]) {
+          const pdfPage = await loadTextPage(
+            `BT /F1 20 Tf 50 150 Td (Big) Tj /F1 6 Tf 35 -8 Td (sub) Tj ET
+              /X1 Do BT /F1 20 Tf 97 150 Td (tail) Tj ET`,
+            {
+              resources: "/XObject << /X1 6 0 R /X2 7 0 R >>",
+              objects: [
+                streamObject(content, form),
+                streamObject("0 0 9 9 re f", form),
+              ],
+            }
+          );
+          await checkText(pdfPage, expected);
+        }
+      });
+
       it("keeps lower text in another font inline", async function () {
         const pdfPage = await loadTextPage(
           `BT /F1 20 Tf 50 150 Td (Big) Tj /F2 6 Tf 35 -8 Td (sub) Tj
