@@ -139,6 +139,9 @@ class PageView {
 
   #renderScale = null;
 
+  // The viewport of the last render, in canvas pixels.
+  #viewport = null;
+
   #currentRenderTask = null;
 
   #currentOpList = null;
@@ -667,7 +670,7 @@ class PageView {
 
   async #renderCanvas() {
     if (!this.#renderedPage) {
-      return null;
+      return;
     }
 
     // Cancel any in-progress render before starting a new one.
@@ -685,7 +688,9 @@ class PageView {
     this.#zoomLevelEl.textContent = `${Math.round(scale * 100)}%`;
     this.#zoomOutButton.disabled = scale <= MIN_ZOOM;
     this.#zoomInButton.disabled = scale >= MAX_ZOOM;
-    const viewport = this.#renderedPage.getViewport({ scale: scale * dpr });
+    const viewport = (this.#viewport = this.#renderedPage.getViewport({
+      scale: scale * dpr,
+    }));
     const cssW = `${viewport.width / dpr}px`;
     const cssH = `${viewport.height / dpr}px`;
 
@@ -722,7 +727,6 @@ class PageView {
       this.#pdfDoc?.canvasFactory.clear();
     }
 
-    const firstRender = this.#currentOpList === null;
     const renderTask = this.#renderedPage.render({
       canvasContext: this.#gfxStateComp.wrapCanvasGetContext(newCanvas, "Page"),
       viewport,
@@ -733,7 +737,7 @@ class PageView {
       await renderTask.promise;
     } catch (err) {
       if (err?.name === "RenderingCancelledException") {
-        return null;
+        return;
       }
       throw err;
     } finally {
@@ -755,6 +759,23 @@ class PageView {
       oldCanvas.replaceWith(newCanvas);
     }
 
+    if (this.#currentOpList === null) {
+      // The list of `getOperatorList` isn't optimized, hence its indices don't
+      // match the rendered operations, and it has no bounds.
+      this.#currentOpList = renderTask._internalRenderTask.operatorList;
+      this.#opsView.load(this.#currentOpList, this.#renderedPage);
+      this.#fontView.showForOpList(this.#currentOpList, OPS);
+      // If text-only filter is active, re-render immediately using only text
+      // ops so the canvas matches the filtered op list.
+      if (this.#textFilter) {
+        globalThis.StepperManager._active = new ViewerStepper(i =>
+          this.#onStepped(i)
+        );
+        await this.#renderCanvas();
+        return;
+      }
+    }
+
     if (this.#textFilter) {
       const textViewport = viewport.clone({ scale });
       document
@@ -772,18 +793,12 @@ class PageView {
     } else {
       this.#cancelTextLayer();
     }
-
-    // Return the task on first render so the caller can extract the operator
-    // list without a separate getOperatorList() call (dev/testing builds only).
-    return firstRender ? renderTask : null;
   }
 
   #drawHighlight(opIdx) {
     const bbox = this.#currentOpList?.bboxes?.getViewportBBox(
       opIdx,
-      this.#renderedPage.getViewport({
-        scale: this.#renderScale ?? this.#getFitScale(),
-      })
+      this.#viewport
     );
     if (!bbox) {
       this.#clearHighlight();
@@ -793,17 +808,13 @@ class PageView {
     const [x, y] = bbox;
     const w = bbox[2] - x;
     const h = bbox[3] - y;
-    const dpr = window.devicePixelRatio || 1;
     const ctx = highlight.getContext("2d");
     ctx.clearRect(0, 0, highlight.width, highlight.height);
-    ctx.save();
-    ctx.scale(dpr, dpr);
     ctx.fillStyle = "rgba(255, 165, 0, 0.3)";
     ctx.strokeStyle = "rgba(255, 140, 0, 0.9)";
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.5 * (window.devicePixelRatio || 1);
     ctx.fillRect(x, y, w, h);
     ctx.strokeRect(x, y, w, h);
-    ctx.restore();
   }
 
   #clearHighlight() {
@@ -830,38 +841,16 @@ class PageView {
     this.#renderScale = null;
     this.#onMarkLoading(1);
     try {
-      this.#renderedPage = await this.#pdfDoc.getPage(pageNum);
+      const page = await this.#pdfDoc.getPage(pageNum);
       if (this.#debugViewGeneration !== generation) {
         return;
       }
-
-      // Render the page (records bboxes too). Reuse the operator list from
-      // the render task when available (dev/testing builds); fall back to a
-      // separate getOperatorList() call otherwise.
-      const renderTask = await this.#renderCanvas();
-      if (this.#debugViewGeneration !== generation) {
-        return;
-      }
-      this.#currentOpList =
-        renderTask?.getOperatorList?.() ??
-        (await this.#renderedPage.getOperatorList());
-      if (this.#debugViewGeneration !== generation) {
-        return;
-      }
-      this.#opsView.load(this.#currentOpList, this.#renderedPage);
-      this.#fontView.showForOpList(this.#currentOpList, OPS);
-      // If text-only filter is active, re-render immediately using only text
-      // ops so the canvas matches the filtered op list.
-      if (this.#textFilter) {
-        if (this.#debugViewGeneration !== generation) {
-          return;
-        }
-        globalThis.StepperManager._active = new ViewerStepper(i =>
-          this.#onStepped(i)
-        );
-        await this.#renderCanvas();
-      }
+      this.#renderedPage = page;
+      await this.#renderCanvas();
     } catch (err) {
+      if (this.#debugViewGeneration !== generation) {
+        return;
+      }
       const errEl = document.createElement("div");
       errEl.role = "alert";
       errEl.textContent = `Error: ${err.message}`;
