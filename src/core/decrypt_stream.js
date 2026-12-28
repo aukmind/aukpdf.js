@@ -35,10 +35,11 @@ class DecryptStream extends DecodeStream {
       return;
     }
     this.#nextChunk = this.stream.getBytes(chunkSize);
-    const hasMoreData = this.#nextChunk.length > 0;
+    // AES ignores what is left when it's shorter than a block.
+    const isLastChunk = this.#nextChunk.length < 16;
 
     const decrypt = this.decrypt;
-    chunk = decrypt(chunk, !hasMoreData);
+    chunk = decrypt(chunk, isLastChunk);
 
     const bufferLength = this.bufferLength,
       newLength = bufferLength + chunk.length,

@@ -1221,6 +1221,32 @@ describe("CipherTransformFactory", function () {
       ).toEqual(32);
     });
 
+    it("should ignore stray bytes after the last AES block", function () {
+      const string = "a".repeat(495);
+      for (const [cfm, extra, expected] of [
+        ["AESV2", "bc", string],
+        // With RC4 all bytes are data.
+        ["V2", "", string + "a".repeat(20)],
+      ]) {
+        const cipher = new CipherTransformFactory(
+          buildMD5Dict(4, 4, 16, "", {
+            CF: buildDict({ StdCF: buildDict({ CFM: Name.get(cfm) }) }),
+            StmF: Name.get("StdCF"),
+            Length: 128,
+          }),
+          fileId1
+        ).createCipherTransform(123, 0);
+        const dict = new Dict();
+        const bytes = stringToBytes(
+          cipher.encryptStream(expected, dict) + extra
+        );
+        const stream = new Stream(bytes, 0, bytes.length, dict);
+        expect(bytesToString(cipher.createStream(stream, null).getBytes()))
+          .withContext(cfm)
+          .toEqual(expected);
+      }
+    });
+
     it("should honor EncryptMetadata only for V=4 or V=5", function () {
       for (const [
         context,
