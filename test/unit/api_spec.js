@@ -16587,6 +16587,46 @@ small scripts as well as for`);
     });
 
     describe("AcroForm", function () {
+      it("keeps the defaults of each merged form", async function () {
+        const buildForm = (formEntries, font) =>
+          buildSinglePagePdf(
+            "/MediaBox [0 0 100 100] /Annots [4 0 R 5 0 R]",
+            [
+              "<< /Type /Annot /Subtype /Widget /Rect [0 0 20 10] /FT /Tx " +
+                `/T (text${font}) >>`,
+              "<< /Type /Annot /Subtype /Widget /Rect [0 0 20 10] /FT /Ch " +
+                `/Ff 131072 /Opt [(a)] /T (choice${font}) >>`,
+              `<< /Type /Font /Subtype /Type1 /BaseFont /${font} >>`,
+            ],
+            `/AcroForm << /Fields [4 0 R 5 0 R] ${formEntries} >>`
+          );
+        const data = await extract(
+          buildForm(
+            "/Q 1 /DA (/F1 9 Tf) /DR << /Font << /F1 6 0 R >> >>",
+            "Helvetica"
+          ),
+          [
+            { document: null },
+            {
+              document: buildForm(
+                "/DA (/F2 7 Tf) /DR << /Font << /F2 6 0 R >> >>",
+                "Courier"
+              ),
+            },
+          ]
+        );
+        expect(await countInflated(data, "/Q 1")).toEqual(2);
+        expect(await countInflated(data, "/DA (/F1 9 Tf)")).toEqual(2);
+        expect(await countInflated(data, "/DA (/F2 7 Tf)")).toEqual(2);
+        expect(bytesToString(data)).toMatch(
+          /\/DR\s*<<\s*\/Font\s*<<\s*\/F1 \d+ 0 R\s*\/F2 \d+ 0 R/
+        );
+        expect((await getAnnotationsOf(data, 1))[0].textAlignment).toEqual(1);
+        expect((await getAnnotationsOf(data, 2))[0].textAlignment).not.toEqual(
+          1
+        );
+      });
+
       it("keeps the fields which aren't listed in the AcroForm", async function () {
         const widget = "/Type /Annot /Subtype /Widget /Rect [0 0 20 10]";
         for (const fields of ["", "6 0 R"]) {

@@ -2316,32 +2316,21 @@ class PDFEditor {
   }
 
   #setAcroFormQ(allDocumentData) {
-    let firstQ = 0;
-    let firstDocData = null;
+    // When the values are the same we just use it in the AcroForm. Otherwise,
+    // it's set in the fields of each document.
+    const allQ = new Set();
     for (const documentData of allDocumentData) {
-      const q = documentData.acroForm?.get("Q");
-      if (typeof q !== "number" || q === 0) {
-        continue;
+      if (documentData.fieldToParent.size > 0) {
+        const q = documentData.acroForm?.get("Q");
+        documentData.acroFormQ = typeof q === "number" ? q : 0;
+        allQ.add(documentData.acroFormQ);
       }
-      if (firstDocData?.acroFormQ > 0) {
-        documentData.acroFormQ = q;
-        continue;
-      }
-      if (firstQ === 0) {
-        firstQ = q;
-        firstDocData = documentData;
-        continue;
-      }
-      if (q === firstQ) {
-        continue;
-      }
-      firstDocData.acroFormQ ||= firstQ;
-      documentData.acroFormQ = q;
-      firstQ = 0;
     }
-
-    if (firstQ > 0) {
-      this.acroFormQ = firstQ;
+    if (allQ.size === 1) {
+      [this.acroFormQ] = allQ;
+      for (const documentData of allDocumentData) {
+        documentData.acroFormQ = 0;
+      }
     }
   }
 
@@ -2544,6 +2533,39 @@ class PDFEditor {
         firstDocData.document.xref
       );
       this.currentDocument = null;
+      return;
+    }
+
+    // Otherwise, the appearances of each document get their own resources and
+    // the AcroForm has all of them, the first ones win.
+    const allResources = new Dict(this.xrefWrapper);
+    for (const documentData of allDocumentData) {
+      const { acroFormDefaultResources, document } = documentData;
+      if (!acroFormDefaultResources) {
+        continue;
+      }
+      this.currentDocument = documentData;
+      const resources = new Dict(this.xrefWrapper);
+      for (const [key, value] of acroFormDefaultResources.getRawEntries()) {
+        const newValue =
+          value instanceof Ref
+            ? await this.#collectDependencies(value, true, document.xref)
+            : await this.#cloneObject(value, document.xref);
+        resources.set(key, newValue);
+
+        const dictArray = [allResources.get(key), resources.get(key)];
+        allResources.set(
+          key,
+          dictArray.every(dict => dict instanceof Dict)
+            ? Dict.merge({ xref: this.xrefWrapper, dictArray })
+            : (allResources.getRaw(key) ?? newValue)
+        );
+      }
+      this.currentDocument = null;
+      documentData.acroFormDefaultResources = resources;
+    }
+    if (allResources.size > 0) {
+      this.acroFormDefaultResources = allResources;
     }
   }
 
@@ -2618,7 +2640,7 @@ class PDFEditor {
       acroFormDefaultResources,
       acroFormQ,
     } = this.currentDocument;
-    const daToFix = [];
+    const widgets = [];
     const drToFix = [];
     const getParentRef = data => {
       const { oldParentRef } = data;
@@ -2700,10 +2722,7 @@ class PDFEditor {
       if (data.oldParentRef) {
         newKid.set("Parent", getParentRef(data));
       }
-      if (acroFormDefaultAppearance && !newKid.has("DA")) {
-        // Fix the DA later since we need to have all the fields tree.
-        daToFix.push(newKid);
-      }
+      widgets.push(newKid);
       if (
         acroFormDefaultResources &&
         !newKid.has("Kids") &&
@@ -2712,55 +2731,33 @@ class PDFEditor {
         // Fix the DR later since we need to have all the fields tree.
         drToFix.push(newKid);
       }
-      if (acroFormQ && !newKid.has("Q")) {
-        newKid.set("Q", acroFormQ);
-      }
     }
 
-    for (const field of daToFix) {
-      const fieldType = getInheritableProperty({ dict: field, key: "FT" });
-      if (!isName(fieldType, "Tx")) {
-        continue;
+    // Set the defaults which aren't in a field or in one of its parents, now
+    // that we have all the fields tree.
+    for (const dict of widgets) {
+      if (
+        acroFormDefaultAppearance &&
+        !getInheritableProperty({ dict, key: "DA" })
+      ) {
+        dict.set("DA", acroFormDefaultAppearance);
       }
-      const da = getInheritableProperty({ dict: field, key: "DA" });
-      if (!da) {
-        // No DA in a parent field, we can set the default one.
-        field.set("DA", acroFormDefaultAppearance);
+      if (
+        acroFormQ &&
+        getInheritableProperty({ dict, key: "Q" }) === undefined
+      ) {
+        dict.set("Q", acroFormQ);
       }
     }
-    const resourcesValuesCache = new Map();
-    const fixAppearanceResources = async stream => {
+    const fixAppearanceResources = stream => {
       let resources = stream.dict.getRaw("Resources");
       resources &&= this.xrefWrapper.fetchIfRef(resources);
       if (!(resources instanceof Dict)) {
-        const newResourcesRef = await resourcesValuesCache.getOrInsertComputed(
-          acroFormDefaultResources,
-          () => this.#cloneObject(acroFormDefaultResources, xref)
-        );
-        stream.dict.set("Resources", newResourcesRef);
+        stream.dict.set("Resources", acroFormDefaultResources);
         return;
       }
-      for (const [
-        resKey,
-        resValue,
-      ] of acroFormDefaultResources.getRawEntries()) {
-        if (resources.has(resKey)) {
-          continue;
-        }
-        let newResValue = resValue;
-        if (resValue instanceof Ref) {
-          newResValue = await this.#collectDependencies(resValue, true, xref);
-        } else if (
-          resValue instanceof Dict ||
-          resValue instanceof BaseStream ||
-          Array.isArray(resValue)
-        ) {
-          newResValue = await resourcesValuesCache.getOrInsertComputed(
-            resValue,
-            () => this.#cloneObject(resValue, xref)
-          );
-        }
-        resources.set(resKey, newResValue);
+      for (const [key, value] of acroFormDefaultResources.getRawEntries()) {
+        resources.setIfNotExists(key, value);
       }
     };
 
@@ -2768,11 +2765,11 @@ class PDFEditor {
       const ap = field.get("AP");
       for (const [, value] of ap) {
         if (value instanceof BaseStream) {
-          await fixAppearanceResources(value);
+          fixAppearanceResources(value);
         } else if (value instanceof Dict) {
           for (const [, stream] of value) {
             if (stream instanceof BaseStream) {
-              await fixAppearanceResources(stream);
+              fixAppearanceResources(stream);
             }
           }
         }
