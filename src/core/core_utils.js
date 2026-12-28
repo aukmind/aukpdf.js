@@ -636,7 +636,14 @@ function encodeToXmlString(str) {
       if (start < i) {
         buffer.push(str.substring(start, i));
       }
-      buffer.push(`&#x${char.toString(16).toUpperCase()};`);
+      // XML allows neither the other control characters nor lone surrogates.
+      if (
+        char >= 0x20
+          ? char < 0xd800 || char > 0xdfff
+          : char === 0x09 || char === 0x0a || char === 0x0d
+      ) {
+        buffer.push(`&#x${char.toString(16).toUpperCase()};`);
+      }
       if (char > 0xffff) {
         // char is represented by two u16
         i++;

@@ -354,6 +354,12 @@ describe("core_utils", function () {
       expect(encodeToXmlString(str)).toEqual(str);
     });
 
+    it("should drop the characters which aren't allowed in XML", function () {
+      expect(encodeToXmlString("a\x0bb\ud800c\udc00\t\r\nd")).toEqual(
+        "abc&#x9;&#xD;&#xA;d"
+      );
+    });
+
     it("should keep the character after U+FFFE or U+FFFF", function () {
       expect(encodeToXmlString("￿A")).toEqual("&#xFFFF;A");
       expect(encodeToXmlString("￾B")).toEqual("&#xFFFE;B");
