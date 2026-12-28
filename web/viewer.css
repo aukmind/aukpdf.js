@@ -1869,6 +1869,47 @@ dialog :link {
         flex: none;
       }
     }
+
+    /* The zoom dropdown gives way first when there is no room. */
+    #toolbarViewerMiddle {
+      flex: 0 100 auto;
+      min-width: 0;
+    }
+
+    #scaleSelectContainer {
+      flex: 0 1 auto;
+      flex-direction: column;
+      align-items: stretch;
+      min-width: 60px;
+
+      /* The preferred width, longer translations can still be wider. */
+      &::before {
+        content: "";
+        width: 140px;
+      }
+
+      > select {
+        width: auto;
+        min-width: 0;
+      }
+    }
+
+    /* The large buttons get narrower before they leave the window. */
+    html[data-toolbar-density="touch"] & {
+      > *,
+      .toolbarHorizontalGroup {
+        flex-shrink: 1;
+        min-width: 0;
+      }
+
+      .toolbarButtonWithContainer,
+      .toolbarHorizontalGroup > .toolbarButton {
+        flex-shrink: 1;
+        width: calc(var(--toolbar-height) - 4px);
+        min-width: 28px;
+        aspect-ratio: auto;
+      }
+    }
   }
 
   #loadingBar {

@@ -3637,6 +3637,47 @@ describe("PDF viewer", () => {
   });
 
   describe("Toolbar on a phone", () => {
+    it("must keep all the buttons in the window", async () => {
+      await withPages(
+        "empty.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          for (const [density, widths] of [
+            ["normal", [561, 600]],
+            ["touch", [400, 520, 561, 692, 752, 816]],
+          ]) {
+            await page.evaluate(value => {
+              document.documentElement.dataset.toolbarDensity = value;
+              for (const id of [
+                "editorComment",
+                "editorSignature",
+                "editorEraser",
+              ]) {
+                document.getElementById(id).hidden = false;
+              }
+            }, density);
+            for (const viewportWidth of widths) {
+              await page.setViewport({ width: viewportWidth, height: 700 });
+              await page.waitForFunction(
+                w => window.innerWidth === w,
+                {},
+                viewportWidth
+              );
+              const { x, width } = await getRect(
+                page,
+                "#secondaryToolbarToggleButton"
+              );
+              expect(x + width)
+                .withContext(
+                  `In ${browserName}, ${density}, ${viewportWidth}px`
+                )
+                .toBeLessThanOrEqual(viewportWidth);
+            }
+          }
+        }
+      );
+    });
+
     it("must keep the button of the secondary toolbar reachable (issue 21119)", async () => {
       await withPages(
         "empty.pdf",
