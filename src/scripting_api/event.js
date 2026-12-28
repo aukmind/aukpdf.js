@@ -161,6 +161,9 @@ class EventDispatcher {
           event.name,
           baseEvent.actions
         );
+        if (baseEvent.name === "Action") {
+          this.calculateNow();
+        }
       } else if (id === "app" && baseEvent.name === "ResetForm") {
         this.#userActivation();
         for (const fieldId of baseEvent.ids) {
@@ -174,6 +177,7 @@ class EventDispatcher {
             );
           }
         }
+        this.calculateNow();
       }
       return;
     }

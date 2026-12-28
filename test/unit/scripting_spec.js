@@ -2257,6 +2257,33 @@ describe("Scripting", function () {
       }
     });
 
+    it("should calculate after the click of a link and a ResetForm action", async () => {
+      const [a, total] = [
+        createText({ value: "1", defaultValue: "0" }),
+        createText({
+          actions: { Calculate: [`AFSimple_Calculate("SUM", ["a"]);`] },
+        }),
+      ];
+      createSandbox(
+        { a: [a], total: [total] },
+        { calculationOrder: [total.id] }
+      );
+
+      await sandbox.dispatchEventInSandbox({
+        id: "link",
+        name: "Action",
+        actions: [`getField("a").value = 5;`],
+      });
+      expect(send_queue.get(total.id)?.value).toEqual(5);
+
+      await sandbox.dispatchEventInSandbox({
+        id: "app",
+        name: "ResetForm",
+        ids: [a.id],
+      });
+      expect(send_queue.get(total.id).value).toEqual(0);
+    });
+
     it("should calculate again after a calculation which throws", async () => {
       const total = createText({
         actions: {
