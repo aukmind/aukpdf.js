@@ -11052,6 +11052,61 @@ have written that much by now. So, here’s to squashing bugs.`);
       await expectAsync(loadingTask.destroy()).toBeResolved();
     });
 
+    it("can use the canvas again after a failed initialization", async function () {
+      const viewport = page.getViewport({ scale: 1 });
+      const { canvasFactory } = pdfDocument;
+      const canvasAndCtx = canvasFactory.create(
+        viewport.width,
+        viewport.height
+      );
+      const { canvas } = canvasAndCtx;
+
+      const failedTask = page.render({ canvas, viewport, transform: 5 });
+      await expectAsync(failedTask.promise).toBeRejected();
+      await expectAsync(
+        page.render({ canvas, viewport }).promise
+      ).toBeResolved();
+
+      canvasFactory.destroy(canvasAndCtx);
+    });
+
+    it("ignores the cancelling of a finished task", async function () {
+      const viewport = page.getViewport({ scale: 1 });
+      const { canvasFactory } = pdfDocument;
+      const canvasAndCtx = canvasFactory.create(
+        viewport.width,
+        viewport.height
+      );
+      const { canvas } = canvasAndCtx;
+
+      const finishedTask = page.render({ canvas, viewport });
+      finishedTask.onError = jasmine.createSpy("onError");
+      await finishedTask.promise;
+
+      const pausedTask = page.render({ canvas, viewport });
+      const { promise, resolve } = Promise.withResolvers();
+      pausedTask.onContinue = resolve;
+      const resume = await promise;
+
+      finishedTask.cancel();
+      expect(finishedTask.onError).not.toHaveBeenCalled();
+
+      // The canvas is still in use, also after the refused task is cancelled.
+      for (let i = 0; i < 2; i++) {
+        const refusedTask = page.render({ canvas, viewport });
+        await expectAsync(refusedTask.promise).toBeRejectedWithError(
+          /multiple render\(\)/
+        );
+        refusedTask.cancel();
+      }
+
+      pausedTask.onContinue = null;
+      resume();
+      await expectAsync(pausedTask.promise).toBeResolved();
+
+      canvasFactory.destroy(canvasAndCtx);
+    });
+
     it("rejects when a Type3 glyph throws while recording", async function () {
       if (isNodeJS) {
         pending("CanvasRenderingContext2D is not supported in Node.js.");
@@ -11089,7 +11144,6 @@ have written that much by now. So, here’s to squashing bugs.`);
           await expectAsync(renderTask.promise).toBeRejectedWith(
             jasmine.objectContaining({ name: "IndexSizeError" })
           );
-          // Cancelling runs the completion callback again.
           expect(() => renderTask.cancel()).not.toThrow();
         }
       }

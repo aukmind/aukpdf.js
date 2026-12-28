@@ -1740,6 +1740,7 @@ class PDFPageProxy {
         this.#pendingCleanup = true;
       }
       this.#tryCleanup();
+      internalRenderTask.finish();
 
       if (error) {
         internalRenderTask.capability.reject(error);
@@ -3587,6 +3588,8 @@ class RenderTask {
  * @ignore
  */
 class InternalRenderTask {
+  #finished = false;
+
   #imagesTracker = null;
 
   #rAF = null;
@@ -3595,7 +3598,8 @@ class InternalRenderTask {
 
   capability = createPromiseCapability();
 
-  static #canvasInUse = new WeakSet();
+  // The task which draws on each canvas.
+  static #canvasInUse = new WeakMap();
 
   constructor({
     callback,
@@ -3701,7 +3705,7 @@ class InternalRenderTask {
             "cancelled or completed."
         );
       }
-      InternalRenderTask.#canvasInUse.add(this._canvas);
+      InternalRenderTask.#canvasInUse.set(this._canvas, this);
     }
 
     if (this._pdfBug && globalThis.StepperManager?.enabled) {
@@ -3763,7 +3767,17 @@ class InternalRenderTask {
     this.graphicsReadyCallback?.();
   }
 
+  finish() {
+    this.#finished = true;
+    if (InternalRenderTask.#canvasInUse.get(this._canvas) === this) {
+      InternalRenderTask.#canvasInUse.delete(this._canvas);
+    }
+  }
+
   cancel(error = null, extraDelay = 0) {
+    if (this.#finished) {
+      return; // Another task may be using the canvas.
+    }
     this.running = false;
     this.cancelled = true;
     this.#rendererTask?.cancel();
@@ -3772,7 +3786,6 @@ class InternalRenderTask {
       window.cancelAnimationFrame(this.#rAF);
       this.#rAF = null;
     }
-    InternalRenderTask.#canvasInUse.delete(this._canvas);
 
     error ||= new RenderingCancelledException(
       `Rendering cancelled, page ${this._pageIndex + 1}`,
@@ -3857,7 +3870,6 @@ class InternalRenderTask {
       this.running = false;
       if (lastChunk) {
         this.gfx?.endDrawing();
-        InternalRenderTask.#canvasInUse.delete(this._canvas);
         this.callback();
       }
     }
