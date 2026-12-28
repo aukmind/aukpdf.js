@@ -1357,6 +1357,11 @@ describe("Font", () => {
       const renderer = font.renderer;
       expect(renderer.glyphs[1]).toEqual(new Uint8Array([14]));
       expect(renderer.compileGlyph(renderer.glyphs[1], 1).length).toEqual(0);
+      // The original data doesn't have the copy of glyph 0.
+      const { tables, view } = new FontTestData(font.data);
+      expect(view.getUint16(tables.get("maxp").offset + 4)).toEqual(
+        renderer.glyphs.length
+      );
     });
 
     describe("outlines", () => {

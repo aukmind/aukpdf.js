@@ -46,6 +46,10 @@ class CFFFont {
       // anyway and hope the font loaded.
       file.reset();
       this.data = file.getBytes();
+      // The original data doesn't have the copy of glyph 0.
+      this.cff.charStrings.objects.length = charStringCount;
+      this.glyphZeroId = 0;
+      this.#replacedGlyphId = -1;
     }
     this._createBuiltInEncoding();
   }
