@@ -141,6 +141,56 @@ describe("annotation", function () {
     partialEvaluator = null;
   });
 
+  // Create a widget with 123R as reference, and the helpers to use it with the
+  // given entry in the annotation storage.
+  async function createWidget(dict, objects = []) {
+    const ref = Ref.get(123, 0);
+    const xref = new XRefMock([{ ref, data: dict }, ...objects]);
+    for (const { data } of [{ data: dict }, ...objects]) {
+      if (data instanceof Dict) {
+        data.xref = xref;
+      }
+    }
+    partialEvaluator.xref = xref;
+    const annotation = await AnnotationFactory.create(
+      xref,
+      ref,
+      annotationGlobalsMock,
+      idFactoryMock
+    );
+    const task = new WorkerTask("test widget");
+    const getStorage = entry => new Map([[annotation.data.id, entry]]);
+
+    return {
+      annotation,
+      ref,
+      xref,
+      getOperatorList: (entry, intent = RenderingIntentFlag.PRINT) =>
+        annotation.getOperatorList(
+          partialEvaluator,
+          task,
+          intent,
+          getStorage(entry)
+        ),
+      getAppearance: entry =>
+        annotation._getAppearance(
+          partialEvaluator,
+          task,
+          RenderingIntentFlag.PRINT,
+          getStorage(entry)
+        ),
+      save: async (entry, changes = new RefMap()) => {
+        await annotation.save(
+          partialEvaluator,
+          task,
+          getStorage(entry),
+          changes
+        );
+        return changes;
+      },
+    };
+  }
+
   function createAssetDict(filename, mimeSubtype = null) {
     let streamDict = null;
     if (mimeSubtype) {
@@ -5009,6 +5059,15 @@ describe("annotation", function () {
       buttonWidgetDict.set("Rect", [0, 0, 20, 10]);
       buttonWidgetDict.set("A", new Dict());
       buttonWidgetDict.set("AP", apDict);
+
+      const { getOperatorList } = await createWidget(buttonWidgetDict);
+      for (let i = 0; i < 2; i++) {
+        const { opList } = await getOperatorList(
+          {},
+          RenderingIntentFlag.DISPLAY | RenderingIntentFlag.ANNOTATIONS_FORMS
+        );
+        expect(opList.fnArray).toContain(OPS.constructPath);
+      }
 
       const hasSeparateCanvas = async () => {
         const annotation = await AnnotationFactory.create(

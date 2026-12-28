@@ -2330,7 +2330,9 @@ class WidgetAnnotation extends Annotation {
       intent & RenderingIntentFlag.ANNOTATIONS_FORMS &&
       !(this instanceof SignatureWidgetAnnotation) &&
       !this.data.noHTML &&
-      !this.data.hasOwnCanvas
+      !this.data.hasOwnCanvas &&
+      // Without its own canvas, a push button is drawn on the page.
+      !this.data.pushButton
     ) {
       const list = this._getOperatorListNoAppearance();
       list.separateForm = true;
