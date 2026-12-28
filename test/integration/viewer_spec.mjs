@@ -2978,6 +2978,34 @@ describe("PDF viewer", () => {
         }
       );
     });
+
+    it("must release the URLs of the downloaded files", async () => {
+      await withPages(
+        "empty.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const [created, revoked] = await page.evaluate(() => {
+            const { downloadManager } = window.PDFViewerApplication;
+            const urls = [[], []];
+            const { createObjectURL } = URL;
+            URL.createObjectURL = blob => {
+              const url = createObjectURL.call(URL, blob);
+              urls[0].push(url);
+              return url;
+            };
+            URL.revokeObjectURL = url => urls[1].push(url);
+            window.setTimeout = callback => callback();
+
+            const data = new Uint8Array([1]);
+            downloadManager.downloadData(data, "a.txt", "text/plain");
+            downloadManager.download(data, "a.pdf", "a.pdf");
+            return urls;
+          });
+          expect(created.length).withContext(`In ${browserName}`).toEqual(2);
+          expect(revoked).withContext(`In ${browserName}`).toEqual(created);
+        }
+      );
+    });
   });
 
   describe("Editing stays disabled after opening another PDF (issue 21899)", () => {

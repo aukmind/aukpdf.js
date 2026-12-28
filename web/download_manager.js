@@ -31,6 +31,9 @@ class DownloadManager extends BaseDownloadManager {
         throw new Error(`_triggerDownload - not a valid URL: ${originalUrl}`);
       }
       blobUrl = originalUrl + "#pdfjs.action=download";
+    } else {
+      // Some browsers only read the data after a while.
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
     }
 
     const a = document.createElement("a");
