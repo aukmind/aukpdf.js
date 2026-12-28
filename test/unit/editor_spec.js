@@ -14,15 +14,16 @@
  */
 
 import {
+  AnnotationEditorUIManager,
   CommandManager,
   KeyboardManager,
 } from "../../src/display/editor/tools.js";
+import { FeatureTest, isNodeJS } from "../../src/shared/util.js";
 import {
   InkDrawOutline,
   InkDrawOutliner,
 } from "../../src/display/editor/drawers/inkdraw.js";
 import { AnnotationEditor } from "../../src/display/editor/editor.js";
-import { FeatureTest } from "../../src/shared/util.js";
 import { InkEditor } from "../../src/display/editor/ink.js";
 import { InputSmoother } from "../../src/display/editor/drawers/input_smoother.js";
 import { SignatureEditor } from "../../src/display/editor/signature.js";
@@ -206,6 +207,53 @@ describe("editor", function () {
       expect(x).toEqual(1);
       manager.undo();
       expect(x).toEqual(0);
+    });
+  });
+
+  describe("Image Manager", function () {
+    it("should count all the editors waiting for the same image", async function () {
+      if (isNodeJS) {
+        pending("createImageBitmap is not supported in Node.js.");
+      }
+      const { imageManager } = Object.create(
+        AnnotationEditorUIManager.prototype
+      );
+      const canvas = new OffscreenCanvas(2, 2);
+      canvas.getContext("2d").fillRect(0, 0, 2, 2);
+      const blob = await canvas.convertToBlob();
+      const file = new File([blob], "a.png", { type: blob.type });
+
+      for (const load of [
+        () => imageManager.getFromFile(file),
+        () => imageManager.getFromBlob("blob", Promise.resolve(blob)),
+      ]) {
+        const [{ id }] = await Promise.all([load(), load()]);
+        for (let i = 0; i < 2; i++) {
+          imageManager.deleteId(id);
+          imageManager.deleteId(id);
+          const [first, second] = await Promise.all([
+            imageManager.getFromId(id),
+            imageManager.getFromId(id),
+          ]);
+          expect(second).toBe(first);
+          imageManager.deleteId(id);
+          expect(second.bitmap.width).toEqual(2);
+          await imageManager.getFromId(id);
+        }
+      }
+    });
+
+    it("should return nothing when an image can't be loaded", async function () {
+      if (isNodeJS) {
+        pending("createImageBitmap is not supported in Node.js.");
+      }
+      const { imageManager } = Object.create(
+        AnnotationEditorUIManager.prototype
+      );
+      const file = new File(["abc"], "a.png", { type: "image/png" });
+      const load = () => imageManager.getFromFile(file);
+      expect(await Promise.all([load(), load()])).toEqual([null, null]);
+      expect(await load()).toBeNull();
     });
   });
 

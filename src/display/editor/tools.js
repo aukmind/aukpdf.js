@@ -215,64 +215,72 @@ class ImageManager {
       // We already tried to load the image but it failed.
       return null;
     }
-    if (data?.bitmap) {
-      data.refCounter += 1;
-      return data;
-    }
-    try {
-      data ||= {
+    if (!data) {
+      data = {
         bitmap: null,
         id: `image_${this.#baseId}_${this.#id++}`,
         refCounter: 0,
         isSvg: false,
       };
-      let image;
-      if (typeof rawData === "string") {
-        data.url = rawData;
-        image = await fetchData(rawData, "blob");
-      } else if (rawData instanceof File) {
-        image = data.file = rawData;
-      } else if (rawData instanceof Blob) {
-        image = rawData;
-      }
-
-      if (image.type === "image/svg+xml") {
-        // Unfortunately, createImageBitmap doesn't work with SVG images.
-        // (see https://bugzilla.mozilla.org/1841972).
-        const mustRemoveAspectRatioPromise = ImageManager._isSVGFittingCanvas;
-        const fileReader = new FileReader();
-        const imageElement = new Image();
-        const imagePromise = new Promise((resolve, reject) => {
-          imageElement.onload = () => {
-            data.bitmap = imageElement;
-            data.isSvg = true;
-            resolve();
-          };
-          fileReader.onload = async () => {
-            const url = (data.svgUrl = fileReader.result);
-            // We need to set the preserveAspectRatio to none in order to let
-            // the image fits the canvas when resizing.
-            imageElement.src = (await mustRemoveAspectRatioPromise)
-              ? `${url}#svgView(preserveAspectRatio(none))`
-              : url;
-          };
-          imageElement.onerror = fileReader.onerror = reject;
-        });
-        fileReader.readAsDataURL(image);
-        await imagePromise;
-      } else {
-        data.bitmap = await createImageBitmap(image);
-      }
-      data.refCounter = 1;
-    } catch (e) {
-      warn(e);
-      data = null;
-    }
-    this.#cache.set(key, data);
-    if (data) {
+      this.#cache.set(key, data);
       this.#cache.set(data.id, data);
     }
+    data.refCounter += 1;
+    if (data.bitmap) {
+      return data;
+    }
+    try {
+      // Several editors can wait for the same image.
+      await (data.loadingPromise ||= this.#load(data, rawData));
+    } catch (e) {
+      warn(e);
+      this.#cache.set(key, null);
+      this.#cache.set(data.id, null);
+      return null;
+    }
+    data.loadingPromise = data.blobPromise = null;
     return data;
+  }
+
+  async #load(data, rawData) {
+    let image;
+    if (typeof rawData === "string") {
+      data.url = rawData;
+      image = await fetchData(rawData, "blob");
+    } else {
+      image = await rawData;
+      if (image instanceof File) {
+        data.file = image;
+      }
+    }
+
+    if (image.type === "image/svg+xml") {
+      // Unfortunately, createImageBitmap doesn't work with SVG images.
+      // (see https://bugzilla.mozilla.org/1841972).
+      const mustRemoveAspectRatioPromise = ImageManager._isSVGFittingCanvas;
+      const fileReader = new FileReader();
+      const imageElement = new Image();
+      const imagePromise = new Promise((resolve, reject) => {
+        imageElement.onload = () => {
+          data.bitmap = imageElement;
+          data.isSvg = true;
+          resolve();
+        };
+        fileReader.onload = async () => {
+          const url = (data.svgUrl = fileReader.result);
+          // We need to set the preserveAspectRatio to none in order to let
+          // the image fits the canvas when resizing.
+          imageElement.src = (await mustRemoveAspectRatioPromise)
+            ? `${url}#svgView(preserveAspectRatio(none))`
+            : url;
+        };
+        imageElement.onerror = fileReader.onerror = reject;
+      });
+      fileReader.readAsDataURL(image);
+      await imagePromise;
+    } else {
+      data.bitmap = await createImageBitmap(image);
+    }
   }
 
   async getFromFile(file) {
@@ -285,8 +293,7 @@ class ImageManager {
   }
 
   async getFromBlob(id, blobPromise) {
-    const blob = await blobPromise;
-    return this.#get(id, blob);
+    return this.#get(id, blobPromise);
   }
 
   async getFromId(id) {
@@ -303,12 +310,9 @@ class ImageManager {
     if (data.file) {
       return this.getFromFile(data.file);
     }
-    if (data.blobPromise) {
-      const { blobPromise } = data;
-      delete data.blobPromise;
-      return this.getFromBlob(data.id, blobPromise);
-    }
-    return this.getFromUrl(data.url);
+    return data.blobPromise
+      ? this.getFromBlob(data.id, data.blobPromise)
+      : this.getFromUrl(data.url);
   }
 
   /**
@@ -355,7 +359,7 @@ class ImageManager {
       return;
     }
     data.refCounter -= 1;
-    if (data.refCounter !== 0) {
+    if (data.refCounter !== 0 || !data.bitmap) {
       return;
     }
     const { bitmap } = data;
