@@ -19,10 +19,11 @@ import {
   GlobalColorSpaceCache,
   LocalColorSpaceCache,
 } from "../../src/core/image_utils.js";
+import { Stream, StringStream } from "../../src/core/stream.js";
+import { AsciiHexStream } from "../../src/core/ascii_hex_stream.js";
 import { compilePatternInfo } from "../../src/core/obj_bin_transform_core.js";
 import { IDENTITY_MATRIX } from "../../src/core/core_utils.js";
 import { PatternInfo } from "../../src/display/obj_bin_transform_display.js";
-import { Stream } from "../../src/core/stream.js";
 
 describe("pattern", function () {
   describe("FunctionBasedShading", function () {
@@ -197,7 +198,7 @@ describe("pattern", function () {
   });
 
   describe("MeshShading", function () {
-    function createMeshIR(entries, data, fn = null) {
+    function createMeshIR(entries, data, fn = null, decoded = false) {
       const dict = new Dict();
       dict.setIfName("ColorSpace", "DeviceRGB");
       dict.set("BitsPerCoordinate", 8);
@@ -211,8 +212,16 @@ describe("pattern", function () {
           fn: Object.assign(fn, { numInputs: 1, numOutputs: 3 }),
         });
       }
+      const stream = decoded
+        ? new AsciiHexStream(
+            new StringStream(
+              data.map(byte => byte.toString(16).padStart(2, "0")).join(""),
+              dict
+            )
+          )
+        : new Stream(new Uint8Array(data), 0, data.length, dict);
       return Pattern.parseShading(
-        new Stream(new Uint8Array(data), 0, data.length, dict),
+        stream,
         /* xref = */ { fetchIfRef: obj => obj },
         /* res = */ null,
         /* pdfFunctionFactory = */ { create: fnObj => fnObj.fn },
@@ -248,6 +257,97 @@ describe("pattern", function () {
         expect(color(size / 2 + 1)).toEqual([0, 0, 255]);
         expect(color(size - 1)).toEqual([0, 0, 255]);
       }
+    });
+
+    it("must read lattice vertices padded to whole bytes", async function () {
+      const [, , positions, , vertexCount] = await createMeshIR(
+        {
+          ShadingType: 5,
+          VerticesPerRow: 2,
+          BitsPerComponent: 4,
+          Decode: [0, 255, 0, 255, 0, 1, 0, 1, 0, 1],
+        },
+        // prettier-ignore
+        [
+          0, 0, 0, 0,
+          255, 0, 0, 0,
+          0, 255, 0, 0,
+          255, 255, 0, 0,
+        ]
+      );
+      expect(vertexCount).toEqual(6);
+      expect(Array.from(positions.subarray(0, 8))).toEqual([
+        0, 0, 255, 0, 0, 255, 255, 255,
+      ]);
+    });
+
+    it("must keep the triangles before a cut or bad vertex", async function () {
+      const entries = {
+        ShadingType: 4,
+        Decode: [0, 255, 0, 255, 0, 1, 0, 1, 0, 1],
+      };
+      // prettier-ignore
+      const triangle = [
+        4, 0, 0, 255, 0, 0,
+        0, 100, 0, 0, 255, 0,
+        0, 0, 100, 0, 0, 255,
+      ];
+      for (const end of [[], [10], [3, 255, 255, 0, 0, 0]]) {
+        const [, , , , vertexCount, bounds] = await createMeshIR(entries, [
+          ...triangle,
+          ...end,
+        ]);
+        expect(vertexCount).toEqual(3);
+        expect(bounds).toEqual([0, 0, 100, 100]);
+      }
+    });
+
+    it("must read 32-bit coordinates", async function () {
+      // A flag of 4 bits, x, y, the color, and 4 bits of padding.
+      const hex = [
+        "00000000 00000000",
+        "ffffffff 00000000",
+        "00000000 ffffffff",
+      ]
+        .map(coord => `0 ${coord} 000000 0`)
+        .join("")
+        .replaceAll(" ", "");
+      const [, , , , vertexCount, bounds] = await createMeshIR(
+        {
+          ShadingType: 4,
+          BitsPerCoordinate: 32,
+          BitsPerFlag: 4,
+          Decode: [0, 100, 0, 100, 0, 1, 0, 1, 0, 1],
+        },
+        hex.match(/../g).map(byte => parseInt(byte, 16))
+      );
+      expect(vertexCount).toEqual(3);
+      expect(bounds.map(Math.round)).toEqual([0, 0, 100, 100]);
+    });
+
+    it("must ignore the padding after the last patch", async function () {
+      const values = [
+        [0, 0, 0, 30, 0, 60, 0, 90, 30, 90, 60, 90],
+        [90, 90, 90, 60, 90, 30, 90, 0, 60, 0, 30, 0],
+        new Array(12).fill(0),
+      ].flat();
+      const bits = `00${values.map(v => v.toString(2).padStart(8, "0")).join("")}`;
+      const bytes = bits
+        .match(/.{1,8}/g)
+        .map(b => parseInt(b.padEnd(8, "0"), 2));
+      // Unlike `Stream`, a decoded stream doesn't know its end.
+      const [, , , , vertexCount, bounds] = await createMeshIR(
+        {
+          ShadingType: 6,
+          BitsPerFlag: 2,
+          Decode: [0, 255, 0, 255, 0, 1, 0, 1, 0, 1],
+        },
+        bytes,
+        /* fn = */ null,
+        /* decoded = */ true
+      );
+      expect(vertexCount).toEqual(20 * 20 * 6);
+      expect(bounds.map(Math.round)).toEqual([0, 0, 90, 90]);
     });
 
     it("must split a curved patch whose corners are close", async function () {

@@ -603,53 +603,27 @@ class MeshStreamReader {
     this.context = context;
     this.buffer = 0;
     this.bufferLength = 0;
+    this.truncated = false;
 
     const numComps = context.numComps;
     this.tmpCompsBuf = new Float32Array(numComps);
   }
 
+  // Leftover bits are padding, no vertex or patch fits in them.
   get hasData() {
-    if (this.stream.end) {
-      return this.stream.pos < this.stream.end;
-    }
-    if (this.bufferLength > 0) {
-      return true;
-    }
-    const nextByte = this.stream.getByte();
-    if (nextByte < 0) {
-      return false;
-    }
-    this.buffer = nextByte;
-    this.bufferLength = 8;
-    return true;
+    return this.stream.peekByte() >= 0;
   }
 
   readBits(n) {
-    const { stream } = this;
+    if (n === 32) {
+      return this.readBits(16) * 0x10000 + this.readBits(16);
+    }
     let { buffer, bufferLength } = this;
 
-    if (n === 32) {
-      if (bufferLength === 0) {
-        return stream.getInt32() >>> 0;
-      }
-      buffer =
-        (buffer << 24) |
-        (stream.getByte() << 16) |
-        (stream.getByte() << 8) |
-        stream.getByte();
-      const nextByte = stream.getByte();
-      this.buffer = nextByte & ((1 << bufferLength) - 1);
-      return (
-        ((buffer << (8 - bufferLength)) |
-          ((nextByte & 0xff) >> bufferLength)) >>>
-        0
-      );
-    }
-    if (n === 8 && bufferLength === 0) {
-      return stream.getByte();
-    }
     while (bufferLength < n) {
-      buffer = (buffer << 8) | stream.getByte();
+      const byte = this.stream.getByte();
+      this.truncated ||= byte < 0;
+      buffer = (buffer << 8) | byte;
       bufferLength += 8;
     }
     bufferLength -= n;
@@ -664,7 +638,7 @@ class MeshStreamReader {
   }
 
   readFlag() {
-    return this.readBits(this.context.bitsPerFlag);
+    return this.readBits(this.context.bitsPerFlag) & 3;
   }
 
   readCoordinate() {
@@ -684,10 +658,7 @@ class MeshStreamReader {
   readComponents() {
     const { bitsPerComponent, colorSpace, decode, hasFunction, numComps } =
       this.context;
-    const scale =
-      bitsPerComponent < 32
-        ? 1 / ((1 << bitsPerComponent) - 1)
-        : 2.3283064365386963e-10; // 2 ^ -32
+    const scale = 1 / ((1 << bitsPerComponent) - 1);
     const components = this.tmpCompsBuf;
     for (let i = 0, j = 4; i < numComps; i++, j += 2) {
       const ci = this.readBits(bitsPerComponent);
@@ -854,11 +825,11 @@ class MeshShading extends BaseShading {
       const f = reader.readFlag();
       const coord = reader.readCoordinate();
       const color = reader.readComponents();
+      // Flags are ignored inside a triangle.
+      if (reader.truncated || (verticesLeft === 0 && f === 3)) {
+        break;
+      }
       if (verticesLeft === 0) {
-        // ignoring flags if we started a triangle
-        if (!(0 <= f && f <= 2)) {
-          throw new FormatError("Unknown type4 flag");
-        }
         switch (f) {
           case 0:
             verticesLeft = 3;
@@ -895,9 +866,14 @@ class MeshShading extends BaseShading {
     while (reader.hasData) {
       const coord = reader.readCoordinate();
       const color = reader.readComponents();
+      if (reader.truncated) {
+        break;
+      }
       ps.push(coords.length);
       coords.push(coord);
       colors.push(color);
+
+      reader.align();
     }
     this.figures.push({
       type: MeshFigureType.LATTICE,
@@ -915,9 +891,7 @@ class MeshShading extends BaseShading {
     const cs = new Int32Array(4); // c00, c30, c03, c33
     while (reader.hasData) {
       const f = reader.readFlag();
-      if (!(0 <= f && f <= 3)) {
-        throw new FormatError("Unknown type6 flag");
-      }
+
       const pi = coords.length;
       for (let i = 0, ii = f !== 0 ? 8 : 12; i < ii; i++) {
         coords.push(reader.readCoordinate());
@@ -925,6 +899,11 @@ class MeshShading extends BaseShading {
       const ci = colors.length;
       for (let i = 0, ii = f !== 0 ? 2 : 4; i < ii; i++) {
         colors.push(reader.readComponents());
+      }
+      if (reader.truncated) {
+        coords.length = pi;
+        colors.length = ci;
+        break;
       }
       let tmp1, tmp2, tmp3, tmp4;
       switch (f) {
@@ -1046,9 +1025,7 @@ class MeshShading extends BaseShading {
     const cs = new Int32Array(4); // c00, c30, c03, c33
     while (reader.hasData) {
       const f = reader.readFlag();
-      if (!(0 <= f && f <= 3)) {
-        throw new FormatError("Unknown type7 flag");
-      }
+
       const pi = coords.length;
       for (let i = 0, ii = f !== 0 ? 12 : 16; i < ii; i++) {
         coords.push(reader.readCoordinate());
@@ -1056,6 +1033,11 @@ class MeshShading extends BaseShading {
       const ci = colors.length;
       for (let i = 0, ii = f !== 0 ? 2 : 4; i < ii; i++) {
         colors.push(reader.readComponents());
+      }
+      if (reader.truncated) {
+        coords.length = pi;
+        colors.length = ci;
+        break;
       }
       let tmp1, tmp2, tmp3, tmp4;
       switch (f) {
