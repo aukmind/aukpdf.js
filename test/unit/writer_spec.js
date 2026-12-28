@@ -21,6 +21,7 @@ import {
   writeValue,
 } from "../../src/core/writer.js";
 import { StringStream } from "../../src/core/stream.js";
+import { XRef } from "../../src/core/xref.js";
 import { XRefMock } from "./test_utils.js";
 
 describe("Writer", function () {
@@ -142,6 +143,39 @@ describe("Writer", function () {
         "%%EOF\n";
 
       expect(data).toEqual(expected);
+    });
+
+    it("should count the offsets from the header", async function () {
+      const junk = "junkjunk\n";
+      const original = "%PDF-1.4\n";
+      const stream = new StringStream(junk + original);
+      stream.pos = junk.length;
+      stream.moveStart();
+
+      for (const useXrefStream of [false, true]) {
+        const changes = new RefMap();
+        changes.put(Ref.get(1, 0), { data: "1 0 obj\n7\nendobj\n" });
+        const data = await incrementalUpdate({
+          originalData: stream.bytes,
+          xrefInfo: { newRef: Ref.get(2, 0), infoMap: new Map() },
+          changes,
+          xref: { stream },
+          useXrefStream,
+        });
+
+        const saved = new StringStream(bytesToString(data));
+        saved.pos = junk.length;
+        saved.moveStart();
+        const xref = new XRef(saved, {});
+        xref.setStartXRef(
+          parseInt(bytesToString(data).split("startxref\n")[1], 10)
+        );
+        xref.readXRef();
+        expect(xref.getEntry(1).offset)
+          .withContext(`useXrefStream: ${useXrefStream}`)
+          .toEqual(original.length);
+        expect(xref.fetch(Ref.get(1, 0))).toEqual(7);
+      }
     });
   });
 

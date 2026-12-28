@@ -580,7 +580,8 @@ async function incrementalUpdate({
   const newXref = getTrailerDict(xrefInfo, changes, useXrefStream);
   const buffer = [];
   const newRefs = await writeChanges(changes, xref, buffer);
-  let baseOffset = originalData.length;
+  // The offsets are relative to the header.
+  let baseOffset = originalData.length - (xref?.stream?.start ?? 0);
   const lastByte = originalData.at(-1);
   if (lastByte !== /* \n */ 0x0a && lastByte !== /* \r */ 0x0d) {
     // Avoid to concatenate %%EOF with an object definition
