@@ -41,6 +41,8 @@ import {
   buildToUnicodeTextPdf,
   buildVerticalTextPdf,
   CMAP_URL,
+  countInflated,
+  countMarker,
   DefaultBinaryDataFactory,
   DefaultFileReaderFactory,
   getCrossOriginHostname,
@@ -112,20 +114,6 @@ describe("api", function () {
     return items
       .map(chunk => (chunk.str ?? "") + (chunk.hasEOL ? "\n" : ""))
       .join("");
-  }
-
-  function countMarker(bytes, marker) {
-    let count = 0;
-    for (let i = 0, ii = bytes.length - marker.length; i <= ii; i++) {
-      let j = 0;
-      while (j < marker.length && bytes[i + j] === marker.charCodeAt(j)) {
-        j++;
-      }
-      if (j === marker.length) {
-        count++;
-      }
-    }
-    return count;
   }
 
   function buildSharedImageResourcePdf() {
@@ -3838,6 +3826,24 @@ describe("api", function () {
         ([, { visible }]) => visible
       );
       expect(printVisibility).toEqual([true, false]);
+
+      await loadingTask.destroy();
+    });
+
+    it("keeps a hidden layer hidden without automatic states", async function () {
+      const loadingTask = getDocument({
+        data: buildSinglePagePdf(
+          undefined,
+          [
+            "<< /Type /OCG /Name (Layer) " +
+              "/Usage << /View << /ViewState /ON >> >> >>",
+          ],
+          "/OCProperties << /OCGs [4 0 R] /D << /OFF [4 0 R] >> >>"
+        ),
+      });
+      const pdfDoc = await loadingTask.promise;
+      const config = await pdfDoc.getOptionalContentConfig();
+      expect(config.getGroup("4R").visible).toBeFalse();
 
       await loadingTask.destroy();
     });
@@ -13657,6 +13663,10 @@ have written that much by now. So, here’s to squashing bugs.`);
           });
           expect(renderTask.isWorkerRendering).toBeTrue();
           await renderTask.promise;
+
+          const { fnArray, argsArray } = renderTask.getOperatorList();
+          const [id] = argsArray[fnArray.indexOf(OPS.paintImageXObject)];
+          expect(pdfPage.objs.get(id).width).toEqual(scale === 1 ? 8 : 64);
         }
         const { data } = canvas
           .getContext("2d")
@@ -13671,9 +13681,10 @@ have written that much by now. So, here’s to squashing bugs.`);
         // The main header claims three decomposition levels, the tile has none.
         const reduced = await renderPage(3, 1, { _imageOutputScale: 1 });
         expect(reduced.widths).toEqual([64]);
-        expect(Array.from(reduced.data.subarray(60 * 72 * 4).slice(4, 8)))
+        // The right half of the image is gray, and the page is white.
+        expect(Array.from(reduced.data.subarray(60 * 72 * 4).slice(24, 28)))
           .withContext("The image must be painted.")
-          .toEqual([255, 255, 255, 255]);
+          .toEqual([100, 100, 100, 255]);
 
         const full = await renderPage(3, 1);
         expect(reduced.data).toEqual(full.data);
@@ -15595,24 +15606,6 @@ small scripts as well as for`);
       return extracted;
     }
 
-    // Object streams are compressed: get the contents of all the streams.
-    async function countInflated(data, marker) {
-      const parts = bytesToString(data).split(">> stream\n");
-      let count = 0;
-      for (let i = 1; i < parts.length; i++) {
-        const dict = parts[i - 1].slice(parts[i - 1].lastIndexOf(" obj\n"));
-        if (dict.includes("/FlateDecode")) {
-          const [stream] = parts[i].split("\nendstream");
-          const inflated = new Blob([stringToBytes(stream)])
-            .stream()
-            .pipeThrough(new DecompressionStream("deflate"));
-          const bytes = await new Response(inflated).bytes();
-          count += countMarker(bytes, marker);
-        }
-      }
-      return count + countMarker(data, marker);
-    }
-
     async function inspect(data, callback) {
       const loadingTask = getDocument({ data: data.slice() });
       try {
@@ -15727,9 +15720,8 @@ small scripts as well as for`);
         ]);
         await loadingTask.destroy();
 
-        const content = bytesToString(data);
-        expect(content).not.toContain("/ByteRange");
-        expect(content).toContain("/SigFlags 1");
+        expect(await countInflated(data, "/ByteRange")).toEqual(0);
+        expect(await countInflated(data, "/SigFlags 1")).toEqual(1);
 
         // The fields and their appearances are kept.
         loadingTask = getDocument({ data });

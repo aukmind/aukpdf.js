@@ -13,7 +13,12 @@
  * limitations under the License.
  */
 
-import { assert, isNodeJS, stringToBytes } from "../../src/shared/util.js";
+import {
+  assert,
+  bytesToString,
+  isNodeJS,
+  stringToBytes,
+} from "../../src/shared/util.js";
 import { Dict, Name, Ref } from "../../src/core/primitives.js";
 import {
   fetchData as fetchDataNode,
@@ -419,6 +424,38 @@ class TestPdfsServer {
   }
 }
 
+function countMarker(bytes, marker) {
+  let count = 0;
+  for (let i = 0, ii = bytes.length - marker.length; i <= ii; i++) {
+    let j = 0;
+    while (j < marker.length && bytes[i + j] === marker.charCodeAt(j)) {
+      j++;
+    }
+    if (j === marker.length) {
+      count++;
+    }
+  }
+  return count;
+}
+
+// Object streams are compressed: get the contents of all the streams.
+async function countInflated(data, marker) {
+  const parts = bytesToString(data).split(">> stream\n");
+  let count = 0;
+  for (let i = 1; i < parts.length; i++) {
+    const dict = parts[i - 1].slice(parts[i - 1].lastIndexOf(" obj\n"));
+    if (dict.includes("/FlateDecode")) {
+      const [stream] = parts[i].split("\nendstream");
+      const inflated = new Blob([stringToBytes(stream)])
+        .stream()
+        .pipeThrough(new DecompressionStream("deflate"));
+      const bytes = await new Response(inflated).bytes();
+      count += countMarker(bytes, marker);
+    }
+  }
+  return count + countMarker(data, marker);
+}
+
 export {
   assemblePdf,
   BoundedXRefMock,
@@ -429,6 +466,8 @@ export {
   buildToUnicodeTextPdf,
   buildVerticalTextPdf,
   CMAP_URL,
+  countInflated,
+  countMarker,
   createIdFactory,
   createSoundDict,
   DefaultBinaryDataFactory,

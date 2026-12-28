@@ -192,7 +192,7 @@ describe("XML", function () {
     new SimpleXMLParser({}).parseFromString(
       `<a>${"<!DOCTYPE a>".repeat(150000)}</a>`
     );
-    expect(performance.now() - start).toBeLessThan(3000);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 
   it("should parse DOCTYPE declarations", function () {

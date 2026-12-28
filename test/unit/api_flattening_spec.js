@@ -25,6 +25,8 @@ import {
   assemblePdf,
   buildGetDocumentParams,
   buildSinglePagePdf,
+  countInflated,
+  countMarker,
   DefaultFileReaderFactory,
   streamObject,
   TEST_PDFS_PATH,
@@ -494,12 +496,14 @@ describe("api flattening", function () {
             : await pdfDoc.extractPages([{ document: null }], null, options);
         await loadingTask.destroy();
 
-        const savedString = bytesToString(data);
-        expect(savedString).not.toContain("Secret");
-        expect(savedString).not.toContain("Private note");
+        for (const text of ["Secret", "Private note"]) {
+          expect(await countInflated(data, text))
+            .withContext(`${method}, ${text}`)
+            .toEqual(0);
+        }
         if (method === "extractPages") {
           // Extraction writes a single revision.
-          expect(savedString.match(/%%EOF/g).length).toEqual(1);
+          expect(countMarker(data, "%%EOF")).toEqual(1);
         }
       }
     });
