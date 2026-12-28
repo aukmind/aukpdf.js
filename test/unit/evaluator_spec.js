@@ -982,6 +982,17 @@ describe("evaluator", function () {
       ]);
     });
 
+    it("should only ignore the soft mask when its content is missing", async function () {
+      for (const smask of [{}, { G: makeDict({}) }]) {
+        const { fnArray, states } = await getGState({
+          LW: 3,
+          SMask: makeDict({ S: Name.get("Luminosity"), ...smask }),
+        });
+        expect(fnArray).toEqual([OPS.setGState]);
+        expect(states).toEqual([["LW", 3]]);
+      }
+    });
+
     it("should close opened saves", async function () {
       const stream = new StringStream("qq");
       const result = await runOperatorListCheck(partialEvaluator, stream);

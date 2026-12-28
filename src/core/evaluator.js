@@ -1282,7 +1282,7 @@ class PartialEvaluator {
             gStateObj.push([key, false]);
             break;
           }
-          if (value instanceof Dict) {
+          if (value instanceof Dict && value.get("G") instanceof BaseStream) {
             isSimpleGState = false;
 
             promise = promise.then(() =>
