@@ -1371,6 +1371,35 @@ describe("XFAFactory", function () {
     expect(await factory.getNumPages()).toEqual(2);
   });
 
+  it("should support the overflow leader of a break element", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a", [50])}</pageSet>
+      <subform name="head" layout="tb">${createDraw("head", 5)}</subform>
+      <subform layout="tb">
+        <break overflowLeader="head"/>
+        ${["1", "2", "3"].map(text => createDraw(text)).join("")}
+      </subform>`);
+
+    expect(await getLayout(factory)).toEqual(["a{head 1 2}", "a{head 3}"]);
+  });
+
+  it("should break the page with an old break element", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      ${createDraw("1")}
+      <subform layout="tb">
+        <break before="pageEven" startNew="1"/>
+        ${createDraw("2")}
+      </subform>
+      <subform layout="tb">
+        <break after="pageOdd" startNew="1"/>
+        ${createDraw("3")}
+      </subform>
+      ${createDraw("4")}`);
+
+    expect(await getLayout(factory)).toEqual(["a{1}", "a{2 3}", "a{4}"]);
+  });
+
   it("should go to the next content area without an overflow target", async () => {
     const factory = createFactory(`
       <pageSet>${createPageArea("a", [50, 50])}</pageSet>

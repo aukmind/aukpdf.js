@@ -417,6 +417,65 @@ function unsetFirstUnsplittable(node) {
   }
 }
 
+function getBreakTargetType(type) {
+  // The parity of the new page isn't supported.
+  return type === "pageEven" || type === "pageOdd" ? "pageArea" : type;
+}
+
+/**
+ * The break element is deprecated, so replace it with breakBefore, breakAfter
+ * and overflow.
+ */
+function replaceBreak(parent) {
+  const { break: oldBreak } = parent;
+  if (!oldBreak) {
+    return;
+  }
+  const append = node => {
+    parent[$appendChild](node);
+    return node;
+  };
+  const startNew = oldBreak.startNew.toString();
+
+  if (oldBreak.after !== "auto" || oldBreak.afterTarget !== "") {
+    parent.breakAfter.push(
+      append(
+        new BreakAfter({
+          targetType: getBreakTargetType(oldBreak.after),
+          target: oldBreak.afterTarget,
+          startNew,
+        })
+      )
+    );
+  }
+
+  if (oldBreak.before !== "auto" || oldBreak.beforeTarget !== "") {
+    parent.breakBefore.push(
+      append(
+        new BreakBefore({
+          targetType: getBreakTargetType(oldBreak.before),
+          target: oldBreak.beforeTarget,
+          startNew,
+        })
+      )
+    );
+  }
+
+  const { overflowTarget, overflowLeader, overflowTrailer } = oldBreak;
+  if (overflowTarget || overflowLeader || overflowTrailer) {
+    parent.overflow = append(
+      new Overflow({
+        target: overflowTarget,
+        leader: overflowLeader,
+        trailer: overflowTrailer,
+      })
+    );
+  }
+
+  parent[$removeChild](oldBreak);
+  parent.break = null;
+}
+
 function handleBreak(node) {
   if (node[$extra]) {
     return false;
@@ -5154,45 +5213,7 @@ class Subform extends XFAObject {
   [$toHTML](availableSpace) {
     setTabIndex(this);
 
-    if (this.break) {
-      // break element is deprecated so plug it on one of its replacement
-      // breakBefore or breakAfter.
-      if (this.break.after !== "auto" || this.break.afterTarget !== "") {
-        const node = new BreakAfter({
-          targetType: this.break.after,
-          target: this.break.afterTarget,
-          startNew: this.break.startNew.toString(),
-        });
-        node[$globalData] = this[$globalData];
-        this[$appendChild](node);
-        this.breakAfter.push(node);
-      }
-
-      if (this.break.before !== "auto" || this.break.beforeTarget !== "") {
-        const node = new BreakBefore({
-          targetType: this.break.before,
-          target: this.break.beforeTarget,
-          startNew: this.break.startNew.toString(),
-        });
-        node[$globalData] = this[$globalData];
-        this[$appendChild](node);
-        this.breakBefore.push(node);
-      }
-
-      if (this.break.overflowTarget !== "") {
-        const node = new Overflow({
-          target: this.break.overflowTarget,
-          leader: this.break.overflowLeader,
-          trailer: this.break.overflowTrailer,
-        });
-        node[$globalData] = this[$globalData];
-        this[$appendChild](node);
-        this.overflow = node;
-      }
-
-      this[$removeChild](this.break);
-      this.break = null;
-    }
+    replaceBreak(this);
 
     if (this.presence === "hidden" || this.presence === "inactive") {
       return HTMLResult.EMPTY;
