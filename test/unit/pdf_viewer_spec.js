@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-import { isNodeJS } from "../../src/shared/util.js";
+import { AnnotationEditorType, isNodeJS } from "../../src/shared/util.js";
 import { PDFPageViewBuffer, PDFViewer } from "../../web/pdf_viewer.js";
 import { ScrollMode, SpreadMode } from "../../web/ui_utils.js";
 import { assemblePdf } from "./test_utils.js";
@@ -477,6 +477,32 @@ describe("PDFViewer", function () {
         return spy.calls.mostRecent().args[2];
       });
       expect(scrollAhead).toEqual([false, true]);
+    });
+
+    it("switches the editing tool when the page is scrolled away", async function () {
+      const { eventBus } = await openViewer({ scale: 3 });
+      await viewer.onePageRendered;
+      const pageView = viewer.getPageView(0);
+      spyOn(pageView, "hasEditableAnnotations").and.returnValue(true);
+      spyOn(pageView, "draw").and.returnValue(new Promise(() => {}));
+
+      const modes = [];
+      eventBus.on("annotationeditormodechanged", ({ mode }) => {
+        modes.push(mode);
+      });
+      const mode = AnnotationEditorType.HIGHLIGHT;
+      viewer.annotationEditorMode = { mode };
+      viewer.update();
+      await new Promise(resolve => {
+        setTimeout(resolve, 50);
+      });
+      expect(modes).not.toContain(mode);
+
+      viewer.currentPageNumber = 5;
+      await new Promise(resolve => {
+        setTimeout(resolve, 500);
+      });
+      expect(modes).toContain(mode);
     });
   });
 

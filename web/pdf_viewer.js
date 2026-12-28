@@ -2960,19 +2960,17 @@ class PDFViewer {
           this.#switchAnnotationEditorModeAC.signal,
         ]);
 
-        eventBus.on(
-          "pagerendered",
-          ({ pageNumber }) => {
-            idsToRefresh.delete(pageNumber);
-            if (idsToRefresh.size === 0) {
-              this.#switchAnnotationEditorModeTimeoutId = setTimeout(
-                updater,
-                0
-              );
-            }
-          },
-          { signal, ...internalOpt }
-        );
+        const listener = ({ pageNumber }) => {
+          idsToRefresh.delete(pageNumber);
+          // The pages which were scrolled past aren't rendered.
+          if (idsToRefresh.isDisjointFrom(this._getVisiblePages().ids)) {
+            this.#cleanupSwitchAnnotationEditorMode();
+            this.#switchAnnotationEditorModeTimeoutId = setTimeout(updater, 0);
+          }
+        };
+        const opts = { signal, ...internalOpt };
+        eventBus.on("pagerendered", listener, opts);
+        eventBus.on("updateviewarea", listener, opts);
         return;
       }
     }
