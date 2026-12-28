@@ -491,8 +491,11 @@ function parseHideAction(action, xref) {
     : null;
 }
 
-function _collectJS(entry, xref, list, parents) {
-  if (!entry) {
+// Entries can be shared, hence the number of paths may grow exponentially.
+const MAX_VISITED_ACTIONS = 10000;
+
+function _collectJS(entry, xref, list, parents, visited) {
+  if (!entry || ++visited.count > MAX_VISITED_ACTIONS) {
     return;
   }
 
@@ -508,7 +511,7 @@ function _collectJS(entry, xref, list, parents) {
   }
   if (Array.isArray(entry)) {
     for (const element of entry) {
-      _collectJS(element, xref, list, parents);
+      _collectJS(element, xref, list, parents, visited);
     }
   } else if (entry instanceof Dict) {
     if (isName(entry.get("S"), "Hide")) {
@@ -532,7 +535,7 @@ function _collectJS(entry, xref, list, parents) {
         list.push(code.trim());
       }
     }
-    _collectJS(entry.getRaw("Next"), xref, list, parents);
+    _collectJS(entry.getRaw("Next"), xref, list, parents, visited);
   }
 
   if (parent) {
@@ -542,7 +545,7 @@ function _collectJS(entry, xref, list, parents) {
 
 function _collectAction(dict, name, xref, actions) {
   const list = [];
-  _collectJS(dict, xref, list, new RefSet());
+  _collectJS(dict, xref, list, new RefSet(), { count: 0 });
   if (list.length) {
     actions.set(name, list);
   }
