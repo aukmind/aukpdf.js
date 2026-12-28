@@ -1565,6 +1565,26 @@ describe("XFAFactory", function () {
     expect(colors).toEqual(["white", undefined, undefined]);
   });
 
+  it("should fill with a stipple", async () => {
+    const getFill = fill => `
+      <subform name="foo" w="50pt" h="20pt">
+        <border><fill>${fill}</fill></border>
+      </subform>`;
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      ${getFill('<color value="1,2,3"/><stipple rate="50"><color value="9,8,7"/></stipple>')}
+      ${getFill('<stipple rate="50"/>')}`);
+
+    const pages = await factory._createPagesHelper();
+    const colors = [0, 1].map(
+      nth =>
+        searchHtmlNode(pages, "xfaName", "foo", true, [nth]).attributes.style[
+          "background-color"
+        ]
+    );
+    expect(colors).toEqual(["#050505", "#808080"]);
+  });
+
   async function getValues(factory) {
     const pages = await factory._createPagesHelper();
     const values = [];

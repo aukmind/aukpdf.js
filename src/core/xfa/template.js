@@ -4917,10 +4917,12 @@ class Stipple extends XFAObject {
 
   [$toStyle](bgColor) {
     const alpha = this.rate / 100;
+    const bg = bgColor?.value || { r: 255, g: 255, b: 255 };
+    const fg = this.color?.value || { r: 0, g: 0, b: 0 };
     return Util.makeHexColor(
-      Math.round(bgColor.value.r * (1 - alpha) + this.value.r * alpha),
-      Math.round(bgColor.value.g * (1 - alpha) + this.value.g * alpha),
-      Math.round(bgColor.value.b * (1 - alpha) + this.value.b * alpha)
+      Math.round(bg.r * (1 - alpha) + fg.r * alpha),
+      Math.round(bg.g * (1 - alpha) + fg.g * alpha),
+      Math.round(bg.b * (1 - alpha) + fg.b * alpha)
     );
   }
 }
