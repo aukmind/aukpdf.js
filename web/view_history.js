@@ -26,30 +26,38 @@ const DEFAULT_VIEW_HISTORY_CACHE_SIZE = 20;
  */
 class ViewHistory {
   constructor(fingerprint, cacheSize = DEFAULT_VIEW_HISTORY_CACHE_SIZE) {
-    this._initializedPromise = this._readFromStorage().then(databaseStr => {
-      const database = JSON.parse(databaseStr || "{}");
-      let index = -1;
-      if (!Array.isArray(database.files)) {
-        database.files = [];
-      } else {
-        while (database.files.length >= cacheSize) {
-          database.files.shift();
-        }
-
-        index = database.files.findIndex(
-          branch => branch.fingerprint === fingerprint
-        );
-      }
-      if (index === -1) {
-        index = database.files.push({ fingerprint }) - 1;
-      }
-      this.file = database.files[index];
-      this.database = database;
+    this.cacheSize = cacheSize;
+    this._initializedPromise = this._readDatabase().then(({ files }) => {
+      this.file = files.find(file => file.fingerprint === fingerprint) ?? {
+        fingerprint,
+      };
     });
   }
 
+  async _readDatabase() {
+    const database = JSON.parse((await this._readFromStorage()) || "{}");
+    if (!Array.isArray(database.files)) {
+      database.files = [];
+    }
+    return database;
+  }
+
   async _writeToStorage() {
-    const databaseStr = JSON.stringify(this.database);
+    // Read it again, since other tabs may have changed it.
+    const database = await this._readDatabase();
+    const { files } = database;
+    const index = files.findIndex(
+      ({ fingerprint }) => fingerprint === this.file.fingerprint
+    );
+    if (index === -1) {
+      while (files.length >= this.cacheSize) {
+        files.shift();
+      }
+      files.push(this.file);
+    } else {
+      files[index] = this.file;
+    }
+    const databaseStr = JSON.stringify(database);
 
     if (typeof PDFJSDev !== "undefined" && PDFJSDev.test("MOZCENTRAL")) {
       sessionStorage.setItem("pdfjs.history", databaseStr);
