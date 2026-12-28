@@ -3426,12 +3426,12 @@ class CanvasGraphics {
   }
 
   _getPattern(opIdx, objId, matrix = null) {
-    const pattern = this.cachedPatterns.getOrInsertComputed(objId, () =>
+    const shading = this.cachedPatterns.getOrInsertComputed(objId, () =>
       getShadingPattern(this.getObject(opIdx, objId))
     );
-    if (matrix) {
-      pattern.matrix = matrix;
-    }
+    // Several patterns can share a shading.
+    const pattern = Object.create(shading);
+    pattern.matrix = matrix;
     return pattern;
   }
 

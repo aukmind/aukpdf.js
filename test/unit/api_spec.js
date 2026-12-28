@@ -11815,6 +11815,17 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(canvases.filter(({ width }) => width > 0)).toEqual([]);
     });
 
+    it("uses the matrix of each pattern with the same shading", async function () {
+      const getPixel = await renderContent(
+        "/Pattern cs /Pattern CS /P1 scn /P2 SCN 10 w 10 20 80 60 re B",
+        "/Pattern << /P1 << /PatternType 2 /Shading 5 0 R >> " +
+          "/P2 << /PatternType 2 /Shading 5 0 R /Matrix [1 0 0 1 40 0] >> >>",
+        [`<< ${RED_THEN_BLUE} >>`]
+      );
+      expect(getPixel(70, 50)).withContext("fill").toEqual([0, 0, 255]);
+      expect(getPixel(70, 20)).withContext("stroke").toEqual([255, 0, 0]);
+    });
+
     describe("mesh shadings", function () {
       const mesh = (vertices, entries = "") =>
         streamObject(
