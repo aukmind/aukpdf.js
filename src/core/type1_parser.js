@@ -13,11 +13,11 @@
  * limitations under the License.
  */
 
+import { Util, warn } from "../shared/util.js";
 import { getEncoding } from "./encodings.js";
 import { isWhiteSpace } from "./core_utils.js";
 import { Stream } from "./stream.js";
 import { toHexDigit } from "./parser.js";
-import { warn } from "../shared/util.js";
 
 // Hinting is currently disabled due to unknown problems on windows
 // in tracemonkey and various other pdfs with type1 fonts.
@@ -815,6 +815,8 @@ class Type1Parser {
     let startDataLength = 0;
     let startDataIsHex = false;
     let foundStartData = false;
+    let inFDArray = false;
+    let fontMatrix, fdFontMatrix;
     const previousTokens = [];
 
     function rememberToken(value) {
@@ -853,7 +855,15 @@ class Type1Parser {
       rememberToken(token);
       switch (token) {
         case "FontMatrix":
-          properties.fontMatrix = this.readNumberArray();
+          const matrix = this.readNumberArray();
+          if (inFDArray) {
+            fdFontMatrix ||= matrix;
+          } else {
+            fontMatrix = matrix;
+          }
+          break;
+        case "FDArray":
+          inFDArray = true;
           break;
         case "FontBBox":
           const fontBBox = this.readNumberArray();
@@ -923,6 +933,12 @@ class Type1Parser {
       gdBytes > 4
     ) {
       return null;
+    }
+
+    if (fontMatrix && fdFontMatrix) {
+      properties.fontMatrix = Util.transform(fontMatrix, fdFontMatrix);
+    } else if (fontMatrix || fdFontMatrix) {
+      properties.fontMatrix = fontMatrix || fdFontMatrix;
     }
 
     // After "StartData", currentChar is the single separator byte (typically

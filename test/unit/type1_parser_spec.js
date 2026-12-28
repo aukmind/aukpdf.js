@@ -363,6 +363,30 @@ describe("Type1Parser", function () {
     expect(program.charstrings[2].width).toEqual(250);
   });
 
+  it("combines the font matrices of a CID-keyed Type 1 font", function () {
+    const parse = header => {
+      const binary = Uint8Array.of(2, 7, 0x8b, 0xf8, 0x88, 0x0d, 0x0e);
+      const stream = createCidKeyedFontStream({ binary, cidCount: 1, header });
+      const props = {};
+      new Type1Parser(
+        stream,
+        false,
+        SEAC_ANALYSIS_ENABLED
+      ).extractCidKeyedFontProgram(props);
+      return props.fontMatrix;
+    };
+    const small = "/FontMatrix [0.001 0 0 0.001 0 0] def\n",
+      identity = "/FontMatrix [1 0 0 1 0 0] def\n",
+      fdArray = "/FDArray 1 array\n";
+    const expected = [0.001, 0, 0, 0.001, 0, 0];
+
+    expect(parse(small + fdArray + identity)).toEqual(expected);
+    expect(parse(identity + fdArray + small)).toEqual(expected);
+    expect(parse(small + fdArray)).toEqual(expected);
+    // Only the first font dictionary is used.
+    expect(parse(fdArray + small + small)).toEqual(expected);
+  });
+
   it("rejects CID-keyed Type 1 fonts with multiple FD indices", function () {
     const binary = Uint8Array.of(
       // CIDMap: CID 0 selects FD index 1, which is unsupported.
