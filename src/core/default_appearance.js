@@ -405,7 +405,15 @@ class FakeUnicodeFont {
     };
   }
 
-  createAppearance(text, rect, rotation, fontSize, bgColor, strokeAlpha) {
+  createAppearance(
+    text,
+    rect,
+    rotation,
+    fontSize,
+    fontColor,
+    strokeAlpha,
+    backgroundColor
+  ) {
     const ctx = this._createContext();
     const lines = [];
     let maxWidth = -Infinity;
@@ -451,14 +459,7 @@ class FakeUnicodeFont {
     const buffer = [
       "q",
       `0 0 ${numberToString(w)} ${numberToString(h)} re W n`,
-      `BT`,
-      `1 0 0 1 0 ${numberToString(h + lineDescent)} Tm 0 Tc ${getPdfColor(
-        bgColor,
-        /* isFill */ true
-      )}`,
-      `/${this.fontName.name} ${numberToString(newFontSize)} Tf`,
     ];
-
     const { resources } = this;
     strokeAlpha =
       typeof strokeAlpha === "number" && strokeAlpha >= 0 && strokeAlpha <= 1
@@ -475,6 +476,21 @@ class FakeUnicodeFont {
       extGState.set("R0", r0);
       resources.set("ExtGState", extGState);
     }
+
+    if (backgroundColor) {
+      buffer.push(
+        `${getPdfColor(backgroundColor, /* isFill */ true)}`,
+        `0 0 ${numberToString(w)} ${numberToString(h)} re f`
+      );
+    }
+    buffer.push(
+      `BT`,
+      `1 0 0 1 0 ${numberToString(h + lineDescent)} Tm 0 Tc ${getPdfColor(
+        fontColor,
+        /* isFill */ true
+      )}`,
+      `/${this.fontName.name} ${numberToString(newFontSize)} Tf`
+    );
 
     const vShift = numberToString(lineHeight);
     for (const line of lines) {

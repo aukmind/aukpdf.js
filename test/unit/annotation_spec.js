@@ -7250,6 +7250,32 @@ describe("annotation", function () {
       );
     });
 
+    it("should keep the background of a FreeText annotation (issue 18220)", async function () {
+      const xref = (partialEvaluator.xref = new XRefMock());
+      const changes = new RefMap();
+      await AnnotationFactory.saveNewAnnotations(
+        partialEvaluator,
+        xref,
+        new WorkerTask("test FreeText background"),
+        [
+          {
+            annotationType: AnnotationEditorType.FREETEXT,
+            rect: [12, 34, 56, 78],
+            rotation: 0,
+            fontSize: 10,
+            color: [0, 0, 0],
+            backgroundColor: [255, 255, 0],
+            value: "Hello",
+          },
+        ],
+        null,
+        changes
+      );
+      const data = await writeChanges(changes, xref);
+      expect(data[0].data).toContain("/C [1 1 0]");
+      expect(data[2].data).toContain("1 1 0 rg\n12 34 44 44 re f\nBT\n0 g\n");
+    });
+
     it("should render an added FreeText annotation for printing", async function () {
       partialEvaluator.xref = new XRefMock();
       const task = new WorkerTask("test FreeText printing");

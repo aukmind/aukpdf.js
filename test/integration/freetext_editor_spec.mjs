@@ -4561,3 +4561,37 @@ describe("Direction of a FreeText", () => {
     );
   });
 });
+
+describe("FreeText with a background", () => {
+  it("must keep it when the text is edited (issue 18220)", async () => {
+    await withPages(
+      "issue18220.pdf",
+      ".annotationEditorLayer",
+      async (browserName, page) => {
+        await switchToFreeText(page);
+        const editorSelector = getEditorSelector(0);
+        await page.waitForSelector(editorSelector);
+        const getBackground = selector =>
+          page.$eval(selector, el => getComputedStyle(el).backgroundColor);
+        expect(await getBackground(`${editorSelector} .internal`))
+          .withContext(`In ${browserName}`)
+          .toEqual("rgb(255, 255, 0)");
+
+        await page.click(editorSelector, { count: 2 });
+        await page.waitForSelector(`${editorSelector} .overlay:not(.enabled)`);
+        await kbGoToEnd(page);
+        await page.keyboard.type(" you");
+        await commit(page);
+        await waitForSerialized(page, 1);
+        expect((await getFirstSerialized(page)).backgroundColor)
+          .withContext(`In ${browserName}`)
+          .toEqual([255, 255, 0]);
+
+        await switchToFreeText(page, /* disable = */ true);
+        expect(await getBackground(".freeTextAnnotation .annotationContent"))
+          .withContext(`In ${browserName}`)
+          .toEqual("rgb(255, 255, 0)");
+      }
+    );
+  });
+});

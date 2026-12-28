@@ -4948,6 +4948,10 @@ class FreeTextAnnotation extends MarkupAnnotation {
     this.data.isEditable = !this.data.noHTML;
     // We want to be able to add mouse listeners to the annotation.
     this.data.noHTML = false;
+    const backgroundColor = (this.data.backgroundColor = this._getRgbColor(
+      params.dict.getArray("C"),
+      null
+    ));
 
     const { xref } = params;
     this._hasAppearance = !!this.appearance;
@@ -4981,7 +4985,8 @@ class FreeTextAnnotation extends MarkupAnnotation {
           this.rotation,
           fontSize,
           fontColor,
-          strokeAlpha
+          strokeAlpha,
+          backgroundColor
         );
         this._streams.push(this.appearance);
       } else {
@@ -5009,6 +5014,7 @@ class FreeTextAnnotation extends MarkupAnnotation {
   static createNewDict(annotation, xref, { apRef, ap }) {
     const {
       appearanceChanged,
+      backgroundColor,
       color,
       date,
       fontSize,
@@ -5036,6 +5042,9 @@ class FreeTextAnnotation extends MarkupAnnotation {
     freetext.setIfDefined("Contents", stringToAsciiOrUTF16BE(value));
     freetext.setIfNotExists("F", 4);
     freetext.setIfNotExists("Border", [0, 0, 0]);
+    if (backgroundColor) {
+      freetext.setIfNotExists("C", getPdfColorArray(backgroundColor));
+    }
     freetext.setIfNumber("Rotate", rotation);
     freetext.setIfDefined("T", stringToAsciiOrUTF16BE(user));
 
@@ -5100,8 +5109,15 @@ class FreeTextAnnotation extends MarkupAnnotation {
     xref,
     { evaluator, getFontRef, isRTL, task }
   ) {
-    const { appearanceRef, color, fontSize, rect, rotation, value } =
-      annotation;
+    const {
+      appearanceRef,
+      backgroundColor,
+      color,
+      fontSize,
+      rect,
+      rotation,
+      value,
+    } = annotation;
     // Print RTL FreeText as whole lines with FakeUnicodeFont so the canvas
     // handles bidi layout, even for text that Helvetica can encode.
     if (
@@ -5192,10 +5208,18 @@ class FreeTextAnnotation extends MarkupAnnotation {
       "q",
       `${matrix.join(" ")} 0 0 cm`,
       `${clipBox.join(" ")} re W n`,
+    ];
+    if (backgroundColor) {
+      buffer.push(
+        `${getPdfColor(backgroundColor, /* isFill */ true)}`,
+        `${clipBox.join(" ")} re f`
+      );
+    }
+    buffer.push(
       `BT`,
       `${getPdfColor(color, /* isFill */ true)}`,
-      `0 Tc /Helv ${numberToString(newFontSize)} Tf`,
-    ];
+      `0 Tc /Helv ${numberToString(newFontSize)} Tf`
+    );
     if (hscale < vscale) {
       buffer.push(`${numberToString((100 * hscale) / vscale)} Tz`);
     }

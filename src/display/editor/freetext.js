@@ -35,6 +35,8 @@ const EOL_PATTERN = /\r\n?|\n/g;
  * Basic text editor in order to create a FreeTex annotation.
  */
 class FreeTextEditor extends AnnotationEditor {
+  #backgroundColor = null;
+
   #content = "";
 
   #editorDivId = `${this.id}-editor`;
@@ -712,14 +714,15 @@ class FreeTextEditor extends AnnotationEditor {
     this.editorDiv.setAttribute("id", this.#editorDivId);
     this.editorDiv.setAttribute("data-l10n-id", "pdfjs-free-text2");
     this.editorDiv.setAttribute("data-l10n-attrs", "default-content");
+    this.editorDiv.dir = "auto";
     this.enableEditing();
 
-    this.editorDiv.dir = "auto";
     this.editorDiv.contentEditable = true;
 
     const { style } = this.editorDiv;
     style.fontSize = `calc(${this.#fontSize}px * var(--total-scale-factor))`;
     style.color = this.color;
+    this.#setBackground(this.editorDiv);
 
     this.div.append(this.editorDiv);
 
@@ -961,6 +964,7 @@ class FreeTextEditor extends AnnotationEditor {
       const {
         data: {
           defaultAppearanceData: { fontSize, fontColor },
+          backgroundColor,
           rect,
           rotation,
           id,
@@ -986,6 +990,7 @@ class FreeTextEditor extends AnnotationEditor {
       initialData = data = {
         annotationType: AnnotationEditorType.FREETEXT,
         color: Array.from(fontColor),
+        backgroundColor: backgroundColor && Array.from(backgroundColor),
         fontSize,
         value: FreeTextEditor.#serializeContent(textContent.join("\n")),
         position: textPosition,
@@ -1007,6 +1012,7 @@ class FreeTextEditor extends AnnotationEditor {
     const editor = await super.deserialize(data, parent, uiManager);
     editor.#fontSize = data.fontSize;
     editor.color = Util.makeHexColor(...data.color);
+    editor.#backgroundColor = data.backgroundColor;
     editor.#content = FreeTextEditor.#deserializeContent(data.value);
     editor._initialData = initialData;
     if (data.comment) {
@@ -1034,6 +1040,7 @@ class FreeTextEditor extends AnnotationEditor {
     );
     const serialized = Object.assign(super.serialize(isForCopying), {
       color,
+      backgroundColor: this.#backgroundColor,
       fontSize: this.#fontSize,
       value: FreeTextEditor.#serializeContent(this.#content),
     });
@@ -1077,6 +1084,12 @@ class FreeTextEditor extends AnnotationEditor {
     return serialized;
   }
 
+  #setBackground({ style }) {
+    if (this.#backgroundColor) {
+      style.backgroundColor = Util.makeHexColor(...this.#backgroundColor);
+    }
+  }
+
   /** @inheritdoc */
   renderAnnotationElement(annotation) {
     const content = super.renderAnnotationElement(annotation);
@@ -1087,6 +1100,7 @@ class FreeTextEditor extends AnnotationEditor {
     style.fontSize = `calc(${this.#fontSize}px * var(--total-scale-factor))`;
     style.color = this.color;
 
+    this.#setBackground(content);
     content.dir = "auto";
     content.replaceChildren();
     for (const line of this.#content.split("\n")) {
