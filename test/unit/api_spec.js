@@ -288,6 +288,45 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    it("asks again for what failed to load", async function () {
+      if (isNodeJS) {
+        pending("The Fetch API isn't used in Node.js.");
+      }
+      const originalFetch = globalThis.fetch;
+      let isOffline = false;
+      spyOn(globalThis, "fetch").and.callFake((...args) =>
+        isOffline
+          ? Promise.reject(new TypeError("Simulated network error"))
+          : originalFetch(...args)
+      );
+      const loadingTask = getDocument({
+        url: TestPdfsServer.resolveURL("tracemonkey.pdf"),
+        rangeChunkSize: 4096,
+        disableStream: true,
+        disableAutoFetch: true,
+        useWorkerFetch: false,
+      });
+      const pdfDoc = await loadingTask.promise;
+
+      isOffline = true;
+      await expectAsync(pdfDoc.getPage(10)).toBeRejected();
+
+      isOffline = false;
+      expect((await pdfDoc.getPage(10)).pageNumber).toEqual(10);
+
+      const { messageHandler } = pdfDoc._transport;
+      const sendSpy = spyOn(messageHandler, "sendWithPromise");
+      sendSpy.and.rejectWith(new Error("Simulated error"));
+      await expectAsync(pdfDoc.getMetadata()).toBeRejected();
+      await expectAsync(pdfDoc.hasJSActions()).toBeRejected();
+
+      sendSpy.and.callThrough();
+      expect((await pdfDoc.getMetadata()).info.PDFFormatVersion).toEqual("1.4");
+      expect(await pdfDoc.hasJSActions()).toBeFalse();
+
+      await loadingTask.destroy();
+    });
+
     it("creates pdf doc from URL", async function () {
       const loadingTask = getDocument(basicApiGetDocumentParams);
       expect(loadingTask).toBeInstanceOf(PDFDocumentLoadingTask);

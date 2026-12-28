@@ -1922,9 +1922,14 @@ class PDFDocument {
     } else {
       promise = catalog.getPageDict(pageIndex);
     }
-    promise = promise.then(([pageDict, ref]) =>
-      this.#createPage(pageIndex, pageDict, ref)
-    );
+    promise = promise
+      .then(([pageDict, ref]) => this.#createPage(pageIndex, pageDict, ref))
+      .catch(reason => {
+        if (this.#pagePromises.get(pageIndex) === promise) {
+          this.#pagePromises.delete(pageIndex); // Allow another try.
+        }
+        throw reason;
+      });
 
     this.#pagePromises.set(pageIndex, promise);
     return promise;

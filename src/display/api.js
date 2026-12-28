@@ -2663,9 +2663,14 @@ class WorkerTransport {
     });
   }
 
-  #cacheSimpleMethod(name, data = null) {
+  #cacheSimpleMethod(name, transform = null) {
     return this.#methodPromises.getOrInsertComputed(name, () =>
-      this.messageHandler.sendWithPromise(name, data)
+      this.messageHandler
+        .sendWithPromise(name, null)
+        .then(transform, reason => {
+          this.#methodPromises.delete(name); // Allow another try.
+          throw reason;
+        })
     );
   }
 
@@ -3225,9 +3230,16 @@ class WorkerTransport {
     if (cached?.pageId === pageId) {
       return cached.promise;
     }
-    const promise = this.messageHandler
+    const entry = { pageId, promise: null };
+    entry.promise = this.messageHandler
       .sendWithPromise("GetPage", {
         pageIndex: newPageIndex,
+      })
+      .catch(reason => {
+        if (this.#pagePromises.get(pageIndex) === entry) {
+          this.#pagePromises.delete(pageIndex); // Allow another try.
+        }
+        throw reason;
       })
       .then(pageInfo => {
         if (this.destroyed) {
@@ -3247,8 +3259,8 @@ class WorkerTransport {
         this.#pageCache.set(page._id, page);
         return page;
       });
-    this.#pagePromises.set(pageIndex, { pageId, promise });
-    return promise;
+    this.#pagePromises.set(pageIndex, entry);
+    return entry.promise;
   }
 
   async getPageIndex(ref) {
@@ -3429,17 +3441,13 @@ class WorkerTransport {
   }
 
   getMetadata() {
-    const name = "GetMetadata";
-
-    return this.#methodPromises.getOrInsertComputed(name, () =>
-      this.messageHandler.sendWithPromise(name, null).then(results => ({
-        info: results[0],
-        metadata: results[1] ? new Metadata(results[1]) : null,
-        contentDispositionFilename: this.#fullReader?.filename ?? null,
-        contentLength: this.#fullReader?.contentLength ?? null,
-        hasStructTree: results[2],
-      }))
-    );
+    return this.#cacheSimpleMethod("GetMetadata", results => ({
+      info: results[0],
+      metadata: results[1] ? new Metadata(results[1]) : null,
+      contentDispositionFilename: this.#fullReader?.filename ?? null,
+      contentLength: this.#fullReader?.contentLength ?? null,
+      hasStructTree: results[2],
+    }));
   }
 
   getMarkInfo() {
