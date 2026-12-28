@@ -413,7 +413,7 @@ class AlternateCS extends ColorSpace {
     const baseNumComps = base.numComps;
     const usesZeroToOneRange = base.usesZeroToOneRange;
     const isPassthrough =
-      (base.isPassthrough(8) || !usesZeroToOneRange) && alpha01 === 0;
+      !usesZeroToOneRange || (base.isPassthrough(8) && alpha01 === 0);
     let pos = isPassthrough ? destOffset : 0;
     const baseBuf = isPassthrough
       ? dest
@@ -435,7 +435,7 @@ class AlternateCS extends ColorSpace {
         }
       } else {
         base.getRgbItem(tinted, 0, baseBuf, pos);
-        pos += baseNumComps;
+        pos += 3 + alpha01;
       }
     }
 

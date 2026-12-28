@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+import { AlternateCS, ColorSpace, LabCS } from "../../src/core/colorspace.js";
 import { Dict, Name, Ref } from "../../src/core/primitives.js";
 import { FunctionType, PDFFunctionFactory } from "../../src/core/function.js";
 import {
@@ -20,7 +21,6 @@ import {
   LocalColorSpaceCache,
 } from "../../src/core/image_utils.js";
 import { Stream, StringStream } from "../../src/core/stream.js";
-import { ColorSpace } from "../../src/core/colorspace.js";
 import { ColorSpaceUtils } from "../../src/core/colorspace_utils.js";
 import { XRefMock } from "./test_utils.js";
 
@@ -963,6 +963,28 @@ describe("colorspace", function () {
       expect(colorSpace.isPassthrough(8)).toBeFalse();
       expect(colorSpace.isDefaultDecode([0, 1])).toBeTrue();
       expect(testDest).toEqual(expectedDest);
+    });
+
+    it("should convert to RGBA with a Lab base", function () {
+      const lab = new LabCS([1, 1, 1], [0, 0, 0], [-100, 100, -100, 100]);
+      const colorSpace = new AlternateCS(1, lab, (src, srcOffset, dest) => {
+        const tint = src[srcOffset];
+        dest.set([100 - 50 * tint, 60 * tint, 0]);
+      });
+      const src = new Uint8Array([0, 128, 255]);
+      const rgb = new Uint8ClampedArray(3 * 3);
+      const rgba = new Uint8ClampedArray(3 * 4).fill(7);
+      colorSpace.getRgbBuffer(src, 0, 3, rgb, 0, 8, /* alpha01 = */ 0);
+      colorSpace.getRgbBuffer(src, 0, 3, rgba, 0, 8, /* alpha01 = */ 1);
+
+      expect(rgba).toEqual(
+        // prettier-ignore
+        new Uint8ClampedArray([
+          ...rgb.subarray(0, 3), 7,
+          ...rgb.subarray(3, 6), 7,
+          ...rgb.subarray(6, 9), 7,
+        ])
+      );
     });
 
     it("should handle a sampled function with a degenerate Domain", async function () {
