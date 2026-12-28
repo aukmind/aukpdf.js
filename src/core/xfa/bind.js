@@ -486,9 +486,7 @@ class Binder {
     let baseClone;
     if (matches.length > 1) {
       // Clone before binding to avoid bad state.
-      baseClone = formNode[$clone]();
-      baseClone[$removeChild](baseClone.occur);
-      baseClone.occur = null;
+      baseClone = this._cloneWithoutOccur(formNode);
     }
 
     this._bindValue(formNode, matches[0], picture);
@@ -515,6 +513,40 @@ class Binder {
     }
   }
 
+  _cloneWithoutOccur(formNode) {
+    const clone = formNode[$clone]();
+    clone[$removeChild](clone.occur);
+    clone.occur = null;
+    return clone;
+  }
+
+  _limitCreated(count) {
+    if (this.createdCount + count > MAX_CREATED_NODES) {
+      warn("XFA - Too many occurrences to create.");
+      count = MAX_CREATED_NODES - this.createdCount;
+    }
+    this.createdCount += Math.max(count, 0);
+    return count;
+  }
+
+  /**
+   * Add the occurrences which are required even if there is no data for them.
+   */
+  _addMissingOccurrences(formNode, baseClone, count, min, dataNode, copies) {
+    const missing = this._limitCreated(min - count);
+    const parent = formNode[$getParent]();
+    const pos = parent[$indexOf](formNode) + count;
+    for (let i = 0; i < missing; i++) {
+      const clone = baseClone[$clone]();
+      copies.add(clone);
+      parent[formNode[$nodeName]].push(clone);
+      parent[$insertAt](pos + i, clone);
+      if (this._isConsumeData()) {
+        this._setAndBind(clone, dataNode);
+      }
+    }
+  }
+
   _createOccurrences(formNode) {
     if (!this.emptyMerge) {
       return;
@@ -532,26 +564,14 @@ class Binder {
       return;
     }
 
-    let currentNumber;
-    if (formNode.name) {
-      currentNumber = parent[name].children.filter(
-        e => e.name === formNode.name
-      ).length;
-    } else {
-      currentNumber = parent[name].children.length;
-    }
+    const currentNumber = parent[name].children.filter(
+      e => e.name === formNode.name
+    ).length;
 
     const pos = parent[$indexOf](formNode) + 1;
-    let ii = occur.initial - currentNumber;
-    if (this.createdCount + ii > MAX_CREATED_NODES) {
-      warn("XFA - Too many occurrences to create.");
-      ii = MAX_CREATED_NODES - this.createdCount;
-    }
+    const ii = this._limitCreated(occur.initial - currentNumber);
     if (ii > 0) {
-      this.createdCount += ii;
-      const nodeClone = formNode[$clone]();
-      nodeClone[$removeChild](nodeClone.occur);
-      nodeClone.occur = null;
+      const nodeClone = this._cloneWithoutOccur(formNode);
       parent[name].push(nodeClone);
       parent[$insertAt](pos, nodeClone);
 
@@ -579,6 +599,27 @@ class Binder {
       this._choose(formNode, dataNode);
     }
     this._bindElement(formNode, dataNode);
+  }
+
+  _getDataAttributes(formNode) {
+    // An empty group would be read as a value the next time.
+    const type = formNode[$hasSettableValue]() ? "" : "dataGroup";
+    return { [$nsAttributes]: { xfa: { dataNode: type } } };
+  }
+
+  /**
+   * Bind a node to the data node which has been created for it.
+   */
+  _bindCreated(formNode, data) {
+    formNode[$data] = data;
+    this._setAndBind(formNode, data);
+    // The data have priority over the default value the next time.
+    const value = formNode.ui?.imageEdit
+      ? formNode.value?.image?.[$content]
+      : formNode.value?.[$text]();
+    if (value) {
+      data[$setValue]({ value });
+    }
   }
 
   /**
@@ -619,22 +660,32 @@ class Binder {
    */
   _bindUnbound(formNode, dataNode, copies, uselessNodes) {
     const max = (this._isConsumeData() && formNode.occur?.max) || 1;
+    const min = this.emptyMerge ? 1 : (formNode.occur?.min ?? 1);
     const parent = formNode[$getParent]();
     const pos = parent[$indexOf](formNode);
     let baseClone;
-    if (max !== 1) {
-      baseClone = formNode[$clone]();
-      baseClone[$removeChild](baseClone.occur);
-      baseClone.occur = null;
+    if (max !== 1 || min > 1) {
+      baseClone = this._cloneWithoutOccur(formNode);
     }
 
     for (let i = 1, node = formNode; ; i++) {
       const count = this.consumedCount;
       this._setAndBind(node, dataNode);
-      if (count === this.consumedCount && i > 1) {
+      const isUseless = count === this.consumedCount && i > 1;
+      if (isUseless) {
         uselessNodes.push(node);
       }
       if (count === this.consumedCount || i === max) {
+        if (min > 1) {
+          this._addMissingOccurrences(
+            formNode,
+            baseClone,
+            isUseless ? i - 1 : i,
+            min,
+            dataNode,
+            copies
+          );
+        }
         break;
       }
       node = baseClone[$clone]();
@@ -711,6 +762,9 @@ class Binder {
       }
 
       const [min, max] = this._getOccurInfo(child);
+      const baseClone =
+        min > 1 && !this.emptyMerge ? this._cloneWithoutOccur(child) : null;
+      let created = null;
 
       if (ref) {
         // Don't use a cache for searching: nodes can change during binding.
@@ -725,21 +779,21 @@ class Binder {
           // Nothing found: we must create some nodes in data in order
           // to have something to match with the given expression.
           // See http://citeseerx.ist.psu.edu/viewdoc/download?doi=10.1.1.364.2157&rep=rep1&type=pdf#page=199
-          match = createDataNode(this.data, dataNode, ref);
-          if (!match) {
+          created = createDataNode(
+            this.data,
+            dataNode,
+            ref,
+            this._getDataAttributes(child)
+          );
+          if (!created) {
             // For example if the node contains a .(...) then it isn't
             // findable.
             // TODO: remove this when .(...) is implemented.
             continue;
           }
           if (this._isConsumeData()) {
-            match[$consumed] = true;
+            created[$consumed] = true;
           }
-
-          // Don't bind the value in newly created node because it's empty.
-          child[$data] = match;
-          this._setAndBind(child, match);
-          continue;
         } else {
           if (this._isConsumeData()) {
             // Filter out consumed nodes.
@@ -788,8 +842,10 @@ class Binder {
             child.name,
             /* allTransparent = */ false,
             /* skipConsumed = */ this.emptyMerge
-          ).next().value;
-          if (!match) {
+          )
+            .take(baseClone ? min : 1)
+            .toArray();
+          if (match.length === 0) {
             // If there is no match (no data) and `min === 0` then
             // the container is entirely excluded.
             // https://www.pdfa.org/norm-refs/XFA-3_3.pdf#G12.1428332
@@ -803,33 +859,37 @@ class Binder {
               dataNode[$namespaceId] === NS_DATASETS
                 ? -1
                 : dataNode[$namespaceId];
-            // An empty group would be read as a value the next time.
-            const type = child[$hasSettableValue]() ? "" : "dataGroup";
-            match = child[$data] = new XmlObject(nsId, child.name, {
-              [$nsAttributes]: { xfa: { dataNode: type } },
-            });
-            if (this.emptyMerge) {
-              match[$consumed] = true;
-            }
-            dataNode[$appendChild](match);
-
-            // Don't bind the value in newly created node because it's empty.
-            this._setAndBind(child, match);
-            continue;
+            created = new XmlObject(
+              nsId,
+              child.name,
+              this._getDataAttributes(child)
+            );
+            dataNode[$appendChild](created);
           }
           if (this.emptyMerge) {
-            match[$consumed] = true;
+            (created || match[0])[$consumed] = true;
           }
-          match = [match];
         }
       }
 
-      if (match) {
+      if (created) {
+        this._bindCreated(child, created);
+      } else if (match) {
         this._bindOccurrences(child, match, picture);
       } else if (min > 0) {
         this._setAndBind(child, dataNode);
       } else {
         uselessNodes.push(child);
+      }
+      if (baseClone) {
+        this._addMissingOccurrences(
+          child,
+          baseClone,
+          created ? 1 : (match?.length ?? 1),
+          min,
+          dataNode,
+          copies
+        );
       }
     }
 

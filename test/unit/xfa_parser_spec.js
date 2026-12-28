@@ -766,6 +766,43 @@ describe("XFAParser", function () {
         expect(items.children.map(item => item[$text]())).toEqual(["1"]);
       }
     });
+
+    it("should have the minimum number of occurrences", function () {
+      const occur = 'min="3" max="5"';
+      const rows = getData("<r><s><b>1</b></s><s><b>2</b></s></r>");
+      for (const attributes of ["", matchTemplate]) {
+        expect(bind(getRows(occur), rows, attributes).getValues("r.s[*].b"))
+          .withContext(attributes)
+          .toEqual(["1", "2", ""]);
+        expect(
+          bind(getRows(occur), getData("<r><y/></r>"), attributes).getValues(
+            "r.s[*].b"
+          )
+        )
+          .withContext(attributes)
+          .toEqual(["", "", ""]);
+      }
+
+      const { form } = bind(
+        `<subform><occur ${occur}/><field name="b"/></subform>`,
+        getData("<r><b>1</b></r>")
+      );
+      expect(form.subform.children[0][$getChildren]("subform").length).toEqual(
+        3
+      );
+      expect(
+        bind(getRows('min="999999"'), rows).getValues("r.s[*]").length
+      ).toEqual(10002);
+    });
+
+    it("should only count the unnamed subforms for an unnamed one", function () {
+      const { form } = bind(
+        '<subform><occur initial="3"/></subform><subform name="A"/><subform name="B"/>'
+      );
+      expect(
+        form.subform.children[0].subform.children.map(({ name }) => name).sort()
+      ).toEqual(["", "", "", "A", "B"]);
+    });
   });
 
   describe("Search in XFA", function () {
@@ -1090,6 +1127,7 @@ describe("XFAParser", function () {
                 children: [],
               },
               {
+                $content: "foobar",
                 $name: "D",
                 attributes: {},
                 children: [],
@@ -1148,6 +1186,7 @@ describe("XFAParser", function () {
                 children: [],
               },
               {
+                $content: "foobar",
                 $name: "D",
                 $ns: -1,
                 attributes: {},

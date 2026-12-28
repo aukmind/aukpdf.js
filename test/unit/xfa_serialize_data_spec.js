@@ -223,6 +223,43 @@ describe("Data serializer", function () {
     expect(parse(saved).field[$text]()).toEqual("foo");
   });
 
+  it("should find the same form again when nothing was edited", function () {
+    const image = "iVBORw0KGgo=";
+    const parse = datasets => {
+      const root = new XFAParser().parse(`
+<?xml version="1.0"?>
+<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">
+  <template xmlns="http://www.xfa.org/schema/xfa-template/3.3">
+    <subform name="root" mergeMode="matchTemplate">
+      <field name="A"><value><text>foo</text></value></field>
+      <field name="B"><bind match="dataRef" ref="$.x.y"/><value><integer>12</integer></value></field>
+      <field name="C"><ui><imageEdit/></ui><value><image>${image}</image></value></field>
+      <field name="D"><value><exData contentType="text/html"><![CDATA[plain]]></exData></value></field>
+      <subform name="E"><bind match="dataRef" ref="$.g"/><subform name="F"><occur min="0"/></subform></subform>
+    </subform>
+  </template>
+  ${datasets}
+</xdp:xdp>`);
+      const binder = new Binder(root);
+      const form = binder.bind();
+      const get = path => searchNode(form, form, `root.${path}`)?.[0];
+      const saved = new DataHandler(root, binder.getData()).serialize(
+        new Map()
+      );
+      return { get, saved };
+    };
+
+    const { saved } = parse(
+      '<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"><xfa:data><root><z/></root></xfa:data></xfa:datasets>'
+    );
+    const { get, saved: savedAgain } = parse(saved);
+    expect(get("A")[$text]()).toEqual("foo");
+    expect(get("B")[$text]()).toEqual("12");
+    expect(get("C").value.image[$text]()).toEqual(image);
+    expect(get("E.F")).toBeUndefined();
+    expect(savedAgain).toEqual(saved);
+  });
+
   it("should save the value of a field whose data node is missing", function () {
     const parse = datasets => {
       const root = new XFAParser().parse(`

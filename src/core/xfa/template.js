@@ -6376,7 +6376,7 @@ class Value extends XFAObject {
     if (this.exData) {
       return typeof this.exData[$content] === "string"
         ? this.exData[$content].trim()
-        : this.exData[$content][$text]().trim();
+        : (this.exData[$content]?.[$text]() ?? "").trim();
     }
     for (const name of Object.getOwnPropertyNames(this)) {
       if (name === "image") {
