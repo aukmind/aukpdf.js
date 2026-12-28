@@ -335,6 +335,8 @@ class FlateStream extends DecodeStream {
 
     if (hdr === 0) {
       // uncompressed block
+      // Give back the whole bytes that `getCode` read ahead.
+      str.pos -= this.codeSize >> 3;
       const header = str.getBytes(4);
       if (header.length < 4) {
         throw new FormatError("Bad block header in flate stream");

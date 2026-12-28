@@ -145,6 +145,20 @@ describe("stream", function () {
       expect(flate.getString()).toEqual("ab");
     });
 
+    it("should decode a stored block after a short end-of-block code", function () {
+      // The end-of-block code has 2 bits, the longest code 14.
+      const flate = new FlateStream(
+        new Stream(
+          new Uint8Array([
+            120, 1, 4, 224, 129, 129, 36, 73, 146, 36, 73, 192, 70, 162, 230,
+            145, 213, 179, 7, 193, 63, 254, 120, 48, 129, 2, 11, 0, 244, 255,
+            72, 69, 76, 76, 79, 32, 87, 79, 82, 76, 68, 36, 86, 4, 98,
+          ])
+        )
+      );
+      expect(flate.getString()).toEqual("AAAAAHELLO WORLD");
+    });
+
     it("should decode a truncated stream after native decompression fails", async function () {
       const flate = new FlateStream(new Stream(input.subarray(0, 110)));
       const decoded = stringToBytes(expected.substring(0, 107));
