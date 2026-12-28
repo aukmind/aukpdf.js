@@ -1873,9 +1873,15 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
         for (const sibling of this._getElementsByName(element.name, id)) {
           if (sibling.domElement) {
             sibling.domElement.value = displayValue;
+            sibling.domElement.dispatchEvent(new Event("updatefromsibling"));
           }
           storage.setValue(sibling.id, { value });
         }
+        elementData.formattedValue = null;
+      });
+
+      element.addEventListener("updatefromsibling", () => {
+        this.container.classList.add("sandboxModified");
         elementData.formattedValue = null;
       });
 
@@ -1887,6 +1893,7 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
 
       element.addEventListener("resetform", event => {
         const defaultValue = this._toDisplayValue(this.data.defaultFieldValue);
+        this.container.classList.add("sandboxModified");
         element.value = elementData.userValue = defaultValue;
         elementData.formattedValue = null;
       });
@@ -2233,6 +2240,7 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
           "blur",
           "resetform",
           "updatefromsandbox",
+          "updatefromsibling",
         ]) {
           element.addEventListener(evt, callback);
         }

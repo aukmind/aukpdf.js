@@ -281,5 +281,42 @@ describe("AnnotationLayer", function () {
       div.querySelector(".pushButton").click();
       expect(isPrevented).toBeFalse();
     });
+
+    it("updates the siblings of a field, and hides the outdated canvases", async function () {
+      const data = await openPage(
+        [
+          "<< /FT /Tx /T (a) /V (123) /DV (1) /Q 1 /MaxLen 10 /Ff 16777216 " +
+            "/Kids [5 0 R 6 0 R] >>",
+          getWidget("/Parent 4 0 R"),
+          getWidget("/Parent 4 0 R", 40),
+        ],
+        { fields: "4 0 R" }
+      );
+      for (const annotation of data.annotations) {
+        annotation.hasOwnCanvas = true;
+        annotation.textContent = ["123"];
+      }
+      await renderLayer(data);
+      const [input, sibling] = [getElement("5R"), getElement("6R")];
+      const isModified = ({ parentElement: { classList } }) =>
+        classList.contains("sandboxModified");
+      const getOffset = ({ style }) => style.getPropertyValue("--comb-offset");
+      expect(getOffset(sibling)).toEqual("3");
+
+      input.value = "123456";
+      input.dispatchEvent(new Event("input"));
+      expect(isModified(sibling)).toBeTrue();
+      expect(getOffset(sibling)).toEqual("2");
+      sibling.dispatchEvent(new Event("blur"));
+      expect(sibling.value).toEqual("123456");
+
+      pageDiv.replaceChildren();
+      await renderLayer(data);
+      const other = getElement("5R");
+      expect(isModified(other)).toBeFalse();
+      other.dispatchEvent(new Event("resetform"));
+      expect(other.value).toEqual("1");
+      expect(isModified(other)).toBeTrue();
+    });
   });
 });
