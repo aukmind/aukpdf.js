@@ -3305,9 +3305,13 @@ class PartialEvaluator {
       // CIDSystemInfo helps to match CID to glyphs
       const cidSystemInfo = dict.get("CIDSystemInfo");
       if (cidSystemInfo instanceof Dict && !properties.cidSystemInfo) {
+        const getString = key => {
+          const value = cidSystemInfo.get(key);
+          return typeof value === "string" ? stringToPDFString(value) : null;
+        };
         properties.cidSystemInfo = {
-          registry: stringToPDFString(cidSystemInfo.get("Registry")),
-          ordering: stringToPDFString(cidSystemInfo.get("Ordering")),
+          registry: getString("Registry"),
+          ordering: getString("Ordering"),
           supplement: cidSystemInfo.get("Supplement"),
         };
       }
@@ -3342,7 +3346,10 @@ class PartialEvaluator {
           baseEncodingName instanceof Name ? baseEncodingName.name : null;
         // Load the differences between the base and original
         if (encoding.has("Differences")) {
-          const diffEncoding = encoding.get("Differences");
+          let diffEncoding = encoding.get("Differences");
+          if (!Array.isArray(diffEncoding)) {
+            diffEncoding = [diffEncoding];
+          }
           let index = 0;
           for (const entry of diffEncoding) {
             const data = xref.fetchIfRef(entry);
@@ -3351,9 +3358,12 @@ class PartialEvaluator {
             } else if (data instanceof Name) {
               differences.set(index++, data.name);
             } else {
-              throw new FormatError(
-                `Invalid entry in 'Differences' array: ${data}`
-              );
+              const msg = `Invalid entry in 'Differences' array: ${data}`;
+
+              if (!this.options.ignoreErrors) {
+                throw new FormatError(msg);
+              }
+              warn(msg);
             }
           }
         }
@@ -3664,16 +3674,13 @@ class PartialEvaluator {
     if (typeof PDFJSDev === "undefined" || PDFJSDev.test("TESTING")) {
       assert(properties.composite, "Must be a composite font.");
     }
+    // Only these collections have a UCS2 CMap, and some PDFs don't include the
+    // CIDSystemInfo dictionary (fixes issue 17689), hence the `?'.
     if (
-      (properties.cMap.builtInCMap &&
-        !(properties.cMap instanceof IdentityCMap)) ||
-      // The font is supposed to have a CIDSystemInfo dictionary, but some
-      // PDFs don't include it (fixes issue 17689), hence the `?'.
-      (properties.cidSystemInfo?.registry === "Adobe" &&
-        (properties.cidSystemInfo.ordering === "GB1" ||
-          properties.cidSystemInfo.ordering === "CNS1" ||
-          properties.cidSystemInfo.ordering === "Japan1" ||
-          properties.cidSystemInfo.ordering === "Korea1"))
+      properties.cidSystemInfo?.registry === "Adobe" &&
+      ["GB1", "CNS1", "Japan1", "Korea1"].includes(
+        properties.cidSystemInfo.ordering
+      )
     ) {
       // Then:
       // a) Map the character code to a character identifier (CID) according
@@ -3719,21 +3726,7 @@ class PartialEvaluator {
   }
 
   async readToUnicode(cmapObj) {
-    if (!cmapObj) {
-      return null;
-    }
-    if (cmapObj instanceof Name) {
-      const cmap = await CMapFactory.create({
-        encoding: cmapObj,
-        fetchBuiltInCMap: this._fetchBuiltInCMapBound,
-        useCMap: null,
-      });
-
-      return cmap instanceof IdentityCMap
-        ? new IdentityToUnicodeMap(0, 0xffff)
-        : new ToUnicodeMap(cmap.getMap());
-    }
-    if (cmapObj instanceof BaseStream) {
+    if (cmapObj instanceof Name || cmapObj instanceof BaseStream) {
       try {
         const cmap = await CMapFactory.create({
           encoding: cmapObj,
@@ -3743,6 +3736,9 @@ class PartialEvaluator {
 
         if (cmap instanceof IdentityCMap) {
           return new IdentityToUnicodeMap(0, 0xffff);
+        }
+        if (cmapObj instanceof Name) {
+          return new ToUnicodeMap(cmap.getMap());
         }
         const map = new CharCodeMap();
         // Convert UTF-16BE

@@ -644,6 +644,38 @@ describe("evaluator", function () {
       expect(font1.loadedName).not.toEqual(font2.loadedName);
     });
 
+    it("should show text despite invalid font entries", async function () {
+      const cidFont = (encoding, cidSystemInfo) =>
+        buildPdfWithFont("BT /F1 10 Tf 20 20 Td <00410042> Tj ET", [
+          `<< /Type /Font /Subtype /Type0 /BaseFont /Test /Encoding ${encoding} ` +
+            "/DescendantFonts [6 0 R] >>",
+          "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Test " +
+            `${cidSystemInfo} /FontDescriptor << /Type /FontDescriptor ` +
+            "/FontName /Test /Flags 4 >> >>",
+        ]);
+      const simpleFont = fontEntries =>
+        buildTextPdf("BT /F1 10 Tf 20 20 Td (AB) Tj ET", { fontEntries });
+
+      for (const data of [
+        cidFont("/Identity-H", "/CIDSystemInfo << /Registry (Adobe) >>"),
+        cidFont("/Identity-H", "/CIDSystemInfo << /Ordering (Identity) >>"),
+        cidFont("/UniJIS-UTF16-H", ""),
+        simpleFont("/ToUnicode /Identity"),
+        simpleFont("/Encoding << /Differences [65 /A true /B] >>"),
+        simpleFont("/Encoding << /Differences 5 >>"),
+      ]) {
+        const loadingTask = getDocument({
+          data,
+          cMapUrl: CMAP_URL,
+          standardFontDataUrl: STANDARD_FONT_DATA_URL,
+        });
+        const page = await (await loadingTask.promise).getPage(1);
+        const { items } = await page.getTextContent();
+        expect(items.map(({ str }) => str).join("")).toEqual("AB");
+        await loadingTask.destroy();
+      }
+    });
+
     it("should make Type3 text depend on the images of its glyphs", async function () {
       const image = new Stream(new Uint8Array(400));
       image.dict = makeDict({
