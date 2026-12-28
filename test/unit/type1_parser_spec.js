@@ -605,6 +605,32 @@ describe("Type1Parser", function () {
       return cff.topDict.privateDict;
     }
 
+    it("skips all the whitespace after a header of unknown length", function () {
+      for (let length = 2040; length <= 2050; length++) {
+        const header = HEADER.replace("\n", "\n".repeat(length)).slice(-length);
+        const font = createFont(["%!", header, "\r\n", encryptProgram()], 10);
+        expect(font.numGlyphs).withContext(length).toEqual(3);
+      }
+    });
+
+    it("joins the binary segments of a PFB file", function () {
+      const segment = (type, data) => [
+        Uint8Array.of(0x80, type, data.length, data.length >> 8, 0, 0),
+        data,
+      ];
+      const program = encryptProgram();
+      const font = createFont([
+        ...segment(1, HEADER + "\n"),
+        ...segment(2, program.subarray(0, 90)),
+        ...segment(2, program.subarray(90, 100)),
+        ...segment(2, program.subarray(100)),
+        ...segment(1, "cleartomark"),
+      ]);
+      expect(font.charstrings.map(c => c.charstring)).toEqual(
+        repeat([[189, 139, 22, 149, 6, 14]], 2)
+      );
+    });
+
     it("ignores the invalid entries of the Private dictionary", function () {
       const program = encryptProgram(
         "/StdHW [] def /StdVW [80] def /StemSnapH [x 20] def " +

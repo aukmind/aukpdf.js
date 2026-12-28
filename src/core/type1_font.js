@@ -106,6 +106,10 @@ function getHeaderBlock(stream, suggestedLength) {
     stream.pos += block.length; // Update the stream position.
 
     if (block.found) {
+      // The whitespace can go on in the next block.
+      while (isWhiteSpace(stream.peekByte())) {
+        stream.skip();
+      }
       actualLength = stream.pos - streamStartPos;
       break;
     }
@@ -125,16 +129,16 @@ function getHeaderBlock(stream, suggestedLength) {
   };
 }
 
-function getEexecBlock(stream, suggestedLength) {
-  // We should ideally parse the eexec block to ensure that `suggestedLength`
+function getEexecBlock(stream) {
+  // We should ideally parse the eexec block to ensure that `Length2`
   // is correct, so we don't truncate the block data if it's too small.
   // However, this would also require checking if the fixed-content portion
   // exists (using the 'Length3' property), and ensuring that it's valid.
   //
-  // Given that `suggestedLength` almost always is correct, all the validation
+  // Given that `Length2` almost always is correct, all the validation
   // would require a great deal of unnecessary parsing for most fonts.
   // To save time, we always fetch the entire stream instead, which also avoid
-  // issues if `suggestedLength` is huge (see comment in `getHeaderBlock`).
+  // issues if `Length2` is huge (see comment in `getHeaderBlock`).
   //
   // NOTE: This means that the function can include the fixed-content portion
   // in the returned eexec block. In practice this does *not* seem to matter,
@@ -147,6 +151,36 @@ function getEexecBlock(stream, suggestedLength) {
     stream: new Stream(eexecBytes),
     length: eexecBytes.length,
   };
+}
+
+const PFB_HEADER_SIZE = 6;
+
+function readPfbSegmentLength(stream) {
+  const header = stream.getBytes(PFB_HEADER_SIZE);
+  return (
+    ((header[5] << 24) | (header[4] << 16) | (header[3] << 8) | header[2]) >>> 0
+  );
+}
+
+// The binary data of a PFB file can be split in several segments.
+function joinPfbBinarySegments(stream) {
+  const segments = [];
+  let nextHeader;
+  do {
+    segments.push(stream.getBytes(readPfbSegmentLength(stream)));
+    nextHeader = stream.peekBytes(2);
+  } while (nextHeader[0] === 0x80 && nextHeader[1] === 0x02);
+  segments.push(stream.getBytes());
+
+  const data = new Uint8Array(
+    segments.reduce((length, segment) => length + segment.length, 0)
+  );
+  let pos = 0;
+  for (const segment of segments) {
+    data.set(segment, pos);
+    pos += segment.length;
+  }
+  return new Stream(data);
 }
 
 // Detects the CID-keyed Type 1 format (Adobe TechNote 5014, CIDFontType 0).
@@ -197,20 +231,13 @@ class Type1Font {
 
   #parseType1(file, properties) {
     // Some bad generators embed pfb file as is, we have to strip 6-byte header.
-    // Also, length1 and length2 might be off by 6 bytes as well.
+    // Also, length1 might be off by 6 bytes as well.
     // http://www.math.ubc.ca/~cass/piscript/type1.pdf
-    const PFB_HEADER_SIZE = 6;
     let headerBlockLength = properties.length1;
-    let eexecBlockLength = properties.length2;
-    let pfbHeader = file.peekBytes(PFB_HEADER_SIZE);
+    const pfbHeader = file.peekBytes(2);
     const pfbHeaderPresent = pfbHeader[0] === 0x80 && pfbHeader[1] === 0x01;
     if (pfbHeaderPresent) {
-      file.skip(PFB_HEADER_SIZE);
-      headerBlockLength =
-        (pfbHeader[5] << 24) |
-        (pfbHeader[4] << 16) |
-        (pfbHeader[3] << 8) |
-        pfbHeader[2];
+      headerBlockLength = readPfbSegmentLength(file);
     }
 
     const headerBlock = getHeaderBlock(file, headerBlockLength);
@@ -221,16 +248,9 @@ class Type1Font {
     );
     headerBlockParser.extractFontHeader(properties);
 
-    if (pfbHeaderPresent) {
-      pfbHeader = file.getBytes(PFB_HEADER_SIZE);
-      eexecBlockLength =
-        (pfbHeader[5] << 24) |
-        (pfbHeader[4] << 16) |
-        (pfbHeader[3] << 8) |
-        pfbHeader[2];
-    }
-
-    const eexecBlock = getEexecBlock(file, eexecBlockLength);
+    const eexecBlock = getEexecBlock(
+      pfbHeaderPresent ? joinPfbBinarySegments(file) : file
+    );
     const eexecBlockParser = new Type1Parser(
       eexecBlock.stream,
       true,
