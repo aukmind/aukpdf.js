@@ -23,7 +23,7 @@ import { createPromiseCapability, PasswordResponses } from "pdfjs-lib";
  * @property {HTMLParagraphElement} label - Label containing instructions for
  *                                          entering the password.
  * @property {HTMLInputElement} input - Input field for entering the password.
- * @property {HTMLInputElement} showCheckbox - Checkbox to show the password.
+ * @property {HTMLInputElement} [showCheckbox] - Checkbox to show the password.
  * @property {HTMLButtonElement} submitButton - Button for submitting the
  *                                              password.
  * @property {HTMLButtonElement} cancelButton - Button for cancelling password
@@ -56,7 +56,7 @@ class PasswordPrompt {
     // Attach the event listeners.
     this.submitButton.addEventListener("click", this.#verify.bind(this));
     this.cancelButton.addEventListener("click", this.close.bind(this));
-    this.showCheckbox.addEventListener("change", this.#updateType.bind(this));
+    this.showCheckbox?.addEventListener("change", this.#updateType.bind(this));
     this.input.addEventListener("keydown", e => {
       if (e.keyCode === /* Enter = */ 13) {
         this.#verify();
@@ -97,7 +97,7 @@ class PasswordPrompt {
   }
 
   #updateType() {
-    this.input.type = this.showCheckbox.checked ? "text" : "password";
+    this.input.type = this.showCheckbox?.checked ? "text" : "password";
   }
 
   #verify() {
@@ -118,7 +118,9 @@ class PasswordPrompt {
     }
     this.close();
     this.input.value = "";
-    this.showCheckbox.checked = false;
+    if (this.showCheckbox) {
+      this.showCheckbox.checked = false;
+    }
     this.#updateType();
 
     this.#updateCallback(password);
