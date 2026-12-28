@@ -1057,6 +1057,31 @@ describe("Ink Editor", () => {
     });
   });
 
+  describe("Mode changes", () => {
+    it("must end with the last requested tool", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          const mode = await page.evaluate(async () => {
+            const uiManager =
+              window.PDFViewerApplication.pdfViewer._layerProperties
+                .annotationEditorUIManager;
+            await Promise.all([
+              uiManager.updateMode(15),
+              uiManager.updateMode(9),
+              uiManager.updateMode(15),
+            ]);
+            return uiManager.getMode();
+          });
+          expect(mode)
+            .withContext(`In ${browserName}`)
+            .toEqual(AnnotationEditorType.INK);
+        }
+      );
+    });
+  });
+
   describe("Undo deletion popup has the expected behaviour", () => {
     let pages;
     const editorSelector = getEditorSelector(0);

@@ -865,6 +865,8 @@ class AnnotationEditorUIManager {
     hasSelectedText: false,
   };
 
+  #requestedMode = AnnotationEditorType.NONE;
+
   #translation = [0, 0];
 
   #translationTimeoutId = null;
@@ -2254,19 +2256,42 @@ class AnnotationEditorUIManager {
     mustEnterInEditMode = false,
     editComment = false
   ) {
-    if (this.#mode === mode) {
-      return;
-    }
-
-    if (this.#updateModeCapability) {
+    this.#requestedMode = mode;
+    while (this.#updateModeCapability) {
       await this.#updateModeCapability.promise;
-      if (!this.#updateModeCapability) {
-        // This ui manager has been destroyed.
+      if (this.#requestedMode !== mode) {
+        // Another mode has been requested in the meantime.
         return;
       }
     }
+    if (this.#mode === mode || !this._signal) {
+      return;
+    }
 
-    this.#updateModeCapability = createPromiseCapability();
+    const capability = (this.#updateModeCapability = createPromiseCapability());
+    try {
+      await this.#switchMode(
+        mode,
+        editId,
+        isFromUser,
+        isFromKeyboard,
+        mustEnterInEditMode,
+        editComment
+      );
+    } finally {
+      capability.resolve();
+      this.#updateModeCapability = null;
+    }
+  }
+
+  async #switchMode(
+    mode,
+    editId,
+    isFromUser,
+    isFromKeyboard,
+    mustEnterInEditMode,
+    editComment
+  ) {
     this.#currentDrawingSession?.commitOrRemove();
 
     if (this.#mode === AnnotationEditorType.POPUP) {
@@ -2284,8 +2309,6 @@ class AnnotationEditorUIManager {
 
       this._editorUndoBar?.hide();
       this.toggleComment(/* editor = */ null);
-
-      this.#updateModeCapability.resolve();
       return;
     }
 
@@ -2385,8 +2408,6 @@ class AnnotationEditorUIManager {
       if (isFromKeyboard) {
         this.addNewEditorFromKeyboard();
       }
-
-      this.#updateModeCapability.resolve();
       return;
     }
 
@@ -2404,8 +2425,6 @@ class AnnotationEditorUIManager {
         editor.unselect();
       }
     }
-
-    this.#updateModeCapability.resolve();
   }
 
   addNewEditorFromKeyboard() {

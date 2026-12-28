@@ -1092,6 +1092,85 @@ describe("Comment", () => {
     });
   });
 
+  describe("Comments and pages", () => {
+
+    // A highlight without any popup on the first page, a drawing with a comment
+    // on the second one and a highlight with a comment on the last one.
+    const openPdf = page =>
+      page.evaluate(async () => {
+        const quad = "/Rect [100 700 200 720] /C [1 1 0] /F 4";
+        const quadPoints = "/QuadPoints [100 720 200 720 100 700 200 700]";
+        const objects = [
+          "<< /Type /Catalog /Pages 2 0 R >>",
+          "<< /Type /Pages /Count 6 /MediaBox [0 0 600 800] " +
+            "/Kids [3 0 R 4 0 R 5 0 R 6 0 R 7 0 R 8 0 R] >>",
+          "<< /Type /Page /Parent 2 0 R /Annots [9 0 R] >>",
+          "<< /Type /Page /Parent 2 0 R /Annots [10 0 R 11 0 R] >>",
+          "<< /Type /Page /Parent 2 0 R >>",
+          "<< /Type /Page /Parent 2 0 R >>",
+          "<< /Type /Page /Parent 2 0 R >>",
+          "<< /Type /Page /Parent 2 0 R /Annots [12 0 R 13 0 R] >>",
+          `<< /Type /Annot /Subtype /Highlight ${quad} ${quadPoints} ` +
+            "/Contents (No popup) >>",
+          `<< /Type /Annot /Subtype /Ink ${quad} /Popup 11 0 R ` +
+            "/InkList [[110 705 190 715]] /Contents (Drawing) >>",
+          "<< /Type /Annot /Subtype /Popup /Parent 10 0 R " +
+            "/Rect [200 700 300 800] >>",
+          `<< /Type /Annot /Subtype /Highlight ${quad} ${quadPoints} ` +
+            "/Contents (Last page) /Popup 13 0 R >>",
+          "<< /Type /Annot /Subtype /Popup /Parent 12 0 R " +
+            "/Rect [200 700 300 800] >>",
+        ];
+        const pdf =
+          "%PDF-1.7\n" +
+          objects.map((obj, i) => `${i + 1} 0 obj\n${obj}\nendobj\n`).join("") +
+          `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\n%%EOF\n`;
+        const app = window.PDFViewerApplication;
+        const { promise, resolve } = Promise.withResolvers();
+        app.eventBus.on("annotationeditorlayerrendered", resolve, {
+          once: true,
+        });
+        await app.open({ data: new TextEncoder().encode(pdf) });
+        await promise;
+      });
+
+    const withComments = callback =>
+      withPages(
+        "empty.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await openPdf(page);
+          await callback(browserName, page);
+        },
+        { zoom: "page-fit", options: { enableComment: true } }
+      );
+
+    it("must be possible to use the other tools after an error", async () => {
+      await withComments(async (browserName, page) => {
+        const modes = await page.evaluate(async () => {
+          const { pdfDocument, pdfViewer } = window.PDFViewerApplication;
+          const uiManager =
+            pdfViewer._layerProperties.annotationEditorUIManager;
+          pdfDocument.getAnnotationsByType = async () => {
+            throw new Error("Failed");
+          };
+          const results = [];
+          await uiManager.updateMode(16).catch(() => results.push("failed"));
+          await Promise.race([
+            uiManager.updateMode(15).then(() => results.push("done")),
+            new Promise(resolve => {
+              setTimeout(resolve, 1000);
+            }),
+          ]);
+          return [...results, uiManager.getMode()];
+        });
+        expect(modes)
+          .withContext(`In ${browserName}`)
+          .toEqual(["failed", "done", 15]);
+      });
+    });
+  });
+
   describe("Edit a comment of a non-editable annotation (issue 22208)", () => {
     const itemSelector = "#editorCommentsSidebarList li:first-child";
     const popupSelector = "#commentPopup";
