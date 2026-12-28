@@ -22,7 +22,7 @@ describe("XFAFactory", function () {
   function searchHtmlNode(root, name, value, byAttributes = false, nth = [0]) {
     if (
       (!byAttributes && root[name] === value) ||
-      (byAttributes && root.attributes?.[name] === value)
+      (byAttributes && root.attributes?.[name]?.toString() === value)
     ) {
       if (nth[0]-- === 0) {
         return root;
@@ -1301,6 +1301,40 @@ describe("XFAFactory", function () {
       );
       expect(attributes.style.borderRadius).toEqual(radius);
       expect(children[0].attributes.style.fill).toEqual("transparent");
+    }
+  });
+
+  it("should draw the cells of a comb field", async () => {
+    const field = (comb, extra = "") => `
+      <field w="100pt" h="10pt">
+        <ui><textEdit>
+          <border hand="right">
+            <edge thickness="1pt"><color value="255,0,0"/></edge>
+          </border>
+          <comb ${comb}/>
+        </textEdit></ui>${extra}
+      </field>`;
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      ${field('numberOfCells="7"')}
+      ${field("", '<value><text maxChars="14">foo</text></value>')}`);
+
+    const pages = await factory._createPagesHelper();
+    for (const [nth, cells] of [7, 14].entries()) {
+      const { attributes, children } = searchHtmlNode(
+        pages,
+        "class",
+        "xfaCombContainer",
+        true,
+        [nth]
+      );
+      expect(attributes.style.borderColor).toContain("#ff0000");
+      expect(attributes.style.backgroundImage).toContain("#ff0000 1px");
+      expect(attributes.style.backgroundSize).toContain(`100% / ${cells}`);
+      expect(children[0].attributes.maxLength).toEqual(cells);
+      expect(children[0].attributes.style.letterSpacing).toEqual(
+        `calc(100cqw / ${cells} - 1ch)`
+      );
     }
   });
 });

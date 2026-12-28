@@ -219,6 +219,39 @@
   padding-inline: 2px;
 }
 
+.xfaCombContainer {
+  --xfa-comb-background: var(--xfa-unfocused-field-background);
+
+  container-type: inline-size;
+  flex: 1 1 auto;
+  width: 100%;
+  overflow: clip;
+
+  &:has(:required) {
+    outline: 1.5px solid red;
+  }
+
+  &:focus-within {
+    --xfa-comb-background: none;
+
+    outline: var(--xfa-focus-outline);
+    outline-offset: -1px;
+  }
+}
+
+:is(.xfaNonInteractive, .xfaDisabled, .xfaReadOnly) .xfaCombContainer {
+  --xfa-comb-background: none;
+}
+
+.xfaTextfield.xfaComb {
+  /* It's wider than the cells in order to not scroll when they're all used. */
+  width: 200%;
+  font-family: monospace;
+  text-align: left;
+  background: none;
+  outline: none;
+}
+
 :is(.xfaTop, .xfaBottom) > :is(.xfaTextfield, .xfaSelect) {
   flex: 0 1 auto;
 }
@@ -325,6 +358,10 @@
 }
 
 @media print {
+  .xfaCombContainer {
+    --xfa-comb-background: none;
+  }
+
   .xfaTextfield,
   .xfaSelect {
     background: transparent;

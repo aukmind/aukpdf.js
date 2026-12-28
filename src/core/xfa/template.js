@@ -196,6 +196,37 @@ function _setValue(templateNode, value) {
   templateNode.value[$setValue](value);
 }
 
+function createComb({ border, comb }, maxChars, input) {
+  const { attributes } = input;
+  const cells = comb.numberOfCells || maxChars || 1;
+  // The lines between the cells look like the bottom edge of the border.
+  const edges = border?.edge.children || [];
+  const edge = edges[2] || edges.at(-1) || new Edge({});
+  const { width, color } = edge[$toStyle]();
+  const line = `${edge.presence === "visible" ? color : "transparent"} ${width}`;
+
+  const container = {
+    name: "div",
+    attributes: {
+      class: ["xfaCombContainer"],
+      style: {
+        ...attributes.style,
+        backgroundImage: `linear-gradient(to left, ${line}, transparent ${width}), var(--xfa-comb-background)`,
+        backgroundSize: `calc(100% / ${cells}) 100%, auto`,
+      },
+    },
+    children: [input],
+  };
+
+  attributes.class.push("xfaComb");
+  attributes.maxLength ||= cells;
+  attributes.style = {
+    letterSpacing: `calc(100cqw / ${cells} - 1ch)`,
+    paddingLeft: `calc((100cqw / ${cells} - 1ch) / 2)`,
+  };
+  return container;
+}
+
 // A SVG shape can't be filled with a CSS gradient, but the svg element can.
 function moveGradientToSvg(shapeStyle, svgStyle, borderRadius) {
   if (shapeStyle.fill.includes("gradient(")) {
@@ -3041,6 +3072,16 @@ class Field extends XFAObject {
       } else {
         ui.children[0].attributes.style.height = "100%";
       }
+    }
+
+    const edit =
+      this.ui.textEdit || this.ui.numericEdit || this.ui.dateTimeEdit;
+    if (edit?.comb && ui.children[0].name === "input") {
+      ui.children[0] = createComb(
+        edit,
+        this.value?.text?.maxChars,
+        ui.children[0]
+      );
     }
 
     if (aElement) {
