@@ -582,7 +582,7 @@ describe("XFAParser", function () {
           `<subform><draw><value><exData contentType="text/html"><![CDATA[${content}]]></exData></value></draw></subform>`
         );
         const [draw] = root.template.subform.children[0].draw.children;
-        expect(draw.value.exData[$text]()).toBeNull();
+        expect(draw.value.exData[$text]()).toEqual("");
       }
     });
 
