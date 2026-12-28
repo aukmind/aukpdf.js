@@ -197,5 +197,29 @@ describe("AnnotationLayer", function () {
       await renderLayer(data, { annotationStorage });
       expect(getElement("4R").value).toEqual("new");
     });
+
+    it("keeps the popups when links are added", async function () {
+      const data = await openPage([
+        getHighlight([10, 10, 30, 30], "/Popup 5 0 R"),
+        "<< /Type /Annot /Subtype /Popup /Rect [70 70 90 90] /Parent 4 0 R >>",
+        getHighlight([50, 50, 70, 70]),
+      ]);
+      const layer = await renderLayer(data);
+      await layer.addLinkAnnotations([
+        {
+          annotationType: AnnotationType.LINK,
+          id: "link",
+          rect: [80, 10, 90, 20],
+          rotation: 0,
+          url: "https://example.com/",
+        },
+      ]);
+      expect(pageDiv.querySelectorAll(".popupAnnotation").length).toEqual(2);
+
+      for (const element of pageDiv.querySelectorAll(".highlightAnnotation")) {
+        element.dispatchEvent(new Event("pointerenter"));
+      }
+      expect(pageDiv.querySelectorAll(".popup").length).toEqual(2);
+    });
   });
 });

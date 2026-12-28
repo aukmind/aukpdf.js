@@ -4827,6 +4827,8 @@ class AnnotationLayer {
 
   #elements = [];
 
+  #popups = [];
+
   #hasAriaAttributesFromStructTree = false;
 
   zIndex = 0;
@@ -4951,10 +4953,8 @@ class AnnotationLayer {
       }
     }
 
-    await this.#addElementsToDOM();
-
     for (const data of popupAnnotations) {
-      const elements = (elementParams.elements = popupToElements.get(data.id));
+      elementParams.elements = popupToElements.get(data.id);
       elementParams.data = data;
       const element = AnnotationElementFactory.create(elementParams);
       if (!element.isRenderable) {
@@ -4965,8 +4965,10 @@ class AnnotationLayer {
       if (data.hidden) {
         rendered.style.visibility = "hidden";
       }
-      elements.at(-1).container.after(rendered);
+      this.#popups.push(element);
     }
+
+    await this.#addElementsToDOM();
 
     this.#setAnnotationCanvasMap();
     this.#forwardPointerEvents();
@@ -5137,8 +5139,16 @@ class AnnotationLayer {
           element.extraPopupElement?.popup || element.popup
         )?.renderCommentButton();
       } else if (element.extraPopupElement) {
-        fragment.append(element.extraPopupElement.render());
+        const { extraPopupElement } = element;
+        fragment.append(
+          extraPopupElement.popup
+            ? extraPopupElement.container
+            : extraPopupElement.render()
+        );
       }
+    }
+    for (const { container, elements } of this.#popups) {
+      elements.at(-1).container.after(container);
     }
     this.div.append(fragment);
     if (this._commentManager) {
@@ -5216,6 +5226,7 @@ class AnnotationLayer {
       );
     }
     this.#elements.length = 0;
+    this.#popups.length = 0;
     this.#editableAnnotations.clear();
     this.div.replaceChildren();
   }
