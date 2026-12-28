@@ -2193,18 +2193,22 @@ class PDFEditor {
     await this.#setAcroFormDefaultResources(allDocumentData);
     const newFields = this.fields;
     for (const documentData of allDocumentData) {
-      let fields = documentData.acroForm?.get("Fields") || null;
-      if (!fields && documentData.fieldToParent.size > 0) {
-        fields = this.#fixFields(
-          documentData.fieldToParent,
-          documentData.document.xref
-        );
+      const { acroForm, document, fieldToParent } = documentData;
+      if (fieldToParent.size === 0) {
+        continue;
       }
-      if (Array.isArray(fields) && fields.length > 0) {
-        this.currentDocument = documentData;
-        await this.#cloneFields(newFields, fields);
-        this.currentDocument = null;
+      const fields = acroForm?.get("Fields");
+      const processed = new RefSet();
+      this.currentDocument = documentData;
+      if (Array.isArray(fields)) {
+        await this.#cloneFields(newFields, fields, processed);
       }
+      await this.#cloneFields(
+        newFields,
+        this.#fixFields(fieldToParent, document.xref, processed),
+        processed
+      );
+      this.currentDocument = null;
     }
     this.#setAcroFormCalculationOrder(allDocumentData);
   }
@@ -2442,17 +2446,21 @@ class PDFEditor {
   }
 
   /**
-   * If the document has some fields but no Fields entry in the AcroForm, we
-   * need to fix that by creating a Fields entry with the oldest parent field
-   * for each field.
+   * If the document has some fields which can't be reached from the Fields
+   * entry of the AcroForm, we need to fix that by adding the oldest parent
+   * field of each of them.
    * @param {RefMap} fieldToParent
    * @param {XRef} xref
+   * @param {RefSet} processedFields - The fields reached from Fields.
    * @returns {Array<Ref>}
    */
-  #fixFields(fieldToParent, xref) {
+  #fixFields(fieldToParent, xref, processedFields) {
     const newFields = [];
     const processed = new RefSet();
     for (const [fieldRef, parentRef] of fieldToParent.items()) {
+      if (processedFields.has(fieldRef)) {
+        continue;
+      }
       if (!parentRef) {
         newFields.push(fieldRef);
         continue;
@@ -2489,8 +2497,7 @@ class PDFEditor {
     return newFields;
   }
 
-  async #cloneFields(newFields, fields) {
-    const processed = new RefSet();
+  async #cloneFields(newFields, fields, processed) {
     const stack = [
       {
         kids: fields,

@@ -16449,6 +16449,34 @@ small scripts as well as for`);
     });
 
     describe("AcroForm", function () {
+      it("keeps the fields which aren't listed in the AcroForm", async function () {
+        const widget = "/Type /Annot /Subtype /Widget /Rect [0 0 20 10]";
+        for (const fields of ["", "6 0 R"]) {
+          const data = await extract(
+            buildSinglePagePdf(
+              "/MediaBox [0 0 100 100] /Annots [4 0 R 6 0 R]",
+              [
+                `<< ${widget} /Parent 5 0 R >>`,
+                "<< /FT /Tx /T (root) /V (hello) /Kids [4 0 R] >>",
+                `<< ${widget} /FT /Tx /T (other) >>`,
+              ],
+              `/AcroForm << /Fields [${fields}] >>`
+            )
+          );
+          const [{ fieldName, fieldType, fieldValue }] =
+            await getAnnotationsOf(data);
+          expect([fieldName, fieldType, fieldValue])
+            .withContext(`Fields: [${fields}]`)
+            .toEqual(["root", "Tx", "hello"]);
+          const fieldObjects = await inspect(data, doc =>
+            doc.getFieldObjects()
+          );
+          expect([...fieldObjects.keys()].sort())
+            .withContext(`Fields: [${fields}]`)
+            .toEqual(["other", "root"]);
+        }
+      });
+
       it("saves a field when a page that isn't extracted is broken", async function () {
         const data = await extract(
           buildPdf([
