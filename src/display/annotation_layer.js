@@ -93,6 +93,7 @@ const STATIC_SANDBOX_PROPERTIES = new Set([
   "remove",
   "required",
   "selRange",
+  "selection",
   "strokeColor",
   "textColor",
   "userName",

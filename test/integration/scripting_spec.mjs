@@ -3835,6 +3835,26 @@ describe("Editable combo scripting", () => {
     );
   });
 
+  it("must not report a layout change when picking an option", async () => {
+    await Promise.all(
+      pages.map(async ([browserName, page]) => {
+        await page.evaluate(() => {
+          window.layoutChanges = 0;
+          window.PDFViewerApplication.eventBus.on("sandboxlayoutchange", () => {
+            window.layoutChanges++;
+          });
+        });
+        await page.click(selector);
+        await openList(page, "9R");
+        await page.click("#pdfjs_internal_id_9R_listbox_1");
+        await waitForSandboxTrip(page);
+        expect(await page.evaluate(() => window.layoutChanges))
+          .withContext(browserName)
+          .toEqual(0);
+      })
+    );
+  });
+
   it("must close the list with Enter or Escape and commit only on blur", async () => {
     await Promise.all(
       pages.map(async ([browserName, page]) => {
