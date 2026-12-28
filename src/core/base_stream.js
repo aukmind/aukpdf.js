@@ -130,11 +130,11 @@ class BaseStream {
   }
 
   getString(length) {
-    return bytesToString(this.getBytes(length));
+    return length === 0 ? "" : bytesToString(this.getBytes(length));
   }
 
-  skip(n) {
-    this.pos += n || 1;
+  skip(n = 1) {
+    this.pos += n;
   }
 
   reset() {

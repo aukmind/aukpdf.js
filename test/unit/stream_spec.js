@@ -106,6 +106,32 @@ describe("stream", function () {
     });
   });
 
+  describe("Stream", function () {
+    it("should read nothing for a length of 0", function () {
+      const stream = new StringStream("ABCDEF");
+      expect(stream.getString(0)).toEqual("");
+      stream.skip(0);
+      expect(stream.getString(2)).toEqual("AB");
+      stream.skip();
+      expect(stream.getString()).toEqual("DEF");
+    });
+
+    it("should clone the bytes of a subarray", function () {
+      const bytes = new Uint8Array([1, 2, 3, 4, 5, 6]).subarray(3);
+      const stream = new Stream(bytes);
+      expect(stream.clone().getBytes()).toEqual(bytes);
+      expect(stream.makeSubStream(1, 2).getBytes()).toEqual(
+        new Uint8Array([5, 6])
+      );
+    });
+
+    it("should be empty with a length of 0", function () {
+      const stream = new Stream(new Uint8Array(512), 0, 0);
+      expect(stream.isEmpty).toBeTrue();
+      expect(stream.clone().getBytes().length).toEqual(0);
+    });
+  });
+
   describe("Ascii85Stream", function () {
     it("should skip all PDF white space", function () {
       const stream = new Ascii85Stream(
