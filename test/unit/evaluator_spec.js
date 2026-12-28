@@ -96,7 +96,7 @@ describe("evaluator", function () {
 
   let partialEvaluator;
 
-  beforeAll(function () {
+  beforeEach(function () {
     partialEvaluator = new PartialEvaluator({
       xref: new XRefMock(),
       handler: { send() {} },
@@ -106,7 +106,7 @@ describe("evaluator", function () {
     });
   });
 
-  afterAll(function () {
+  afterEach(function () {
     partialEvaluator = null;
   });
 
