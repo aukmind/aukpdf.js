@@ -1705,8 +1705,8 @@ class WidgetAnnotationElement extends AnnotationElement {
       style.fontFamily = `${this.data.fontFamily}, sans-serif`;
     }
 
-    if (this.data.textAlignment !== null && !this.data.comb) {
-      style.textAlign = TEXT_ALIGNMENT[this.data.textAlignment];
+    if (!this.data.comb) {
+      style.textAlign = TEXT_ALIGNMENT[this.data.textAlignment ?? 0];
     }
   }
 
@@ -1839,6 +1839,8 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
       this.contentElement = element;
       element.setAttribute("data-element-id", id);
 
+      // The direction of the text comes from its first letter.
+      element.dir = "auto";
       element.disabled = this.data.readOnly;
       element.name = this.data.fieldName;
       element.tabIndex = 0;

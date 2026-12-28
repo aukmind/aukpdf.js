@@ -150,4 +150,41 @@ describe("Text field", () => {
       );
     });
   });
+
+  describe("Right-to-left text (issue 15546)", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait("file_pdfjs_form.pdf", getSelector("7R"));
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must follow the direction of the text", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          const selector = getSelector("7R");
+          const isRTL = () =>
+            page.$eval(selector, el => el.matches(":dir(rtl)"));
+          await page.type(selector, "שלום!");
+          expect(await isRTL())
+            .withContext(`In ${browserName}`)
+            .toBeTrue();
+          expect(
+            await page.$eval(selector, el => getComputedStyle(el).textAlign)
+          )
+            .withContext(`In ${browserName}`)
+            .toEqual("left");
+
+          await page.click(selector, { count: 3 });
+          await page.keyboard.type("abc");
+          expect(await isRTL())
+            .withContext(`In ${browserName}`)
+            .toBeFalse();
+        })
+      );
+    });
+  });
 });
