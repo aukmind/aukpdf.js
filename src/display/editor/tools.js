@@ -1459,6 +1459,21 @@ class AnnotationEditorUIManager {
     return null;
   }
 
+  /**
+   * @param {Node} node
+   * @returns {number} The rotation of the page which makes the text upright.
+   */
+  #getTextRotation(node) {
+    const element =
+      node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+    const { a, b } = new DOMMatrix(getComputedStyle(element).transform);
+    const angle = Math.round(Math.atan2(b, a) / (Math.PI / 2)) * 90;
+    // The line is on the right of the vertical texts.
+    return (
+      (450 - angle - (element.hasAttribute("data-vertical") ? 0 : 90)) % 360
+    );
+  }
+
   highlightSelection(methodOfCreation = "", comment = false) {
     const selection = document.getSelection();
     if (!selection || selection.isCollapsed) {
@@ -1484,6 +1499,7 @@ class AnnotationEditorUIManager {
           focusNode: endContainer,
           focusOffset: endOffset,
           text: ranges.join(""),
+          textRotation: this.#getTextRotation(startContainer),
         },
       ]);
     }
@@ -2512,14 +2528,18 @@ class AnnotationEditorUIManager {
       .getAnnotationsByType(
         // A highlight which isn't on a text is saved as an Ink annotation,
         // hence the ink ones must be fetched too
-        new Set([AnnotationEditorType.HIGHLIGHT, AnnotationEditorType.INK])
+        new Set([
+          AnnotationType.HIGHLIGHT,
+          AnnotationType.UNDERLINE,
+          AnnotationType.STRIKEOUT,
+          AnnotationType.INK,
+        ])
       )
       .then(annotations =>
         (annotations || [])
           .filter(
             ({ annotationType, it }) =>
-              annotationType !== AnnotationEditorType.INK ||
-              it === "InkHighlight" // filter for highlights which are saved as Ink annotations
+              annotationType !== AnnotationType.INK || it === "InkHighlight" // filter for highlights which are saved as Ink annotations
           )
           .map(({ id }) => id)
       ));

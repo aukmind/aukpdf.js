@@ -2827,7 +2827,9 @@ describe("Highlight Editor", () => {
               .withContext(`In ${browserName}`)
               .toBeLessThan(3);
           }
-        }
+        },
+        // The panel of the tool mustn't cover the highlight.
+        { zoom: 50 }
       );
     });
   });
@@ -3834,6 +3836,202 @@ describe("Highlight Editor", () => {
           }
         })
       );
+    });
+  });
+
+  describe("Underline and strikeout (issue 18683)", () => {
+    const styleSelector = "#editorHighlightStyle";
+    const getStyles = page => getSerialized(page, ({ style }) => style);
+    // The lines drawn on the page, relative to the box of the editor.
+    const getLineBox = (page, id) =>
+      page.evaluate(sel => {
+        const div = document.querySelector(sel);
+        const clip = getComputedStyle(div.querySelector(".internal")).clipPath;
+        const root = document
+          .querySelector(clip.match(/#[^"')]+/)[0])
+          .closest("svg");
+        const line = root
+          .querySelector("use:not(.clip)")
+          .getBoundingClientRect();
+        const box = div.getBoundingClientRect();
+        return {
+          x: (line.x + line.width / 2 - box.x) / box.width,
+          y: (line.y + line.height / 2 - box.y) / box.height,
+          width: line.width / box.width,
+          height: line.height / box.height,
+        };
+      }, getEditorSelector(id));
+    const reopenSaved = async page => {
+      await page.evaluate(async () => {
+        const app = window.PDFViewerApplication;
+        const data = await app.pdfDocument.saveDocument();
+        const { promise, resolve } = Promise.withResolvers();
+        app.eventBus.on("annotationeditorlayerrendered", resolve, {
+          once: true,
+        });
+        await app.open({ data });
+        await promise;
+      });
+      await page.waitForSelector(".textLayer .endOfContent");
+    };
+    const getSubtypes = page =>
+      page.evaluate(async () => {
+        const doc = window.PDFViewerApplication.pdfDocument;
+        const annotations = await (await doc.getPage(1)).getAnnotations();
+        return annotations.map(({ subtype }) => subtype);
+      });
+
+    it("must draw, change, undo, save and edit them again", async () => {
+      await withHighlight("tracemonkey.pdf", async (browserName, page) => {
+        await page.select(styleSelector, "underline");
+        await highlightSpan(page, 1, "Abstract");
+        await waitForSerialized(page, 1);
+        expect(await getStyles(page))
+          .withContext(`In ${browserName}`)
+          .toEqual(["underline"]);
+        let line = await getLineBox(page, 0);
+        expect(line.height).withContext(`In ${browserName}`).toBeLessThan(0.15);
+        expect(line.width)
+          .withContext(`In ${browserName}`)
+          .toBeGreaterThan(0.9);
+        expect(line.y).withContext(`In ${browserName}`).toBeGreaterThan(0.8);
+
+        // Clicking in the middle of the text selects it.
+        await unselectEditor(page, getEditorSelector(0));
+        const { x, y, width, height } = await getRect(
+          page,
+          getEditorSelector(0)
+        );
+        await page.mouse.click(x + width / 2, y + height / 2);
+        await waitForSelectedEditor(page, getEditorSelector(0));
+
+        await page.select(styleSelector, "strikeout");
+        line = await getLineBox(page, 0);
+        expect(Math.abs(line.y - 0.5))
+          .withContext(`In ${browserName}`)
+          .toBeLessThan(0.1);
+        await page.focus(getEditorSelector(0));
+        await kbUndo(page);
+        await page.waitForFunction(
+          sel => document.querySelector(sel).value === "underline",
+          {},
+          styleSelector
+        );
+        expect((await getLineBox(page, 0)).y)
+          .withContext(`In ${browserName}`)
+          .toBeGreaterThan(0.8);
+        await page.select(styleSelector, "strikeout");
+
+        await reopenSaved(page);
+        expect(await getSubtypes(page))
+          .withContext(`In ${browserName}`)
+          .toContain("StrikeOut");
+        await switchToHighlight(page);
+        const editorSelector = ".highlightEditor";
+        await page.waitForSelector(editorSelector);
+        // Nothing has been changed yet.
+        await waitForSerialized(page, 0);
+        await selectEditor(page, editorSelector);
+        await page.waitForFunction(
+          sel => document.querySelector(sel).value === "strikeout",
+          {},
+          styleSelector
+        );
+        await page.select(styleSelector, "highlight");
+        await waitForSerialized(page, 1);
+        expect(await getStyles(page))
+          .withContext(`In ${browserName}`)
+          .toEqual([undefined]);
+        await reopenSaved(page);
+        const subtypes = await getSubtypes(page);
+        expect(subtypes)
+          .withContext(`In ${browserName}`)
+          .toContain("Highlight");
+        expect(subtypes)
+          .withContext(`In ${browserName}`)
+          .not.toContain("StrikeOut");
+      });
+    });
+
+    it("must be under the text whatever the rotation is", async () => {
+      await withHighlight("tracemonkey.pdf", async (browserName, page) => {
+        await page.select(styleSelector, "underline");
+        // It can cover the text.
+        await page.$eval("#editorHighlightParamsToolbar", el =>
+          el.classList.add("hidden")
+        );
+        const isAt = {
+          0: ({ y }) => y > 0.8,
+          90: ({ x }) => x < 0.2,
+          180: ({ y }) => y < 0.2,
+          270: ({ x }) => x > 0.8,
+        };
+        for (const [i, rotation] of [0, 90, 180, 270].entries()) {
+          if (i > 0) {
+            const handle = await waitForPageRendered(page, 1);
+            await page.evaluate(() => {
+              window.PDFViewerApplication.rotatePages(90);
+            });
+            await awaitPromise(handle);
+            await page.waitForSelector(
+              `.textLayer[data-main-rotation='${rotation}'] .endOfContent`
+            );
+          }
+          const text = ["Abstract", "Keywords", "Introduction", "Categories"][
+            i
+          ];
+          await page.evaluate(str => {
+            Array.from(document.querySelectorAll(".textLayer span"))
+              .find(el => el.textContent.includes(str))
+              .scrollIntoView({ block: "center", inline: "center" });
+          }, text);
+          await highlightSpan(page, 1, text);
+          await waitForSerialized(page, i + 1);
+          for (let id = 0; id <= i; id++) {
+            const line = await getLineBox(page, id);
+            expect(isAt[rotation](line))
+              .withContext(
+                `In ${browserName}, ${rotation}, ${id}: ${JSON.stringify(line)}`
+              )
+              .toBeTrue();
+          }
+        }
+      });
+    });
+
+    it("must not change the free highlights", async () => {
+      await withHighlight("empty.pdf", async (browserName, page) => {
+        await page.select(styleSelector, "underline");
+        const { x, y } = await getRect(page, ".annotationEditorLayer");
+        await page.mouse.move(x + 100, y + 100);
+        await page.mouse.down();
+        await page.mouse.move(x + 200, y + 150, { steps: 5 });
+        await page.mouse.up();
+        await waitForSerialized(page, 1);
+        expect(await getStyles(page))
+          .withContext(`In ${browserName}`)
+          .toEqual([undefined]);
+      });
+    });
+
+    it("must remember the style after a reload", async () => {
+      await withHighlight("tracemonkey.pdf", async (browserName, page) => {
+        await page.select(styleSelector, "strikeout");
+        await page.reload();
+        await page.waitForSelector(".annotationEditorLayer");
+        await switchToHighlight(page);
+        await page.waitForFunction(
+          sel => document.querySelector(sel).value === "strikeout",
+          {},
+          styleSelector
+        );
+        await page.waitForSelector(".textLayer .endOfContent");
+        await highlightSpan(page, 1, "Abstract");
+        await waitForSerialized(page, 1);
+        expect(await getStyles(page))
+          .withContext(`In ${browserName}`)
+          .toEqual(["strikeout"]);
+      });
     });
   });
 });

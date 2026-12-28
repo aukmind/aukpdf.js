@@ -4452,7 +4452,7 @@ class HighlightAnnotationElement extends AnnotationElement {
     this.annotationEditorType = AnnotationEditorType.HIGHLIGHT;
   }
 
-  render() {
+  render(className = "highlightAnnotation", tagName = "mark") {
     const {
       data: { overlaidText, popupRef },
     } = this;
@@ -4461,11 +4461,11 @@ class HighlightAnnotationElement extends AnnotationElement {
       this._createPopup();
     }
 
-    this.container.classList.add("highlightAnnotation");
+    this.container.classList.add(className);
     this._editOnDoubleClick();
 
     if (overlaidText) {
-      const mark = document.createElement("mark");
+      const mark = document.createElement(tagName);
       mark.classList.add("overlaidText");
       mark.textContent = overlaidText;
       this.container.append(mark);
@@ -4475,34 +4475,9 @@ class HighlightAnnotationElement extends AnnotationElement {
   }
 }
 
-class UnderlineAnnotationElement extends AnnotationElement {
-  constructor(parameters) {
-    super(parameters, {
-      isRenderable: true,
-      ignoreBorder: true,
-      createQuadrilaterals: true,
-    });
-  }
-
+class UnderlineAnnotationElement extends HighlightAnnotationElement {
   render() {
-    const {
-      data: { overlaidText, popupRef },
-    } = this;
-    if (!popupRef && this.hasPopupData) {
-      this.hasOwnCommentButton = true;
-      this._createPopup();
-    }
-
-    this.container.classList.add("underlineAnnotation");
-
-    if (overlaidText) {
-      const underline = document.createElement("u");
-      underline.classList.add("overlaidText");
-      underline.textContent = overlaidText;
-      this.container.append(underline);
-    }
-
-    return this.container;
+    return super.render("underlineAnnotation", "u");
   }
 }
 
@@ -4537,34 +4512,9 @@ class SquigglyAnnotationElement extends AnnotationElement {
   }
 }
 
-class StrikeOutAnnotationElement extends AnnotationElement {
-  constructor(parameters) {
-    super(parameters, {
-      isRenderable: true,
-      ignoreBorder: true,
-      createQuadrilaterals: true,
-    });
-  }
-
+class StrikeOutAnnotationElement extends HighlightAnnotationElement {
   render() {
-    const {
-      data: { overlaidText, popupRef },
-    } = this;
-    if (!popupRef && this.hasPopupData) {
-      this.hasOwnCommentButton = true;
-      this._createPopup();
-    }
-
-    this.container.classList.add("strikeoutAnnotation");
-
-    if (overlaidText) {
-      const strikeout = document.createElement("s");
-      strikeout.classList.add("overlaidText");
-      strikeout.textContent = overlaidText;
-      this.container.append(strikeout);
-    }
-
-    return this.container;
+    return super.render("strikeoutAnnotation", "s");
   }
 }
 

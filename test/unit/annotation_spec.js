@@ -8036,6 +8036,45 @@ describe("annotation", function () {
       );
     });
 
+    it("should create an Underline or a StrikeOut annotation", async function () {
+      for (const [style, subtype] of [
+        ["underline", "Underline"],
+        ["strikeout", "StrikeOut"],
+      ]) {
+        const xref = (partialEvaluator.xref = new XRefMock());
+        const oldAnnotation = new Dict(xref);
+        oldAnnotation.set("Type", Name.get("Annot"));
+        oldAnnotation.set("Subtype", Name.get("Highlight"));
+        const oldRef = Ref.get(123, 0);
+        const changes = new RefMap();
+        const annotation = {
+          annotationType: AnnotationEditorType.HIGHLIGHT,
+          style,
+          rect: [12, 34, 56, 78],
+          rotation: 0,
+          opacity: 1,
+          color: [0, 0, 0],
+          quadPoints: [12, 78, 56, 78, 12, 34, 56, 34],
+          outlines: [[12, 35, 12, 37, 56, 37, 56, 35]],
+        };
+        await AnnotationFactory.saveNewAnnotations(
+          partialEvaluator,
+          xref,
+          new WorkerTask("test Underline creation"),
+          [annotation, { ...annotation, ref: oldRef, oldAnnotation }],
+          null,
+          changes
+        );
+        const data = (await writeChanges(changes, xref)).map(d => d.data);
+        const dicts = data.filter(d => d.includes("/Type /Annot"));
+        expect(dicts.length).toEqual(2);
+        for (const dict of dicts) {
+          expect(dict).toContain(`/Subtype /${subtype}`);
+          expect(dict).toContain("/AP << /N ");
+        }
+      }
+    });
+
     it("should render a new Highlight annotation for printing", async function () {
       partialEvaluator.xref = new XRefMock();
       const task = new WorkerTask("test Highlight printing");

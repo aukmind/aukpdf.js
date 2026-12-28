@@ -390,6 +390,11 @@ pdfjs-editor-stamp-add-image-button-label = Add image
 pdfjs-editor-free-highlight-thickness-input = Thickness
 pdfjs-editor-free-highlight-thickness-title =
     .title = Change thickness when highlighting items other than text
+# Label of the list where the style of the text highlights is chosen
+pdfjs-editor-highlight-style-input = Text style
+pdfjs-editor-highlight-style-highlight = Highlight
+pdfjs-editor-highlight-style-underline = Underline
+pdfjs-editor-highlight-style-strikeout = Strikethrough
 pdfjs-editor-add-signature-container =
     .aria-label = Signature controls and saved signatures
 pdfjs-editor-signature-add-signature-button =

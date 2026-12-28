@@ -22,6 +22,7 @@ import {
   Util,
 } from "pdfjs-lib";
 import { internalOpt } from "./internal_evt.js";
+import { InternalParamsType } from "./internal_params.js";
 
 /**
  * @typedef {object} AnnotationEditorParamsOptions
@@ -33,6 +34,7 @@ import { internalOpt } from "./internal_evt.js";
  * @property {HTMLInputElement} editorEraserThickness
  * @property {HTMLButtonElement} editorStampAddImage
  * @property {HTMLInputElement} editorFreeHighlightThickness
+ * @property {HTMLSelectElement} [editorHighlightStyle]
  * @property {HTMLButtonElement} editorHighlightShowAll
  * @property {HTMLButtonElement} editorSignatureAddSignature
  */
@@ -72,7 +74,7 @@ class AnnotationEditorParams {
           INK_COLOR_AND_OPACITY: INK_BOTH,
         } = AnnotationEditorParamsType;
         for (const [key, value] of Object.entries(defaults)) {
-          const type = parseInt(key, 10);
+          const type = parseInt(key, 10) || key;
           eventBus.dispatch("switchannotationeditorparams", {
             source: this,
             type,
@@ -120,6 +122,7 @@ class AnnotationEditorParams {
     editorEraserThickness,
     editorStampAddImage,
     editorFreeHighlightThickness,
+    editorHighlightStyle,
     editorHighlightShowAll,
     editorSignatureAddSignature,
   }) {
@@ -128,7 +131,8 @@ class AnnotationEditorParams {
     const dispatchEvent = (typeStr, value) => {
       eventBus.dispatch("switchannotationeditorparams", {
         source: this,
-        type: AnnotationEditorParamsType[typeStr],
+        type:
+          AnnotationEditorParamsType[typeStr] ?? InternalParamsType[typeStr],
         value,
       });
     };
@@ -213,6 +217,9 @@ class AnnotationEditorParams {
     editorFreeHighlightThickness.addEventListener("input", function () {
       dispatchEvent("HIGHLIGHT_THICKNESS", this.valueAsNumber);
     });
+    editorHighlightStyle?.addEventListener("change", function () {
+      dispatchEvent("HIGHLIGHT_STYLE", this.value);
+    });
     editorHighlightShowAll.addEventListener("click", function () {
       const checked = this.getAttribute("aria-pressed") === "true";
       this.setAttribute("aria-pressed", !checked);
@@ -256,6 +263,11 @@ class AnnotationEditorParams {
               break;
             case AnnotationEditorParamsType.HIGHLIGHT_FREE:
               editorFreeHighlightThickness.disabled = !value;
+              break;
+            case InternalParamsType.HIGHLIGHT_STYLE:
+              if (editorHighlightStyle) {
+                editorHighlightStyle.value = value;
+              }
               break;
             case AnnotationEditorParamsType.HIGHLIGHT_SHOW_ALL:
               editorHighlightShowAll.setAttribute("aria-pressed", value);

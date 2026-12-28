@@ -913,7 +913,7 @@ class DrawLayer {
     if (!properties) {
       return;
     }
-    const { root, bbox, rootClass, path } = properties;
+    const { root, bbox, rootClass, path, clip } = properties;
     const element =
       typeof elementOrId === "number"
         ? this.#mapping.get(elementOrId)
@@ -937,6 +937,12 @@ class DrawLayer {
       const defs = element.firstElementChild;
       const pathElement = defs.firstElementChild;
       this.#updateProperties(pathElement, path);
+    }
+    if (clip) {
+      // The editor is larger than its drawing.
+      const clipElement = DrawLayer._svgFactory.createElement("path");
+      this.#updateProperties(clipElement, clip);
+      element.querySelector("clipPath").replaceChildren(clipElement);
     }
   }
 

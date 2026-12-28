@@ -16,6 +16,7 @@
 import {
   AnnotationEditorParamsType,
   AnnotationEditorType,
+  AnnotationType,
   shadow,
   Util,
 } from "../../shared/util.js";
@@ -31,8 +32,15 @@ import {
 } from "../annotation_layer.js";
 import { AnnotationEditor } from "./editor.js";
 import { ColorPicker } from "./color_picker.js";
+import { InternalParamsType } from "../../shared/internal_params.js";
 import { KeyboardManager } from "./tools.js";
 import { stopEvent } from "../dom_utils.js";
+
+// The other annotations are highlights.
+const STYLES = new Map([
+  [AnnotationType.UNDERLINE, "underline"],
+  [AnnotationType.STRIKEOUT, "strikeout"],
+]);
 
 class HighlightDrawingOptions extends DrawingOptions {
   constructor(properties = null) {
@@ -42,8 +50,8 @@ class HighlightDrawingOptions extends DrawingOptions {
 
   /** @inheritdoc */
   updateSVGProperty(name, value) {
-    if (name !== "thickness") {
-      // Thickness changes free-highlight geometry, not SVG attributes.
+    if (name !== "thickness" && name !== "style") {
+      // They change the geometry, not SVG attributes.
       super.updateSVGProperty(name, value);
     }
   }
@@ -107,6 +115,9 @@ class HighlightEditor extends DrawingEditor {
       params.methodOfCreation ||
       (this._drawOutlines?.isFree ? "main_toolbar" : "");
     this.#text = params.text || "";
+    if (this._drawOutlines?.isFree) {
+      this._drawingOptions.style = "highlight";
+    }
     this._isDraggable = false;
     this.defaultL10nId = "pdfjs-editor-highlight-editor";
     this.rotate();
@@ -120,6 +131,7 @@ class HighlightEditor extends DrawingEditor {
       fill: uiManager.highlightColors?.values().next().value || "#fff066",
       "fill-opacity": HighlightEditor._DEFAULT_OPACITY,
       thickness: HighlightEditor._DEFAULT_THICKNESS,
+      style: "highlight",
     });
   }
 
@@ -138,6 +150,7 @@ class HighlightEditor extends DrawingEditor {
       new Map([
         [AnnotationEditorParamsType.HIGHLIGHT_COLOR, "fill"],
         [AnnotationEditorParamsType.HIGHLIGHT_THICKNESS, "thickness"],
+        [InternalParamsType.HIGHLIGHT_STYLE, "style"],
       ])
     );
   }
@@ -172,7 +185,9 @@ class HighlightEditor extends DrawingEditor {
         ...params,
         drawOutlines: HighlightOutline.build(
           boxes,
-          this._uiManager.direction === "ltr"
+          this._uiManager.direction === "ltr",
+          this._drawingOptions.style,
+          params.textRotation ?? this.rotation
         ),
       };
     }
@@ -290,6 +305,13 @@ class HighlightEditor extends DrawingEditor {
           { action: "thickness_changed", thickness: value },
           /* mustWait = */ true
         );
+        break;
+      case InternalParamsType.HIGHLIGHT_STYLE:
+        if (this._drawOutlines.isFree) {
+          this._uiManager.updateUI(this);
+        } else {
+          super.updateParams(type, value);
+        }
         break;
     }
   }
@@ -461,13 +483,14 @@ class HighlightEditor extends DrawingEditor {
   }
 
   /** @inheritdoc */
-  createDrawingOptions({ color, opacity, thickness }) {
+  createDrawingOptions({ color, opacity, thickness, style }) {
     const { _defaultDrawingOptions: defaults, _DEFAULT_OPACITY } =
       HighlightEditor;
     this._drawingOptions = HighlightEditor.getDefaultDrawingOptions({
       fill: Util.makeHexColor(...color),
       "fill-opacity": opacity || _DEFAULT_OPACITY,
       thickness: thickness || defaults.thickness,
+      style: style || "highlight",
     });
   }
 
@@ -481,7 +504,7 @@ class HighlightEditor extends DrawingEditor {
     data,
     uiManager
   ) {
-    const { quadPoints } = data;
+    const { quadPoints, rotation, style } = data;
     if (quadPoints) {
       const boxes = [];
       for (let i = 0, ii = quadPoints.length; i < ii; i += 8) {
@@ -492,7 +515,12 @@ class HighlightEditor extends DrawingEditor {
           height: (quadPoints[i + 1] - quadPoints[i + 5]) / pageHeight,
         });
       }
-      return HighlightOutline.build(boxes, uiManager.direction === "ltr");
+      return HighlightOutline.build(
+        boxes,
+        uiManager.direction === "ltr",
+        style,
+        rotation
+      );
     }
 
     const thickness = data.thickness || this._defaultDrawingOptions.thickness;
@@ -523,6 +551,7 @@ class HighlightEditor extends DrawingEditor {
     if (data instanceof HighlightAnnotationElement) {
       const {
         data: {
+          annotationType,
           quadPoints,
           rect,
           rotation,
@@ -540,11 +569,14 @@ class HighlightEditor extends DrawingEditor {
           page: { pageNumber },
         },
       } = data;
+      const style = STYLES.get(annotationType);
       initialData = data = {
         annotationType: AnnotationEditorType.HIGHLIGHT,
-        color: Array.from(color),
+        // The default colors are the ones used to render the annotation.
+        color: Array.from(color || (style ? [0, 0, 0] : [255, 255, 0])),
         opacity,
         quadPoints,
+        style,
         pageIndex: pageNumber - 1,
         rect: rect.slice(0),
         rotation,
@@ -634,6 +666,11 @@ class HighlightEditor extends DrawingEditor {
         this._drawRotation
       ),
     });
+    const { style } = this._drawingOptions;
+    if (style === "underline" || style === "strikeout") {
+      serialized.style = style;
+      serialized.rotation = this._drawOutlines.rotation;
+    }
     this.addComment(serialized);
 
     if (this.annotationElementId && !this.#hasElementChanged(serialized)) {
@@ -645,9 +682,11 @@ class HighlightEditor extends DrawingEditor {
   }
 
   #hasElementChanged(serialized) {
-    const { color } = this._initialData;
+    const { color, style } = this._initialData;
     return (
-      this.hasEditedComment || serialized.color.some((c, i) => c !== color[i])
+      this.hasEditedComment ||
+      serialized.style !== style ||
+      serialized.color.some((c, i) => c !== color[i])
     );
   }
 

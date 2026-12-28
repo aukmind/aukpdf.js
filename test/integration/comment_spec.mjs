@@ -784,7 +784,7 @@ describe("Comment", () => {
 
     it("must check that the changes are saved and in the sidebar", async () => {
       await withPages(
-        "annotation-underline.pdf",
+        "annotation-squiggly.pdf",
         ".annotationEditorLayer",
         async (browserName, page) => {
           await switchToComment(page);
@@ -804,7 +804,7 @@ describe("Comment", () => {
           expect(await getSavedComment(page))
             .withContext(`In ${browserName}`)
             .toEqual([
-              ["Underline", edited],
+              ["Squiggly", edited],
               ["Popup", edited],
             ]);
 
@@ -825,7 +825,7 @@ describe("Comment", () => {
           await page.waitForSelector("#editorCommentsSidebarList .noComments");
           expect(await getSavedComment(page))
             .withContext(`In ${browserName}`)
-            .toEqual([["Underline", ""]]);
+            .toEqual([["Squiggly", ""]]);
 
           // The page must be rendered again without the comment button.
           await closeSidebar(page);
@@ -841,7 +841,7 @@ describe("Comment", () => {
             window.PDFViewerApplication.forceRendering();
           });
           await awaitPromise(handle);
-          await page.waitForSelector(".underlineAnnotation");
+          await page.waitForSelector(".squigglyAnnotation");
           expect(await page.$(".annotationCommentButton"))
             .withContext(`In ${browserName}`)
             .toBeNull();

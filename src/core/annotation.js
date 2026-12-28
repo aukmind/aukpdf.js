@@ -1862,6 +1862,13 @@ class MarkupAnnotation extends Annotation {
     }
   }
 
+  _setEditable(dict) {
+    this.data.isEditable = !this.data.noHTML;
+    // We want to be able to add mouse listeners to the annotation.
+    this.data.noHTML = false;
+    this.data.opacity = dict.get("CA") || 1;
+  }
+
   /**
    * Set the creation date.
    * @public
@@ -5921,10 +5928,7 @@ class HighlightAnnotation extends MarkupAnnotation {
     super(params);
 
     const { dict, xref } = params;
-    this.data.isEditable = !this.data.noHTML;
-    // We want to be able to add mouse listeners to the annotation.
-    this.data.noHTML = false;
-    this.data.opacity = dict.get("CA") || 1;
+    this._setEditable(dict);
 
     const quadPoints = (this.data.quadPoints = getQuadPoints(dict, null));
     if (quadPoints) {
@@ -5967,12 +5971,18 @@ class HighlightAnnotation extends MarkupAnnotation {
       opacity,
       rect,
       rotation,
+      style,
       user,
       quadPoints,
     } = annotation;
     const highlight = oldAnnotation || new Dict(xref);
     highlight.setIfNotExists("Type", Name.get("Annot"));
-    highlight.setIfNotExists("Subtype", Name.get("Highlight"));
+    highlight.set(
+      "Subtype",
+      Name.get(
+        { underline: "Underline", strikeout: "StrikeOut" }[style] || "Highlight"
+      )
+    );
     highlight.set(
       oldAnnotation ? "M" : "CreationDate",
       `D:${getModificationDate(date)}`
@@ -6055,6 +6065,7 @@ class UnderlineAnnotation extends MarkupAnnotation {
 
     const quadPoints = (this.data.quadPoints = getQuadPoints(dict, null));
     if (quadPoints) {
+      this._setEditable(dict);
       if (!this.appearance) {
         // Default color is black
         const strokeColor = getPdfColorArray(this.color, [0, 0, 0]);
@@ -6139,6 +6150,7 @@ class StrikeOutAnnotation extends MarkupAnnotation {
 
     const quadPoints = (this.data.quadPoints = getQuadPoints(dict, null));
     if (quadPoints) {
+      this._setEditable(dict);
       if (!this.appearance) {
         // Default color is black
         const strokeColor = getPdfColorArray(this.color, [0, 0, 0]);

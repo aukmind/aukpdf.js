@@ -327,11 +327,24 @@ class HighlightOutliner {
 }
 
 class HighlightOutline extends Outline {
+  // Position and thickness of the lines, relative to the height of the text.
+  static #LINE_POSITIONS = new Map([
+    ["underline", 0.9],
+    ["strikeout", 0.48],
+  ]);
+
+  static #LINE_THICKNESS = 0.1;
+
   #box;
 
   #boxes = null;
 
+  #lines = null;
+
   #outlines;
+
+  // The rotation of the page which makes the text upright.
+  #rotation = 0;
 
   constructor(outlines, box, firstPoint, lastPoint) {
     super();
@@ -345,9 +358,11 @@ class HighlightOutline extends Outline {
    * Build a text selection and its hover/selection outline.
    * @param {Array<object>} boxes - the boxes of the selected text.
    * @param {boolean} isLTR
+   * @param {string} [style] - "underline", "strikeout" or "highlight".
+   * @param {number} [rotation] - the rotation which makes the text upright.
    * @returns {HighlightOutline}
    */
-  static build(boxes, isLTR) {
+  static build(boxes, isLTR, style = "highlight", rotation = 0) {
     // The boxes come from the text layer, hence two contiguous ones can be
     // separated by a tiny gap: expanding them makes them overlap and the
     // sweep line merges them into a single gapless outline.
@@ -363,8 +378,73 @@ class HighlightOutline extends Outline {
       /* innerMargin = */ 0.001,
       isLTR
     ).getOutlines();
+    outline.#rotation = rotation;
+    outline.updateProperty("style", style);
 
     return outline;
+  }
+
+  get rotation() {
+    return this.#rotation;
+  }
+
+  /** @inheritdoc */
+  updateProperty(name, value) {
+    if (name !== "style") {
+      return null;
+    }
+    const position = HighlightOutline.#LINE_POSITIONS.get(value);
+    this.#lines = position ? this.#getLines(position) : null;
+
+    return this.#box;
+  }
+
+  #getLines(position) {
+    const thickness = HighlightOutline.#LINE_THICKNESS;
+    const opposite = 1 - position - thickness;
+    const lines = this.#boxes.map(({ x, y, width, height }) => {
+      switch (this.#rotation) {
+        case 90:
+          return {
+            x: x + position * width,
+            y,
+            width: thickness * width,
+            height,
+          };
+        case 180:
+          return {
+            x,
+            y: y + opposite * height,
+            width,
+            height: thickness * height,
+          };
+        case 270:
+          return {
+            x: x + opposite * width,
+            y,
+            width: thickness * width,
+            height,
+          };
+        default:
+          return {
+            x,
+            y: y + position * height,
+            width,
+            height: thickness * height,
+          };
+      }
+    });
+    // Merge the lines, else they'd have some holes where they overlap.
+    const outline = new HighlightOutliner(lines).getOutlines();
+    const [x, y, width, height] = this.#box;
+    const [lineX, lineY, lineWidth, lineHeight] = outline.#box;
+    return outline.#outlines.map(points =>
+      points.map((p, i) =>
+        i % 2 === 0
+          ? (lineX + p * lineWidth - x) / width
+          : (lineY + p * lineHeight - y) / height
+      )
+    );
   }
 
   get isFree() {
@@ -373,7 +453,19 @@ class HighlightOutline extends Outline {
 
   /** @inheritdoc */
   get defaultSVGProperties() {
-    return getHighlightSVGProperties(this);
+    return {
+      ...getHighlightSVGProperties(this),
+      ...this.getPathResizedSVGProperties(),
+    };
+  }
+
+  /** @inheritdoc */
+  getPathResizedSVGProperties() {
+    const properties = { path: { d: this.toSVGPath() } };
+    if (this.#lines) {
+      properties.clip = { d: this.toSVGPath(this.#outlines) };
+    }
+    return properties;
   }
 
   /** @inheritdoc */
@@ -404,9 +496,9 @@ class HighlightOutline extends Outline {
     return quadPoints;
   }
 
-  toSVGPath() {
+  toSVGPath(outlines = this.#lines || this.#outlines) {
     const buffer = [];
-    for (const polygon of this.#outlines) {
+    for (const polygon of outlines) {
       let [prevX, prevY] = polygon;
       buffer.push(`M${prevX} ${prevY}`);
       for (let i = 2; i < polygon.length; i += 2) {
@@ -435,7 +527,7 @@ class HighlightOutline extends Outline {
     const outlines = [];
     const width = trX - blX;
     const height = trY - blY;
-    for (const outline of this.#outlines) {
+    for (const outline of this.#lines || this.#outlines) {
       const points = new Array(outline.length);
       for (let i = 0; i < outline.length; i += 2) {
         points[i] = blX + outline[i] * width;
