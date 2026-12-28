@@ -1195,9 +1195,7 @@ async function switchToEditor(name, page, disable = false) {
 
 async function selectEditors(name, page) {
   await kbSelectAll(page);
-  await page.waitForFunction(
-    () => !document.querySelector(`.${name}Editor:not(.selectedEditor)`)
-  );
+  await waitForNoElement(page, `.${name}Editor:not(.selectedEditor)`);
 }
 
 async function clearEditors(name, page) {

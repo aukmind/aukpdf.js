@@ -195,7 +195,7 @@ describe("Comment", () => {
           const viewport = await page.evaluate(() => ({
             height: window.innerHeight,
           }));
-          expect(dialogRect.x + dialogRect.width)
+          expect(dialogRect.x)
             .withContext(`In ${browserName}`)
             .toBeGreaterThanOrEqual(-1);
           expect(dialogRect.y + dialogRect.height)

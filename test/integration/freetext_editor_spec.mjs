@@ -57,6 +57,7 @@ import {
   waitAndClick,
   waitForAnnotationEditorLayer,
   waitForAnnotationModeChanged,
+  waitForNoElement,
   waitForPointerUp,
   waitForSelectedEditor,
   waitForSerialized,
@@ -1423,7 +1424,7 @@ describe("FreeText Editor", () => {
           // Disable editing mode.
           await switchToFreeText(page, /* disable = */ true);
 
-          await page.waitForSelector(`:not(${selector} .popup)`);
+          await waitForNoElement(page, popupSelector);
 
           // Re-enable editing mode.
           await switchToFreeText(page);

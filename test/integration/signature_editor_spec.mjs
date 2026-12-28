@@ -1222,7 +1222,7 @@ describe("Signature Editor", () => {
             await page.type("#addSignatureTypeInput", `PDF.js ${i}`);
             if (i === 5) {
               await page.waitForSelector(
-                "#addSignatureSaveCheckbox:not(checked)"
+                "#addSignatureSaveCheckbox:not(:checked)"
               );
               await page.waitForSelector("#addSignatureSaveCheckbox:disabled");
             } else {

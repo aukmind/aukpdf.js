@@ -2070,7 +2070,7 @@ describe("Interaction", () => {
           let text = await page.$eval(getSelector("22R"), el => el.value);
           expect(text).withContext(`In ${browserName}`).toEqual("5,25");
 
-          await page.$eval(getSelector("31R"), el => el.value);
+          text = await page.$eval(getSelector("31R"), el => el.value);
           expect(text).withContext(`In ${browserName}`).toEqual("5,25");
 
           await page.click(getSelector("22R"));

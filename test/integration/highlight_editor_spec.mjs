@@ -50,6 +50,7 @@ import {
   waitForSerialized,
   waitForTextToBe,
   waitForTimeout,
+  waitForUnselectedEditor,
   withPages,
 } from "./test_utils.mjs";
 import fs from "fs";
@@ -1341,7 +1342,7 @@ describe("Highlight Editor", () => {
           await page.focus(`${editorSelector} button.colorPicker`);
 
           await page.keyboard.press("Escape");
-          await page.focus(`${editorSelector}:not(selectedEditor)`);
+          await waitForUnselectedEditor(page, editorSelector);
         })
       );
     });

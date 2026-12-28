@@ -45,7 +45,7 @@ import {
   waitForAnnotationEditorLayer,
   waitForAnnotationModeChanged,
   waitForBrowserTrip,
-  waitForEntryInStorage,
+  waitForNoElement,
   waitForPageRendered,
   waitForSelectedEditor,
   waitForSerialized,
@@ -454,10 +454,7 @@ describe("Stamp Editor", () => {
         await page.click(saveButtonSelector);
         await page.waitForSelector(`${buttonSelector}:not(.done)`);
         await page.hover(buttonSelector);
-        await page.evaluate(
-          sel => document.querySelector(sel) === null,
-          tooltipSelector
-        );
+        await waitForNoElement(page, tooltipSelector);
 
         // We check that the alt-text button works correctly with the
         // keyboard.
@@ -870,11 +867,16 @@ describe("Stamp Editor", () => {
         await page.mouse.move(centerX - 500, centerY - 500);
         await page.mouse.up();
 
-        await waitForEntryInStorage(
-          page,
-          "rect",
-          serializedRect,
-          (x, y) => x !== y
+        await page.waitForFunction(
+          before => {
+            const { map } =
+              window.PDFViewerApplication.pdfDocument.annotationStorage
+                .serializable;
+            const [{ rect: after }] = map.values();
+            return after.some((x, i) => x !== before[i]);
+          },
+          {},
+          serializedRect
         );
 
         const canvasRect = await getRect(page, `${editorSelector} canvas`);
