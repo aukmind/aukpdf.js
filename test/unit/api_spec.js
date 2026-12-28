@@ -1085,6 +1085,36 @@ describe("api", function () {
         await loadingTask.destroy();
       });
 
+      it("saves the other pages and gets their annotations and fields", async function () {
+        const objects = getObjects();
+        objects[2] = objects[2].replace(">>", "/Annots [8 0 R 9 0 R] >>");
+        objects[3] = "garbage\n";
+        objects.push(
+          "8 0 obj\n<< /Type /Annot /Subtype /Widget /FT /Tx /T (field) " +
+            "/Rect [0 0 50 20] >>\nendobj\n",
+          "9 0 obj\n<< /Type /Annot /Subtype /Highlight /Rect [0 0 50 20] " +
+            "/QuadPoints [0 20 50 20 0 0 50 0] >>\nendobj\n"
+        );
+        const loadingTask = getDocument({ data: assemblePdf(objects) });
+        const pdfDocument = await loadingTask.promise;
+
+        const annotations = await pdfDocument.getAnnotationsByType(
+          new Set([AnnotationType.HIGHLIGHT])
+        );
+        expect(annotations.map(({ id }) => id)).toEqual(["9R"]);
+        const fields = await pdfDocument._getPagesFieldObjects();
+        expect([...fields.keys()]).toEqual(["field"]);
+
+        pdfDocument.annotationStorage.setValue("8R", { value: "saved" });
+        for (const options of [undefined, { flatten: "non-forms" }]) {
+          const data = await pdfDocument.saveDocument(options);
+          expect(bytesToString(data))
+            .withContext(JSON.stringify(options))
+            .toContain("/V (saved)");
+        }
+        await loadingTask.destroy();
+      });
+
       it("doesn't return a wrong page after a broken group of pages", async function () {
         const objects = getObjects();
         // Object 4 was a group of three pages.
@@ -1941,6 +1971,35 @@ describe("api", function () {
       const doc = await loadingTask.promise;
       expect(doc.isPureXfa).toBeTrue();
       expect(doc.numPages).toEqual(1);
+
+      await loadingTask.destroy();
+    });
+
+    it("opens an XFA document with a broken image tree", async function () {
+      const xdp = `
+<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">
+  <template xmlns="http://www.xfa.org/schema/xfa-template/3.3">
+    <subform>
+      <pageSet>
+        <pageArea>
+          <contentArea w="96pt" h="96pt"/>
+          <medium short="96pt" long="96pt"/>
+        </pageArea>
+      </pageSet>
+      <draw w="48pt" h="24pt"><value><text>XFA</text></value></draw>
+    </subform>
+  </template>
+</xdp:xdp>`;
+      // 5 1 R has the wrong generation, so fetching it throws.
+      const data = buildSinglePagePdf(
+        "/MediaBox [0 0 72 72]",
+        [streamObject(xdp), "null"],
+        "/NeedsRendering true /AcroForm << /XFA 4 0 R >> " +
+          "/Names << /XFAImages 5 1 R >>"
+      );
+      const loadingTask = getDocument({ data, enableXfa: true });
+      const doc = await loadingTask.promise;
+      expect(doc.isPureXfa).toBeTrue();
 
       await loadingTask.destroy();
     });
@@ -3967,6 +4026,33 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    it("ignores the broken entries of /Info", async function () {
+      const data = assemblePdf(
+        [
+          "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+          "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+          "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] " +
+            "/Annots [4 0 R] >>\nendobj\n",
+          "4 0 obj\n<< /Type /Annot /Subtype /Widget /FT /Tx /T (field) " +
+            "/Rect [0 0 50 20] >>\nendobj\n",
+          "5 0 obj\nnull\nendobj\n",
+        ],
+        // 5 1 R has the wrong generation, so fetching it throws.
+        "/Info << /Author 5 1 R /Title (title) >> "
+      );
+      const loadingTask = getDocument({ data });
+      const pdfDoc = await loadingTask.promise;
+      const { info } = await pdfDoc.getMetadata();
+      expect(info.Title).toEqual("title");
+      expect(info.Author).toBeUndefined();
+
+      pdfDoc.annotationStorage.setValue("4R", { value: "saved" });
+      const saved = await pdfDoc.saveDocument();
+      expect(bytesToString(saved)).toContain("/V (saved)");
+
+      await loadingTask.destroy();
+    });
+
     it("write a value in an annotation, save the pdf and load it", async function () {
       let loadingTask = getDocument(buildGetDocumentParams("evaljs.pdf"));
       let pdfDoc = await loadingTask.promise;
@@ -5531,6 +5617,41 @@ describe("api", function () {
         displayPromise,
         printPromise,
       ]);
+    });
+
+    it("ignores the broken fields and /Annots", async function () {
+      // 7 1 R has the wrong generation, so fetching it throws.
+      for (const [annots, ids] of [
+        ["[6 0 R]", ["6R"]],
+        ["7 1 R", []],
+      ]) {
+        const data = buildTextPdf("BT /F1 10 Tf 10 100 Td (Page) Tj ET", {
+          pageEntries: `/Annots ${annots}`,
+          objects: [
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (field) " +
+              "/Rect [0 0 50 20] >>",
+            "null",
+          ],
+          catalogEntries: "/AcroForm << /Fields [7 1 R 6 0 R] >>",
+        });
+        const loadingTask = getDocument({ data });
+        const pdfDoc = await loadingTask.promise;
+        const pdfPage = await pdfDoc.getPage(1);
+
+        expect((await pdfPage.getAnnotations()).map(({ id }) => id))
+          .withContext(annots)
+          .toEqual(ids);
+        const { fnArray } = await pdfPage.getOperatorList();
+        expect(fnArray).withContext(annots).toContain(OPS.showText);
+        const { items } = await pdfPage.getTextContent({
+          _includeFreeTexts: true,
+        });
+        expect(mergeText(items)).withContext(annots).toEqual("Page");
+        const fields = await pdfDoc.getFieldObjects();
+        expect([...fields.keys()]).toEqual(["field"]);
+
+        await loadingTask.destroy();
+      }
     });
 
     it("must drop the rich text of a changed field (issue 16854)", async function () {
@@ -14282,6 +14403,27 @@ small scripts as well as for`);
       await loadingTask.destroy();
 
       expect(loadingTask.destroyed).toBeTrue();
+    });
+
+    it("ignores the broken destinations and page labels", async function () {
+      // 5 1 R has the wrong generation, so fetching it throws.
+      const data = await extract(
+        buildSinglePagePdf(
+          "/MediaBox [0 0 100 100] /Annots [4 0 R]",
+          [
+            "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest /a >>",
+            "null",
+          ],
+          "/PageLabels 5 1 R /Dests << /a [3 0 R /Fit] >> " +
+            "/Names << /Dests << /Kids [5 1 R] >> >>"
+        )
+      );
+      const [numPages, destinations] = await inspect(data, async pdfDoc => [
+        pdfDoc.numPages,
+        await pdfDoc.getDestinations(),
+      ]);
+      expect(numPages).toEqual(1);
+      expect([...destinations.keys()]).toEqual(["a"]);
     });
 
     async function checkPageNumberOrder(pageInfos, expected) {

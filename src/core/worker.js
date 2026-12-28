@@ -180,8 +180,11 @@ class WorkerMessageHandler {
         const task = new WorkerTask("loadXfaResources");
         startWorkerTask(task);
 
-        await pdfManager.ensureDoc("loadXfaResources", [handler, task]);
-        finishWorkerTask(task);
+        try {
+          await pdfManager.ensureDoc("loadXfaResources", [handler, task]);
+        } finally {
+          finishWorkerTask(task);
+        }
       }
 
       const [numPages, fingerprints] = await Promise.all([
@@ -528,6 +531,11 @@ class WorkerMessageHandler {
                     annotationGlobals
                   )
                 )
+                .catch(reason => {
+                  warn(
+                    `GetAnnotationsByType - ignoring page ${i}: "${reason}".`
+                  );
+                })
             );
           }
           await Promise.all(pagePromises);
@@ -822,22 +830,18 @@ class WorkerMessageHandler {
       for (let pageIndex = 0; pageIndex < numPages; pageIndex++) {
         promises.push(
           runPageTask(manager, pageIndex, "Flatten", async (page, task) => {
-            try {
-              const result = await page.flattenAnnotations(handler, task, {
-                annotationStorage,
-                changes,
-                flattenForms,
-                intent,
-                structTree,
-              });
-              return { ...result, pageRef: page.ref };
-            } catch (reason) {
-              // Continue saving and retain the form if flattening fails.
-              warn(
-                `flattenDocument - ignoring page ${pageIndex}: "${reason}".`
-              );
-              return { hadWidgets: true, hasWidgets: true };
-            }
+            const result = await page.flattenAnnotations(handler, task, {
+              annotationStorage,
+              changes,
+              flattenForms,
+              intent,
+              structTree,
+            });
+            return { ...result, pageRef: page.ref };
+          }).catch(reason => {
+            // Continue saving and retain the form if flattening fails.
+            warn(`flattenDocument - ignoring page ${pageIndex}: "${reason}".`);
+            return { hadWidgets: true, hasWidgets: true };
           })
         );
       }
@@ -1031,8 +1035,14 @@ class WorkerMessageHandler {
       } else {
         for (let pageIndex = 0; pageIndex < numPages; pageIndex++) {
           promises.push(
-            runPageTask(manager, pageIndex, "Save", (page, task) =>
-              page.save(handler, task, annotationStorage, changes)
+            manager.getPage(pageIndex).then(
+              () =>
+                runPageTask(manager, pageIndex, "Save", (page, task) =>
+                  page.save(handler, task, annotationStorage, changes)
+                ),
+              reason => {
+                warn(`saveDocument - ignoring page ${pageIndex}: "${reason}".`);
+              }
             )
           );
         }
@@ -1102,12 +1112,9 @@ class WorkerMessageHandler {
       if (xref.trailer) {
         // Include document information in the updated file ID.
         const infoMap = new Map();
-        const xrefInfo = xref.trailer.get("Info") || null;
-        if (xrefInfo instanceof Dict) {
-          for (const [key, value] of xrefInfo) {
-            if (typeof value === "string") {
-              infoMap.set(key, stringToPDFString(value));
-            }
+        for (const [key, value] of manager.pdfDocument.infoEntries()) {
+          if (typeof value === "string") {
+            infoMap.set(key, stringToPDFString(value));
           }
         }
 

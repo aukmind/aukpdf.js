@@ -831,27 +831,26 @@ class Catalog {
     const dests = new Map();
 
     for (const obj of this.#readDests()) {
-      if (obj instanceof NameTree) {
-        for (const [key, value] of obj.getAll()) {
-          const dest = fetchDest(value);
-          if (dest) {
-            dests.set(
-              stringToPDFString(key, /* keepEscapeSequence = */ true),
-              dest
-            );
-          }
-        }
-      } else if (obj instanceof Dict) {
-        for (const [key, value] of obj) {
+      const isNameTree = obj instanceof NameTree;
+      if (!isNameTree && !(obj instanceof Dict)) {
+        continue;
+      }
+      try {
+        for (const [key, value] of isNameTree ? obj.getAll() : obj) {
           const dest = fetchDest(value);
           if (dest) {
             // Always let the NameTree take precedence.
-            dests.getOrInsert(
+            dests[isNameTree ? "set" : "getOrInsert"](
               stringToPDFString(key, /* keepEscapeSequence = */ true),
               dest
             );
           }
         }
+      } catch (ex) {
+        if (ex instanceof MissingDataException) {
+          throw ex;
+        }
+        warn(`Unable to read the destinations: "${ex}".`);
       }
     }
     return shadow(this, "destinations", dests);
@@ -896,9 +895,15 @@ class Catalog {
     if (!obj) {
       return null;
     }
-
-    const numberTree = new NumberTree(obj, this.xref);
-    return numberTree.getAll();
+    try {
+      return new NumberTree(obj, this.xref).getAll();
+    } catch (ex) {
+      if (ex instanceof MissingDataException) {
+        throw ex;
+      }
+      warn(`Unable to read the page labels: "${ex}".`);
+      return null;
+    }
   }
 
   get pageLabels() {

@@ -905,7 +905,15 @@ class Page {
   }
 
   get annotations() {
-    const annots = this.#getInheritableProperty("Annots");
+    let annots;
+    try {
+      annots = this.#getInheritableProperty("Annots");
+    } catch (ex) {
+      if (ex instanceof MissingDataException) {
+        throw ex;
+      }
+      warn(`Unable to read the annotations: "${ex}".`);
+    }
     return shadow(this, "annotations", Array.isArray(annots) ? annots : []);
   }
 
@@ -1629,8 +1637,9 @@ class PDFDocument {
 
   loadXfaResources(handler, task) {
     return Promise.all([
-      this.#loadXfaFonts(handler, task).catch(noopFn), // Ignore errors, to allow the document to load.
-      this.#loadXfaImages(),
+      // Ignore errors, to allow the document to load.
+      this.#loadXfaFonts(handler, task).catch(noopFn),
+      this.#loadXfaImages().catch(noopFn),
     ]);
   }
 
@@ -1703,6 +1712,34 @@ class PDFDocument {
     return shadow(this, "formInfo", formInfo);
   }
 
+  /**
+   * @yields {Array} The readable entries of the /Info dictionary.
+   */
+  *infoEntries() {
+    const { trailer } = this.xref;
+    const get = (dict, key) => {
+      try {
+        return dict.get(key);
+      } catch (ex) {
+        if (ex instanceof MissingDataException) {
+          throw ex;
+        }
+        warn(`Unable to read "${key}" of the document information: "${ex}".`);
+        return undefined;
+      }
+    };
+    const infoDict = get(trailer, "Info");
+    if (!(infoDict instanceof Dict)) {
+      return;
+    }
+    for (const key of infoDict.getKeys()) {
+      const value = get(infoDict, key);
+      if (value !== undefined) {
+        yield [key, value];
+      }
+    }
+  }
+
   get documentInfo() {
     const { catalog, formInfo, xref } = this;
 
@@ -1717,20 +1754,7 @@ class PDFDocument {
       IsSignaturesPresent: formInfo.hasSignatures,
     };
 
-    let infoDict;
-    try {
-      infoDict = xref.trailer.get("Info");
-    } catch (err) {
-      if (err instanceof MissingDataException) {
-        throw err;
-      }
-      info("The document information dictionary is invalid.");
-    }
-    if (!(infoDict instanceof Dict)) {
-      return shadow(this, "documentInfo", docInfo);
-    }
-
-    for (const [key, value] of infoDict) {
+    for (const [key, value] of this.infoEntries()) {
       switch (key) {
         case "Title":
         case "Author":
@@ -2075,16 +2099,24 @@ class PDFDocument {
     }
     const kids = await field.getAsync("Kids");
     if (Array.isArray(kids)) {
-      for (const kid of kids) {
-        await this.#collectFieldObjects(
-          name,
-          fieldRef,
-          kid,
-          promises,
-          annotationGlobals,
-          visitedRefs,
-          orphanFields
-        );
+      await this.#collectAllFieldObjects(
+        name,
+        fieldRef,
+        kids,
+        promises,
+        annotationGlobals,
+        visitedRefs,
+        orphanFields
+      );
+    }
+  }
+
+  async #collectAllFieldObjects(name, parentRef, fieldRefs, ...args) {
+    for (const fieldRef of fieldRefs) {
+      try {
+        await this.#collectFieldObjects(name, parentRef, fieldRef, ...args);
+      } catch (reason) {
+        warn(`#collectAllFieldObjects: "${reason}".`);
       }
     }
   }
@@ -2110,17 +2142,15 @@ class PDFDocument {
     const allFields = new Map();
     const fieldPromises = new Map();
     const orphanFields = new RefMap();
-    for (const fieldRef of fieldRefs) {
-      await this.#collectFieldObjects(
-        "",
-        null,
-        fieldRef,
-        fieldPromises,
-        annotationGlobals,
-        visitedRefs,
-        orphanFields
-      );
-    }
+    await this.#collectAllFieldObjects(
+      "",
+      null,
+      fieldRefs,
+      fieldPromises,
+      annotationGlobals,
+      visitedRefs,
+      orphanFields
+    );
 
     const allPromises = [];
     for (const [name, promises] of fieldPromises) {
@@ -2148,20 +2178,20 @@ class PDFDocument {
   get pagesFieldObjects() {
     const collect = async () => {
       const fieldRefs = [];
-      for (let i = 0; i < this.numPages; i++) {
-        const page = await this.getPage(i);
+      const collectPage = async pageIndex => {
+        const page = await this.getPage(pageIndex);
         for (let ref of await this.pdfManager.ensure(page, "annotations")) {
-          let dict = await this.xref.fetchIfRefAsync(ref);
+          let dict = await this.xref.fetchIfRefAsync(ref).catch(noopFn);
           if (
             !(dict instanceof Dict) ||
-            !isName(dict.get("Subtype"), "Widget")
+            !isName(await dict.getAsync("Subtype"), "Widget")
           ) {
             continue;
           }
           const visitedRefs = new RefSet();
           while (dict.getRaw("Parent") instanceof Ref) {
             const parentRef = dict.getRaw("Parent");
-            const parent = await this.xref.fetchAsync(parentRef);
+            const parent = await this.xref.fetchAsync(parentRef).catch(noopFn);
             if (!(parent instanceof Dict) || visitedRefs.has(parentRef)) {
               break;
             }
@@ -2169,6 +2199,13 @@ class PDFDocument {
             [ref, dict] = [parentRef, parent];
           }
           fieldRefs.push(ref);
+        }
+      };
+      for (let i = 0; i < this.numPages; i++) {
+        try {
+          await collectPage(i);
+        } catch (reason) {
+          warn(`pagesFieldObjects - ignoring page ${i}: "${reason}".`);
         }
       }
       return this.#getFieldObjects(fieldRefs);
