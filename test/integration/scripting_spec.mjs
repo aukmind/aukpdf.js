@@ -4034,6 +4034,24 @@ describe("Editable combo scripting", () => {
     );
   });
 
+  it("must not cover the page with the text layer when a field is clicked", async () => {
+    await Promise.all(
+      pages.map(async ([browserName, page]) => {
+        const rect = await getRect(page, '[name="combo1"]');
+        await page.mouse.move(rect.x + 10, rect.y + rect.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(rect.x + 20, rect.y + rect.height / 2);
+        await waitForSandboxTrip(page);
+        const count = await page.$$eval(
+          ".textLayer.selecting",
+          els => els.length
+        );
+        await page.mouse.up();
+        expect(count).withContext(browserName).toEqual(0);
+      })
+    );
+  });
+
   it("must commit the field being edited before picking with the arrow button", async () => {
     await Promise.all(
       pages.map(async ([browserName, page]) => {
