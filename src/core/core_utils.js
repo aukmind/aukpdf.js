@@ -340,7 +340,9 @@ function lookupNormalRect(arr, fallback) {
 function parseXFAPath(path) {
   // Anchoring prevents retrying the match at every character.
   const positionPattern = /^(.+)\[(\d+)\]$/;
-  return path.split(".").map(component => {
+  // A dot in a name is escaped.
+  return path.split(/(?<!\\)\./).map(escaped => {
+    const component = escaped.replaceAll("\\.", ".");
     const m = component.match(positionPattern);
     return m
       ? { name: m[1], pos: parseInt(m[2], 10) }

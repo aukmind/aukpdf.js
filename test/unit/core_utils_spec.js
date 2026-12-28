@@ -254,6 +254,14 @@ describe("core_utils", function () {
       ]);
     });
 
+    it("should not split a name at an escaped dot", function () {
+      expect(parseXFAPath("foo[0].TEXT\\.0\\.2[1].bar")).toEqual([
+        { name: "foo", pos: 0 },
+        { name: "TEXT.0.2", pos: 1 },
+        { name: "bar", pos: 0 },
+      ]);
+    });
+
     it("should keep the longest name when a component has several brackets", function () {
       expect(parseXFAPath("foo[1][2]")).toEqual([{ name: "foo[1]", pos: 2 }]);
     });
