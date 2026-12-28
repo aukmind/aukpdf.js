@@ -15164,6 +15164,22 @@ small scripts as well as for`);
           await loadingTask.destroy();
         }
       });
+
+      it("merges a dynamic XFA document without NeedsRendering", async function () {
+        const xfa =
+          '<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/"><config>' +
+          "<dynamicRender>required</dynamicRender></config></xdp:xdp>";
+        const xfaData = buildSinglePagePdf(
+          "/MediaBox [0 0 100 100]",
+          [streamObject(xfa)],
+          "/AcroForm << /XFA 4 0 R >>"
+        );
+        const data = await extract(buildSinglePagePdf(), [
+          { document: null },
+          { document: xfaData },
+        ]);
+        expect(await inspect(data, doc => doc.numPages)).toEqual(2);
+      });
     });
 
     describe("Page labels", function () {

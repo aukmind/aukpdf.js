@@ -682,7 +682,10 @@ class WorkerMessageHandler {
             }
             if (!isValid) {
               pageInfo.document = null;
-            } else if (await manager.ensureDoc("hasOnlyXfa")) {
+            } else if (
+              (await manager.ensureCatalog("needsRendering")) &&
+              (await manager.ensureDoc("hasOnlyXfa"))
+            ) {
               pageInfo.document = null;
               warn("extractPages does not support pure XFA documents.");
             } else {
