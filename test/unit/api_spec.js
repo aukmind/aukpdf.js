@@ -14775,6 +14775,47 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(reasons).toEqual([]);
     });
 
+    it("reads a DataView and shared memory", async function () {
+      const data = await dataPromise;
+      const { buffer: shared } = new WebAssembly.Memory({
+        initial: 2,
+        maximum: 2,
+        shared: true,
+      });
+      const toView = bytes => {
+        const copy = new Uint8Array(bytes.length + 10);
+        copy.set(bytes, 5);
+        return new DataView(copy.buffer, 5, bytes.length);
+      };
+      const toShared = bytes => {
+        const copy = new Uint8Array(shared, 0, bytes.length);
+        copy.set(bytes);
+        return copy;
+      };
+
+      for (const convert of [toView, toShared]) {
+        const transport = new PDFDataRangeTransport(
+          data.length,
+          convert(data.subarray(0, 80000))
+        );
+        transport.requestDataRange = (begin, end) => {
+          waitSome(() => {
+            transport.onDataRange(begin, convert(data.subarray(begin, end)));
+          });
+        };
+        const loadingTask = getDocument({
+          range: transport,
+          rangeChunkSize: 65536,
+          disableAutoFetch: true,
+          disableStream: true,
+        });
+        const pdfDocument = await loadingTask.promise;
+        const page = await pdfDocument.getPage(10);
+        expect(page.rotate).withContext(convert.name).toEqual(0);
+        await loadingTask.destroy();
+      }
+    });
+
     it("ignores the data which arrives after the document is destroyed", async function () {
       const data = await dataPromise;
       const transport = new PDFDataRangeTransport(

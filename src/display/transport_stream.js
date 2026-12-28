@@ -22,9 +22,16 @@ import {
 import { isPdfFile } from "./dom_utils.js";
 
 function getArrayBuffer(val) {
+  if (val instanceof DataView) {
+    val = new Uint8Array(val.buffer, val.byteOffset, val.byteLength);
+  } else if (!(val instanceof Uint8Array)) {
+    val = new Uint8Array(val);
+  }
   // Prevent any possible issues by only transferring a Uint8Array that
-  // completely "utilizes" its underlying ArrayBuffer.
-  return val instanceof Uint8Array && val.byteLength === val.buffer.byteLength
+  // completely "utilizes" its underlying ArrayBuffer. Shared memory can't be
+  // transferred.
+  return val.buffer instanceof ArrayBuffer &&
+    val.byteLength === val.buffer.byteLength
     ? val.buffer
     : new Uint8Array(val).buffer;
 }
@@ -52,7 +59,7 @@ class PDFDataTransportStream extends BasePDFStream {
     const { pdfDataRangeTransport } = source;
     const { initialData, progressiveDone } = pdfDataRangeTransport;
 
-    if (initialData?.length > 0) {
+    if ((initialData?.byteLength ?? initialData?.length) > 0) {
       const buffer = getArrayBuffer(initialData);
       this._queuedChunks.push(buffer);
     }
