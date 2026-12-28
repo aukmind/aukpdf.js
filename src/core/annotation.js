@@ -4967,7 +4967,12 @@ class FreeTextAnnotation extends MarkupAnnotation {
         this.data.textPosition = this._transformPoint(coords, bbox, matrix);
       }
       if (this._isOffscreenCanvasSupported) {
-        this._isRTL = params.isRTL;
+        // The first letter gives the direction, as in the editor.
+        this._isRTL =
+          params.isRTL ||
+          /^\P{L}*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/u.test(
+            this._contents.str
+          );
         const strokeAlpha = params.dict.get("CA");
         const fakeUnicodeFont = new FakeUnicodeFont(xref, "sans-serif");
         this.appearance = fakeUnicodeFont.createAppearance(

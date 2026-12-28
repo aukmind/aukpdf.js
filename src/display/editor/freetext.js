@@ -714,6 +714,7 @@ class FreeTextEditor extends AnnotationEditor {
     this.editorDiv.setAttribute("data-l10n-attrs", "default-content");
     this.enableEditing();
 
+    this.editorDiv.dir = "auto";
     this.editorDiv.contentEditable = true;
 
     const { style } = this.editorDiv;
@@ -1086,6 +1087,7 @@ class FreeTextEditor extends AnnotationEditor {
     style.fontSize = `calc(${this.#fontSize}px * var(--total-scale-factor))`;
     style.color = this.color;
 
+    content.dir = "auto";
     content.replaceChildren();
     for (const line of this.#content.split("\n")) {
       const div = document.createElement("div");

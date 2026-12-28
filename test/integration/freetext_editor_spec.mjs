@@ -4508,3 +4508,56 @@ describe("Unsaved changes in the title", () => {
     );
   });
 });
+
+describe("Direction of a FreeText", () => {
+  it("must follow the text, in the editor and once saved (issue 16978)", async () => {
+    await withPages(
+      "empty.pdf",
+      ".annotationEditorLayer",
+      async (browserName, page) => {
+        await switchToFreeText(page);
+        const rect = await getRect(page, ".annotationEditorLayer");
+        await createFreeTextEditor({
+          page,
+          x: rect.x + 200,
+          y: rect.y + 100,
+          data: "مرحبا abc 123!",
+        });
+        expect(
+          await page.$eval(
+            `${getEditorSelector(0)} .internal`,
+            el => getComputedStyle(el).direction
+          )
+        )
+          .withContext(`In ${browserName}`)
+          .toEqual("rtl");
+
+        const directions = await page.evaluate(async () => {
+          const { pdfDocument } = window.PDFViewerApplication;
+          const loadingTask = window.pdfjsLib.getDocument({
+            data: await pdfDocument.saveDocument(),
+          });
+          const saved = await loadingTask.promise;
+          const pdfPage = await saved.getPage(1);
+          const viewport = pdfPage.getViewport({ scale: 1 });
+          const canvas = document.createElement("canvas");
+          canvas.dir = "ltr";
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          const ctx = canvas.getContext("2d");
+          const result = [];
+          const { fillText } = ctx;
+          ctx.fillText = function (...args) {
+            result.push(this.direction);
+            fillText.apply(this, args);
+          };
+          await pdfPage.render({ canvas: null, canvasContext: ctx, viewport })
+            .promise;
+          await loadingTask.destroy();
+          return result;
+        });
+        expect(directions).withContext(`In ${browserName}`).toEqual(["rtl"]);
+      }
+    );
+  });
+});
