@@ -1867,6 +1867,18 @@ describe("Scripting", function () {
       expect(value).toEqual([[1, "b", null, null], "g", 2, 0]);
     });
 
+    it("should support toSource with an object within itself", async () => {
+      createSandbox({});
+
+      const value = await myeval(`(() => {
+        const shared = { c: 1 };
+        const a = { b: [shared, shared] };
+        a.b.push(a, a.b);
+        return a.toSource();
+      })()`);
+      expect(value).toEqual(`({"b": [({"c": 1}), ({"c": 1}), ({}), []]})`);
+    });
+
     it("should get field using a path", async () => {
       const base = value => ({
         id: getId(),

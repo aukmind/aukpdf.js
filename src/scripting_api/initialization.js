@@ -43,7 +43,7 @@ import { Field } from "./field.js";
 import { Util } from "./util.js";
 
 // An old Mozilla function which is still in Acrobat.
-function toSource(value) {
+function toSource(value, parents = []) {
   switch (typeof value) {
     case "string":
       return JSON.stringify(value);
@@ -58,11 +58,19 @@ function toSource(value) {
       if (value instanceof Date) {
         return `(new Date(${value.valueOf()}))`;
       }
-      if (Array.isArray(value)) {
-        return `[${value.map(toSource).join(", ")}]`;
+      const isArray = Array.isArray(value);
+      if (parents.includes(value)) {
+        // An object within itself is empty there, as it was in Firefox.
+        return isArray ? "[]" : "({})";
+      }
+      parents = [...parents, value];
+      if (isArray) {
+        return `[${value.map(val => toSource(val, parents)).join(", ")}]`;
       }
       return `({${Object.entries(value)
-        .map(([key, val]) => `${JSON.stringify(key)}: ${toSource(val)}`)
+        .map(
+          ([key, val]) => `${JSON.stringify(key)}: ${toSource(val, parents)}`
+        )
         .join(", ")}})`;
   }
   return String(value);
