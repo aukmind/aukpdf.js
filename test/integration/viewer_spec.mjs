@@ -3341,7 +3341,7 @@ describe("PDF viewer", () => {
     });
   });
 
-  describe("URL parameters (issues 10773, 10772, 4862)", () => {
+  describe("URL parameters (issues 10773, 10772, 4862, 2784)", () => {
     const setHash = (page, hash) =>
       page.evaluate(h => {
         window.location.hash = h;
@@ -3486,6 +3486,56 @@ describe("PDF viewer", () => {
           )
             .withContext(`In ${browserName}`)
             .toEqual(0);
+        }
+      );
+    });
+
+    it("must hide the toolbar and the sidebar", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const getTop = () =>
+            page.evaluate(
+              () =>
+                document
+                  .querySelector("#viewerContainer")
+                  .getBoundingClientRect().top
+            );
+          const height = await getTop();
+          expect(height).withContext(`In ${browserName}`).toBeGreaterThan(0);
+
+          await page.click("#viewsManagerToggleButton");
+          await page.waitForSelector("#viewsManager:not([hidden])");
+          await setHash(page, "navpanes=0");
+          await page.waitForSelector("#viewsManager[hidden]", {
+            hidden: true,
+          });
+          expect(await getTop())
+            .withContext(`In ${browserName}`)
+            .toBe(height);
+
+          await page.click("#viewsManagerToggleButton");
+          await page.waitForSelector("#viewsManager:not([hidden])");
+          await setHash(page, "toolbar=0");
+          await page.waitForSelector(".toolbar", { hidden: true });
+          expect(await getTop())
+            .withContext(`In ${browserName}`)
+            .toBe(0);
+
+          // The search still works.
+          await page.keyboard.down("Control");
+          await page.keyboard.press("f");
+          await page.keyboard.up("Control");
+          await page.waitForSelector("#findInput:focus", { visible: true });
+          await page.keyboard.press("Escape");
+          await page.waitForSelector(".toolbar", { hidden: true });
+
+          await setHash(page, "toolbar=1");
+          await page.waitForSelector(".toolbar", { visible: true });
+          expect(await getTop())
+            .withContext(`In ${browserName}`)
+            .toBe(height);
         }
       );
     });

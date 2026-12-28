@@ -499,11 +499,18 @@ class PDFLinkService {
       } else if (pageNumber) {
         this.page = pageNumber; // simple page
       }
-      if (params.has("pagemode")) {
-        this.eventBus.dispatch("pagemode", {
+      const hideToolbar = params.get("toolbar") === "0";
+      if (params.has("toolbar")) {
+        this.eventBus.dispatch("toolbarvisibility", {
           source: this,
-          mode: params.get("pagemode"),
+          visible: !hideToolbar,
         });
+      }
+      const mode =
+        params.get("pagemode") ??
+        (hideToolbar || params.get("navpanes") === "0" ? "none" : null);
+      if (mode !== null) {
+        this.eventBus.dispatch("pagemode", { source: this, mode });
       }
       // Ensure that this parameter is *always* handled last, in order to
       // guarantee that it won't be overridden (e.g. by the "page" parameter).

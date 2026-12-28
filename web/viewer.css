@@ -352,6 +352,17 @@ body {
   margin: 0;
 }
 
+/* The find bar and the sidebar are inside of the toolbar. */
+#outerContainer.noToolbar:not(
+    :has(#findbar:not(.hidden), #viewsManager:not([hidden]))
+  ) {
+  --toolbar-height: 0px;
+
+  .toolbar {
+    display: none;
+  }
+}
+
 #mainContainer {
   position: absolute;
   inset: 0;

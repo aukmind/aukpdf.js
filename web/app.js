@@ -2518,6 +2518,16 @@ const PDFViewerApplication = {
     eventBus.on("rotationchanging", onRotationChanging.bind(this), opts);
     eventBus.on("sidebarviewchanged", onSidebarViewChanged.bind(this), opts);
     eventBus.on("pagemode", onPageMode.bind(this), opts);
+    eventBus.on(
+      "toolbarvisibility",
+      ({ visible }) => {
+        this.appConfig.viewsManager?.outerContainer.classList.toggle(
+          "noToolbar",
+          !visible
+        );
+      },
+      opts
+    );
     eventBus.on("namedaction", onNamedAction.bind(this), opts);
     eventBus.on(
       "presentationmodechanged",
