@@ -43,6 +43,8 @@ import { SidebarView } from "./ui_utils.js";
  */
 
 class PDFOutlineViewer extends BaseTreeViewer {
+  #destHashToPageNumber = null;
+
   /**
    * @param {PDFOutlineViewerOptions} options
    */
@@ -69,6 +71,7 @@ class PDFOutlineViewer extends BaseTreeViewer {
       "pagechanging",
       evt => {
         this._currentPageNumber = evt.pageNumber;
+        this.#followCurrentPage();
       },
       internalOpt
     );
@@ -89,6 +92,7 @@ class PDFOutlineViewer extends BaseTreeViewer {
         this._currentOutlineItemCapability?.resolve(
           /* enabled = */ this._isPagesLoaded
         );
+        this.#followCurrentPage();
       },
       internalOpt
     );
@@ -96,6 +100,7 @@ class PDFOutlineViewer extends BaseTreeViewer {
       "sidebarviewchanged",
       evt => {
         this._sidebarView = evt.view;
+        this.#followCurrentPage();
       },
       internalOpt
     );
@@ -380,19 +385,57 @@ class PDFOutlineViewer extends BaseTreeViewer {
     if (this._sidebarView !== SidebarView.OUTLINE) {
       return; // The outline view is no longer visible, hence do nothing.
     }
+    this._scrollToCurrentTreeItem(this.#getCurrentItem(pageNumberToDestHash));
+  }
+
+  #getCurrentItem(pageNumberToDestHash) {
     // When there is no destination on the current page, always check the
     // previous ones in (reverse) order.
     for (let i = this._currentPageNumber; i > 0; i--) {
       const destHash = pageNumberToDestHash.get(i);
-      if (!destHash) {
-        continue;
+      const linkElement =
+        destHash && this.container.querySelector(`a[href="${destHash}"]`);
+      if (linkElement) {
+        return linkElement.parentNode;
       }
-      const linkElement = this.container.querySelector(`a[href="${destHash}"]`);
-      if (!linkElement) {
-        continue;
-      }
-      this._scrollToCurrentTreeItem(linkElement.parentNode);
-      break;
+    }
+    return null;
+  }
+
+  /**
+   * Highlight the outline item of the current page, without opening the closed
+   * items.
+   */
+  async #followCurrentPage() {
+    const isVisible = () =>
+      this._isPagesLoaded &&
+      this._outline &&
+      this._sidebarView === SidebarView.OUTLINE;
+
+    if (!isVisible() || this._pdfDocument?.loadingParams.disableAutoFetch) {
+      return;
+    }
+    const pageNumberToDestHash = await this.#getPageNumberToDestHash(
+      this._pdfDocument
+    );
+    if (!pageNumberToDestHash || !isVisible()) {
+      return;
+    }
+    const currentHash = this._currentTreeItem
+      ?.querySelector("a")
+      .getAttribute("href");
+    if (
+      this.#destHashToPageNumber.get(currentHash) === this._currentPageNumber
+    ) {
+      return; // Keep the item which was clicked.
+    }
+    let item = this.#getCurrentItem(pageNumberToDestHash);
+    while (item && !item.offsetParent) {
+      item = item.parentNode.closest(".treeItem");
+    }
+    if (item !== this._currentTreeItem) {
+      this._updateCurrentTreeItem(item);
+      item?.scrollIntoView({ block: "nearest", container: "nearest" });
     }
   }
 
@@ -410,6 +453,7 @@ class PDFOutlineViewer extends BaseTreeViewer {
       createPromiseCapability());
 
     const pageNumberToDestHash = new Map(),
+      destHashToPageNumber = new Map(),
       pageNumberNesting = new Map();
     const queue = [{ nesting: 0, items: this._outline }];
     while (queue.length > 0) {
@@ -459,14 +503,17 @@ class PDFOutlineViewer extends BaseTreeViewer {
             pageNumber = destRef + 1;
           }
 
-          if (
-            Number.isInteger(pageNumber) &&
-            (!pageNumberToDestHash.has(pageNumber) ||
-              currentNesting > pageNumberNesting.get(pageNumber))
-          ) {
+          if (Number.isInteger(pageNumber)) {
             const destHash = this.linkService.getDestinationHash(dest);
-            pageNumberToDestHash.set(pageNumber, destHash);
-            pageNumberNesting.set(pageNumber, currentNesting);
+            destHashToPageNumber.set(destHash, pageNumber);
+
+            if (
+              !pageNumberToDestHash.has(pageNumber) ||
+              currentNesting > pageNumberNesting.get(pageNumber)
+            ) {
+              pageNumberToDestHash.set(pageNumber, destHash);
+              pageNumberNesting.set(pageNumber, currentNesting);
+            }
           }
         }
 
@@ -476,6 +523,7 @@ class PDFOutlineViewer extends BaseTreeViewer {
       }
     }
 
+    this.#destHashToPageNumber = destHashToPageNumber;
     capability.resolve(
       pageNumberToDestHash.size > 0 ? pageNumberToDestHash : null
     );

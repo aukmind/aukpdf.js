@@ -3591,4 +3591,85 @@ describe("PDF viewer", () => {
       );
     });
   });
+
+  describe("Outline item of the current page (issue 21422)", () => {
+    it("must follow the current page", async () => {
+      await withPages(
+        "freeculture.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          await showViewsManager(page);
+          await page.click("#viewsManagerSelectorButton");
+          await waitAndClick(page, "#outlinesViewMenu");
+          await page.waitForSelector("#outlinesView.withNesting");
+
+          const goTo = pageNumber =>
+            page.evaluate(n => {
+              window.PDFViewerApplication.page = n;
+            }, pageNumber);
+          const countClosed = () =>
+            page.$$eval("#outlinesView .treeItemsHidden", els => els.length);
+          const waitForItem = text =>
+            page.waitForFunction(
+              t => {
+                const el = document.querySelector(
+                  "#outlinesView .selected > a"
+                );
+                return el?.textContent === t && !!el.offsetParent;
+              },
+              {},
+              text
+            );
+          const closed = await countClosed();
+          expect(closed).withContext(`In ${browserName}`).toBeGreaterThan(0);
+
+          // The item of the page is in a closed one, which stays closed.
+          await goTo(310);
+          const parent = await page.evaluate(
+            () =>
+              Array.from(document.querySelectorAll("#outlinesView a"))
+                .find(a => a.textContent === "Fire Lots of Lawyers")
+                .closest("#outlinesView > .treeItem")
+                .querySelector("a").textContent
+          );
+          await waitForItem(parent);
+          expect(await countClosed())
+            .withContext(`In ${browserName}`)
+            .toBe(closed);
+
+          await page.evaluate(() => {
+            for (const el of document.querySelectorAll(
+              "#outlinesView .treeItemsHidden"
+            )) {
+              el.classList.remove("treeItemsHidden");
+            }
+          });
+          await goTo(309);
+          await goTo(310);
+          await waitForItem("Fire Lots of Lawyers");
+
+          // An item which was clicked stays selected.
+          const clicked = await page.evaluate(() => {
+            const link = document.querySelector("#outlinesView a");
+            link.click();
+            return link.textContent;
+          });
+          await page.waitForFunction(
+            () => window.PDFViewerApplication.page < 300
+          );
+          await page.waitForSelector(
+            "#outlinesView > .treeItem:first-child.selected"
+          );
+          // Nothing else gets selected once the page has been handled.
+          await page.evaluate(
+            () =>
+              new Promise(resolve => {
+                setTimeout(resolve, 200);
+              })
+          );
+          await waitForItem(clicked);
+        }
+      );
+    });
+  });
 });
