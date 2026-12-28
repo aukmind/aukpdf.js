@@ -2523,9 +2523,6 @@ class CanvasGraphics {
     ctx.globalAlpha = this.current.strokeAlpha;
     if (this.contentVisible) {
       if (typeof strokeColor === "object" && strokeColor?.getPattern) {
-        const baseTransform = strokeColor.isModifyingCurrentTransform()
-          ? ctx.getTransform()
-          : null;
         ctx.save();
         ctx.strokeStyle = strokeColor.getPattern(
           ctx,
@@ -2533,14 +2530,6 @@ class CanvasGraphics {
           getCurrentTransformInverse(ctx),
           PathType.STROKE
         );
-        if (baseTransform) {
-          const newPath = new Path2D();
-          newPath.addPath(
-            path,
-            ctx.getTransform().invertSelf().multiplySelf(baseTransform)
-          );
-          path = newPath;
-        }
         this.rescaleAndStroke(path, /* saveRestore */ false);
         ctx.restore();
       } else {
@@ -2599,9 +2588,6 @@ class CanvasGraphics {
         this.#endKnockoutElement(started, intersect);
         return;
       }
-      const baseTransform = fillColor.isModifyingCurrentTransform()
-        ? ctx.getTransform()
-        : null;
       ctx.save();
       ctx.fillStyle = fillColor.getPattern(
         ctx,
@@ -2609,14 +2595,6 @@ class CanvasGraphics {
         getCurrentTransformInverse(ctx),
         PathType.FILL
       );
-      if (baseTransform) {
-        const newPath = new Path2D();
-        newPath.addPath(
-          path,
-          ctx.getTransform().invertSelf().multiplySelf(baseTransform)
-        );
-        path = newPath;
-      }
       needRestore = true;
     }
 
@@ -2918,20 +2896,6 @@ class CanvasGraphics {
         if (patternStrokeTransform) {
           currentTransform ||= ctx.getTransform();
           ctx.setTransform(...patternStrokeTransform);
-          const { a, b, c, d } = currentTransform;
-          const invPatternTransform = Util.inverseTransform(
-            patternStrokeTransform
-          );
-          const transf = Util.transform(
-            [a, b, c, d, 0, 0],
-            invPatternTransform
-          );
-          Util.singularValueDecompose2dScale(transf, XY);
-
-          // Cancel the pattern scaling of the line width.
-          // If sx and sy are different, unfortunately we can't do anything and
-          // we'll have a rendering bug.
-          ctx.lineWidth *= Math.max(XY[0], XY[1]) / fontSize;
           ctx.stroke(
             this.#getScaledPath(path, currentTransform, patternStrokeTransform)
           );
@@ -2994,21 +2958,10 @@ class CanvasGraphics {
     return shadow(this, "isFontSubpixelAAEnabled", enabled);
   }
 
-  /**
-   * Return the pattern and the transform left by getPattern.
-   */
   #getTextPattern(color, pathType) {
-    const ctx = this.ctx;
-    ctx.save();
-    const pattern = color.getPattern(
-      ctx,
-      this,
-      getCurrentTransformInverse(ctx),
-      pathType
-    );
-    const transform = getCurrentTransform(ctx);
-    ctx.restore();
-    return [pattern, transform];
+    const { ctx } = this;
+    const inverse = getCurrentTransformInverse(ctx);
+    return color.getPattern(ctx, this, inverse, pathType);
   }
 
   showText(opIdx, glyphs) {
@@ -3104,14 +3057,13 @@ class CanvasGraphics {
       this.#transferSolidColors(ctx);
 
     if (needsFill && current.patternFill) {
-      [ctx.fillStyle, patternFillTransform] = this.#getTextPattern(
-        current.fillColor,
-        PathType.FILL
-      );
+      patternFillTransform = getCurrentTransform(ctx);
+      ctx.fillStyle = this.#getTextPattern(current.fillColor, PathType.FILL);
     }
 
     if (needsStroke && current.patternStroke) {
-      [ctx.strokeStyle, patternStrokeTransform] = this.#getTextPattern(
+      patternStrokeTransform = getCurrentTransform(ctx);
+      ctx.strokeStyle = this.#getTextPattern(
         current.strokeColor,
         PathType.STROKE
       );
@@ -3234,10 +3186,10 @@ class CanvasGraphics {
           glyph.isRotated ? -characterScaleX : characterScaleX,
           () => [
             patternFillTransform
-              ? this.#getTextPattern(current.fillColor, PathType.FILL)[0]
+              ? this.#getTextPattern(current.fillColor, PathType.FILL)
               : ctx.fillStyle,
             patternStrokeTransform
-              ? this.#getTextPattern(current.strokeColor, PathType.STROKE)[0]
+              ? this.#getTextPattern(current.strokeColor, PathType.STROKE)
               : ctx.strokeStyle,
           ]
         );

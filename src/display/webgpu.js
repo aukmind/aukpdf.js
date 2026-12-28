@@ -129,7 +129,6 @@ function createMeshPipeline(device, format) {
  * rasterization while setup is pending or WebGPU is unavailable.
  * @param {number} vertexCount
  * @param {object} context - Vertex coordinates, colors, and affine transform.
- * @param {Uint8Array|null} backgroundColor - RGB values or null.
  * @param {number} paddedWidth
  * @param {number} paddedHeight
  * @param {number} borderSize
@@ -138,7 +137,6 @@ function createMeshPipeline(device, format) {
 function drawMeshWithGPU(
   vertexCount,
   context,
-  backgroundColor,
   paddedWidth,
   paddedHeight,
   borderSize
@@ -164,9 +162,8 @@ function drawMeshWithGPU(
   gpuCtx.configure({
     device,
     format,
-    // "premultiplied" allows fully transparent border pixels when there is
-    // no backgroundColor; "opaque" is slightly more efficient otherwise.
-    alphaMode: backgroundColor ? "opaque" : "premultiplied",
+    // The border pixels are fully transparent.
+    alphaMode: "premultiplied",
   });
 
   const { coords, colors, offsetX, offsetY, scaleX, scaleY } = context;
@@ -205,21 +202,12 @@ function drawMeshWithGPU(
     entries: [{ binding: 0, resource: { buffer: uniformBuffer } }],
   });
 
-  const clearValue = backgroundColor
-    ? {
-        r: backgroundColor[0] / 255,
-        g: backgroundColor[1] / 255,
-        b: backgroundColor[2] / 255,
-        a: 1,
-      }
-    : { r: 0, g: 0, b: 0, a: 0 };
-
   const commandEncoder = device.createCommandEncoder();
   const renderPass = commandEncoder.beginRenderPass({
     colorAttachments: [
       {
         view: gpuCtx.getCurrentTexture().createView(),
-        clearValue,
+        clearValue: { r: 0, g: 0, b: 0, a: 0 },
         loadOp: "clear",
         storeOp: "store",
       },

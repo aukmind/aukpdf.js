@@ -11815,6 +11815,92 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(canvases.filter(({ width }) => width > 0)).toEqual([]);
     });
 
+    describe("mesh shadings", function () {
+      const mesh = (vertices, entries = "") =>
+        streamObject(
+          vertices.map(([x, y]) => String.fromCharCode(0, x, y, 0)).join(""),
+          "/ShadingType 4 /ColorSpace /DeviceGray /BitsPerCoordinate 8 " +
+            "/BitsPerComponent 8 /BitsPerFlag 8 /Decode [0 255 0 255 0 1] " +
+            entries
+        );
+      const square = (min, max) => [
+        [min, min],
+        [max, min],
+        [min, max],
+        [max, min],
+        [min, max],
+        [max, max],
+      ];
+      const PATTERN =
+        "/Pattern << /P << /PatternType 2 /Shading 5 0 R >> " +
+        "/P2 << /PatternType 2 /Shading 5 0 R /Matrix [1 0 0 1 20 20] >> >> " +
+        "/Shading << /S 5 0 R >>";
+
+      it("strokes with the width of the line", async function () {
+        const getPixel = await renderContent(
+          "/Pattern CS /P SCN 10 w 30 0 m 30 100 l S 0 G 70 0 m 70 100 l S",
+          PATTERN,
+          [mesh(square(0, 100))],
+          { scale: 4 }
+        );
+        for (const x of [120, 280]) {
+          let count = 0;
+          for (let i = -40; i < 40; i++) {
+            count += getPixel(x + i, 200)[0] === 0 ? 1 : 0;
+          }
+          expect(count).withContext(x).toEqual(40);
+        }
+      });
+
+      it("fills the shape with the background", async function () {
+        const getPixel = await renderContent(
+          "/Pattern cs /P scn 10 10 80 80 re f",
+          PATTERN,
+          [mesh(square(40, 60), "/Background [0.4]")]
+        );
+        expect(getPixel(50, 50)).toEqual([0, 0, 0]);
+        for (const [x, y] of [
+          [10, 10],
+          [30, 50],
+          [89, 89],
+        ]) {
+          expect(getPixel(x, y)).withContext(x).toEqual([102, 102, 102]);
+        }
+        expect(getPixel(95, 50)).toEqual([255, 255, 255]);
+      });
+
+      it("clips to the bounding box, in the space of the pattern", async function () {
+        const getPixel = await renderContent(
+          "/Pattern cs /P2 scn 0 0 100 100 re f",
+          PATTERN,
+          [mesh(square(0, 60), "/BBox [10 10 40 40]")]
+        );
+        expect(getPixel(45, 55)).toEqual([0, 0, 0]);
+        expect(getPixel(57, 43)).toEqual([0, 0, 0]);
+        expect(getPixel(25, 75)).toEqual([255, 255, 255]);
+        expect(getPixel(65, 50)).toEqual([255, 255, 255]);
+      });
+
+      it("renders the page when there isn't any vertex", async function () {
+        const getPixel = await renderContent(
+          "/S sh /Pattern cs /P scn 10 10 20 20 re f 0 g 50 50 20 20 re f",
+          PATTERN,
+          [
+            // A single row of vertices.
+            streamObject(
+              "\0\0\0\x64\0\0",
+              "/ShadingType 5 /VerticesPerRow 2 /ColorSpace /DeviceGray " +
+                "/BitsPerCoordinate 8 /BitsPerComponent 8 " +
+                "/Decode [0 255 0 255 0 1] /Background [0.4]"
+            ),
+          ]
+        );
+        expect(getPixel(5, 5)).toEqual([255, 255, 255]);
+        expect(getPixel(20, 80)).toEqual([102, 102, 102]);
+        expect(getPixel(60, 40)).toEqual([0, 0, 0]);
+      });
+    });
+
     const renderShading = (...objects) =>
       renderContent("/S sh", "/Shading << /S 5 0 R >>", objects);
 

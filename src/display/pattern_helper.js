@@ -53,10 +53,6 @@ class BaseShadingPattern {
     }
   }
 
-  isModifyingCurrentTransform() {
-    return false;
-  }
-
   getPattern() {
     unreachable("Abstract method `getPattern` called.");
   }
@@ -428,7 +424,7 @@ class MeshShadingPattern extends BaseShadingPattern {
     this._colorTable = IR[8];
   }
 
-  _createMeshCanvas(combinedScale, backgroundColor, owner) {
+  _createMeshCanvas(combinedScale, owner) {
     const { canvasFactory, enableWebGPU } = owner;
     // we will increase scale on some weird factor to let antialiasing take
     // care of "rough" edges
@@ -495,7 +491,6 @@ class MeshShadingPattern extends BaseShadingPattern {
         ? drawMeshWithGPU(
             this._vertexCount,
             context,
-            backgroundColor,
             paddedWidth,
             paddedHeight,
             BORDER_SIZE
@@ -506,78 +501,85 @@ class MeshShadingPattern extends BaseShadingPattern {
       bitmap.close();
     } else {
       const data = tmpCanvas.context.createImageData(width, height);
-      if (backgroundColor) {
-        const bytes = data.data;
-        for (let i = 0, ii = bytes.length; i < ii; i += 4) {
-          bytes[i] = backgroundColor[0];
-          bytes[i + 1] = backgroundColor[1];
-          bytes[i + 2] = backgroundColor[2];
-          bytes[i + 3] = 255;
-        }
-      }
       for (let i = 0, ii = this._vertexCount; i < ii; i += 3) {
         drawTriangle(data, context, i, i + 1, i + 2, i, i + 1, i + 2);
       }
       tmpCanvas.context.putImageData(data, BORDER_SIZE, BORDER_SIZE);
     }
-    // Filter the raster when using the software fallback.
-    owner.current.transferMapsFallback?.applyToCanvas(tmpCanvas.context);
-
-    return {
-      canvas: tmpCanvas.canvas,
-      offsetX: offsetX - BORDER_SIZE * scaleX,
-      offsetY: offsetY - BORDER_SIZE * scaleY,
+    const matrix = [
       scaleX,
+      0,
+      0,
       scaleY,
-    };
-  }
-
-  isModifyingCurrentTransform() {
-    return true;
+      offsetX - BORDER_SIZE * scaleX,
+      offsetY - BORDER_SIZE * scaleY,
+    ];
+    return { entry: tmpCanvas, matrix };
   }
 
   getPattern(ctx, owner, inverse, pathType) {
-    applyBoundingBox(ctx, this._bbox);
-    const scale = new Float32Array(2);
-    if (pathType === PathType.SHADING) {
-      Util.singularValueDecompose2dScale(getCurrentTransform(ctx), scale);
-    } else if (this.matrix) {
-      // Obtain scale from matrix and current transformation matrix.
-      Util.singularValueDecompose2dScale(this.matrix, scale);
-      const [matrixScaleX, matrixScaleY] = scale;
-      Util.singularValueDecompose2dScale(owner.baseTransform, scale);
-      scale[0] *= matrixScaleX;
-      scale[1] *= matrixScaleY;
-    } else {
-      Util.singularValueDecompose2dScale(owner.baseTransform, scale);
+    const isShading = pathType === PathType.SHADING;
+    const background = isShading ? null : this._background;
+    if (this._vertexCount === 0 && !background) {
+      return "transparent";
+    }
+    let transform = isShading ? getCurrentTransform(ctx) : owner.baseTransform;
+    if (!isShading && this.matrix) {
+      transform = Util.transform(transform, this.matrix);
     }
 
     // Rasterizing on the main thread since sending/queue large canvases
     // might cause OOM.
-    const temporaryPatternCanvas = this._createMeshCanvas(
-      scale,
-      pathType === PathType.SHADING ? null : this._background,
-      owner
-    );
-
-    if (pathType !== PathType.SHADING) {
-      ctx.setTransform(...owner.baseTransform);
-      if (this.matrix) {
-        ctx.transform(...this.matrix);
+    let entry = null,
+      matrix;
+    if (this._vertexCount > 0) {
+      const [a, b, c, d] = transform;
+      ({ entry, matrix } = this._createMeshCanvas(
+        [Math.hypot(a, b), Math.hypot(c, d)],
+        owner
+      ));
+      if (isShading) {
+        applyBoundingBox(ctx, this._bbox);
+      } else if (this._bbox) {
+        const { context } = entry;
+        const [x0, y0, x1, y1] = this._bbox;
+        context.setTransform(...Util.inverseTransform(matrix));
+        context.globalCompositeOperation = "destination-in";
+        context.fillRect(x0, y0, x1 - x0, y1 - y0);
       }
     }
 
-    ctx.translate(
-      temporaryPatternCanvas.offsetX,
-      temporaryPatternCanvas.offsetY
-    );
-    ctx.scale(temporaryPatternCanvas.scaleX, temporaryPatternCanvas.scaleY);
+    if (background) {
+      // It covers the whole shape, hence more than the mesh.
+      const [x0, y0, x1, y1] = owner.current.getClippedPathBoundingBox(
+        pathType,
+        ctx
+      ) || [0, 0, 0, 0];
+      const x = Math.floor(x0),
+        y = Math.floor(y0);
+      const width = Math.ceil(x1) - x || 1,
+        height = Math.ceil(y1) - y || 1;
+      const shape = owner.canvasFactory.create(width, height);
+      const { context } = shape;
+      context.fillStyle = Util.makeHexColor(...background);
+      context.fillRect(0, 0, width, height);
+      if (entry) {
+        context.translate(-x, -y);
+        context.transform(...Util.transform(transform, matrix));
+        context.drawImage(entry.canvas, 0, 0);
+        owner.canvasFactory.destroy(entry);
+      }
+      entry = shape;
+      matrix = Util.transform(inverse, [1, 0, 0, 1, x, y]);
+    } else if (!isShading) {
+      matrix = Util.transform(Util.transform(inverse, transform), matrix);
+    }
+    // Filter the raster when using the software fallback.
+    owner.current.transferMapsFallback?.applyToCanvas(entry.context);
 
-    const pattern = ctx.createPattern(
-      temporaryPatternCanvas.canvas,
-      "no-repeat"
-    );
-    owner.canvasFactory.destroy(temporaryPatternCanvas);
+    const pattern = ctx.createPattern(entry.canvas, "no-repeat");
+    owner.canvasFactory.destroy(entry);
+    pattern.setTransform(new DOMMatrix(matrix));
     return pattern;
   }
 }
@@ -1010,10 +1012,6 @@ class TilingPattern {
       current.transferMapsFallback?.applyToColor(color) ?? color;
     // Also needed by image masks (fixes issues 3226 and 8741).
     current.fillColor = current.strokeColor = color;
-  }
-
-  isModifyingCurrentTransform() {
-    return false;
   }
 
   getPattern(ctx, owner, inverse, pathType) {
