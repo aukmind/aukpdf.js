@@ -2524,13 +2524,7 @@ class CanvasGraphics {
     if (this.contentVisible) {
       if (typeof strokeColor === "object" && strokeColor?.getPattern) {
         ctx.save();
-        ctx.strokeStyle = strokeColor.getPattern(
-          ctx,
-          this,
-          getCurrentTransformInverse(ctx),
-          PathType.STROKE
-        );
-        this.rescaleAndStroke(path, /* saveRestore */ false);
+        this.rescaleAndStroke(path, /* saveRestore */ false, strokeColor);
         ctx.restore();
       } else {
         const needRestore = this.#transferSolidColors(ctx);
@@ -4548,14 +4542,26 @@ class CanvasGraphics {
 
   // Rescale before stroking in order to have a final lineWidth
   // with both thicknesses greater or equal to 1.
-  rescaleAndStroke(path, saveRestore) {
+  rescaleAndStroke(path, saveRestore, pattern = null) {
     const {
       ctx,
       current: { lineWidth },
     } = this;
     const [scaleX, scaleY] = this.getScaleForStroking();
+    const setPattern = () => {
+      if (pattern) {
+        const inverse = getCurrentTransformInverse(ctx);
+        ctx.strokeStyle = pattern.getPattern(
+          ctx,
+          this,
+          inverse,
+          PathType.STROKE
+        );
+      }
+    };
 
     if (scaleX === scaleY) {
+      setPattern();
       ctx.lineWidth = (lineWidth || 1) * scaleX;
       ctx.stroke(path);
       return;
@@ -4568,6 +4574,7 @@ class CanvasGraphics {
     }
 
     ctx.scale(scaleX, scaleY);
+    setPattern();
     SCALE_MATRIX.a = 1 / scaleX;
     SCALE_MATRIX.d = 1 / scaleY;
     const newPath = new Path2D();

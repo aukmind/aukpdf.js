@@ -11815,6 +11815,16 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(canvases.filter(({ width }) => width > 0)).toEqual([]);
     });
 
+    it("doesn't stretch the gradient of a thin line", async function () {
+      const getPixel = await renderContent(
+        "/Pattern CS /P SCN 0.1 w 1 0 0 20 0 0 cm 0 2.5 m 100 2.5 l S",
+        "/Pattern << /P 5 0 R >>",
+        [`<< /PatternType 2 /Shading << ${RED_THEN_BLUE} >> >>`]
+      );
+      expect(getPixel(20, 50)).toEqual([255, 0, 0]);
+      expect(getPixel(80, 50)).toEqual([0, 0, 255]);
+    });
+
     it("uses the matrix of each pattern with the same shading", async function () {
       const getPixel = await renderContent(
         "/Pattern cs /Pattern CS /P1 scn /P2 SCN 10 w 10 20 80 60 re B",
