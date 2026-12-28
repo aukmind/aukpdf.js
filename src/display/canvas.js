@@ -273,6 +273,9 @@ class CanvasExtraState {
 
   minMax = F32_BBOX_INIT.slice();
 
+  // The clip of the PDF only, i.e. without the bounds of the canvas.
+  pdfClipBox = [-Infinity, -Infinity, Infinity, Infinity];
+
   constructor(width, height) {
     this.clipBox = new Float32Array([0, 0, width, height]);
   }
@@ -306,7 +309,9 @@ class CanvasExtraState {
   }
 
   updateClipFromPath() {
-    const intersect = Util.intersect(this.clipBox, this.getPathBoundingBox());
+    const box = this.getPathBoundingBox();
+    const intersect = Util.intersect(this.clipBox, box);
+    this.pdfClipBox = Util.intersect(this.pdfClipBox, box) || F32_BBOX_INIT;
     this.startNewPathAndClipBox(intersect || [0, 0, 0, 0]);
   }
 
@@ -3625,6 +3630,10 @@ class CanvasGraphics {
 
     const clipBox = this.current.clipBox.slice();
     this.current.startNewPathAndClipBox([0, 0, drawnWidth, drawnHeight]);
+    const { pdfClipBox } = this.current;
+    this.current.pdfClipBox = pdfClipBox.map(
+      (x, i) => x - (i % 2 ? offsetY : offsetX)
+    );
 
     const scratchCanvas = this.canvasFactory.create(drawnWidth, drawnHeight);
     if (group.smask) {
@@ -4329,7 +4338,7 @@ class CanvasGraphics {
       this.pixelRatio
     );
 
-    this.imagesTracker?.record(ctx, width, height, this.current.clipBox);
+    this.imagesTracker?.record(ctx, width, height, this.current.pdfClipBox);
     this.#recordPicture([0, -height, width, 0]);
 
     drawImageAtIntegerCoords(

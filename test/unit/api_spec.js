@@ -10497,6 +10497,44 @@ have written that much by now. So, here’s to squashing bugs.`);
       await loadingTask.destroy();
     });
 
+    it("keeps the orientation of the recorded images", async function () {
+      const image = "/W 1 /H 1 /BPC 8 /CS /G /F /AHx ID 80> EI Q";
+      for (const [content, expected] of [
+        // A clip with the same box as the image.
+        [
+          `q 10.1 20.3 30.7 40.9 re W n 30.7 0 0 40.9 10.1 20.3 cm BI ${image}`,
+          [61.2, 10.1, 20.3, 10.1, 61.2, 40.8],
+        ],
+        // An image larger than the page.
+        [
+          `q 101 0 0 101 -0.5 -0.5 cm BI ${image}`,
+          [100.5, -0.5, -0.5, -0.5, 100.5, 100.5],
+        ],
+      ]) {
+        const loadingTask = getDocument({
+          data: buildSinglePagePdf(
+            "/MediaBox [0 0 100 100] /Rotate 90 /Contents 4 0 R",
+            [streamObject(content)]
+          ),
+        });
+        const pdfDoc = await loadingTask.promise;
+        const pdfPage = await pdfDoc.getPage(1);
+        const { canvasFactory } = pdfDoc;
+        const canvasAndCtx = canvasFactory.create(100, 100);
+        await pdfPage.render({
+          canvas: canvasAndCtx.canvas,
+          viewport: pdfPage.getViewport({ scale: 1 }),
+          recordImages: true,
+        }).promise;
+        expect(
+          Array.from(pdfPage.imageCoordinates, x => Math.round(x * 1000) / 10)
+        ).toEqual(expected);
+
+        canvasFactory.destroy(canvasAndCtx);
+        await loadingTask.destroy();
+      }
+    });
+
     it("renders a page renumbered while its operator list was pending", async function () {
       const loadingTask = getDocument(buildGetDocumentParams(basicApiFileName));
       const pdfDoc = await loadingTask.promise;

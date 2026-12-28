@@ -63,12 +63,8 @@ class CanvasImagesTracker {
 
     const [minX, minY, maxX, maxY] = finalBBox;
 
-    if (
-      minX !== bbox[0] ||
-      minY !== bbox[1] ||
-      maxX !== bbox[2] ||
-      maxY !== bbox[3]
-    ) {
+    // The clip is rounded to 32 bits.
+    if (finalBBox.some((x, i) => Math.abs(x - bbox[i]) > 0.01)) {
       // Approximate the clipped image using the transform's rotation.
       const rotationAngle = Math.atan2(transform[1], transform[0]);
 
