@@ -281,10 +281,28 @@ class EventDispatcher {
 
   #formatAll() {
     // Run format actions if any for all the fields.
-    const event = (globalThis.event = createEvent({}));
     for (const source of values(this.#objects)) {
-      event.value = FieldInternals.getComputedValue(source);
-      this.#runActions(source, source, event, "Format");
+      this.format(source);
+    }
+  }
+
+  // Return the formatted value, or null without a Format action.
+  format(field) {
+    return this.#withNewEvent(event => {
+      event.value = FieldInternals.getComputedValue(field);
+      return this.#runActions(field, field, event, "Format")
+        ? event.value?.toString?.()
+        : null;
+    });
+  }
+
+  // The calling script, if any, gets its own event back.
+  #withNewEvent(callback) {
+    const savedEvent = globalThis.event;
+    try {
+      return callback((globalThis.event = createEvent({})));
+    } finally {
+      globalThis.event = savedEvent;
     }
   }
 
@@ -336,11 +354,11 @@ class EventDispatcher {
     this.#isCalculating = true;
     const first = this.#calculationOrder[0];
     const source = this.#objects[first];
-    globalThis.event = createEvent({});
-
-    this.#runCalculate(source, globalThis.event);
-
-    this.#isCalculating = false;
+    try {
+      this.#withNewEvent(event => this.#runCalculate(source, event));
+    } finally {
+      this.#isCalculating = false;
+    }
   }
 
   #runCalculate(source, event) {

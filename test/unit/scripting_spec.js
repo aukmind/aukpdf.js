@@ -35,6 +35,36 @@ describe("Scripting", function () {
     return refId;
   }
 
+  function createSandbox(objects, { calculationOrder = [], docInfo } = {}) {
+    sandbox.createSandbox({
+      appInfo: { language: "en-US", platform: "Linux x86_64" },
+      objects,
+      calculationOrder,
+      docInfo,
+    });
+  }
+
+  const createText = data => ({
+    id: getId(),
+    value: "",
+    actions: {},
+    type: "text",
+    ...data,
+  });
+
+  const createChoice = (exportValues, data) => ({
+    id: getId(),
+    value: exportValues[0],
+    currentValueIndices: 0,
+    items: exportValues.map(exportValue => ({
+      displayValue: `label ${exportValue}`,
+      exportValue,
+    })),
+    actions: {},
+    type: "combobox",
+    ...data,
+  });
+
   function myeval(code) {
     const key = (test_id++).toString();
     return sandbox.eval(code, key).then(() => {
@@ -2193,6 +2223,53 @@ describe("Scripting", function () {
         willCommit: true,
       });
       expect(send_queue.get(texts[0].id).formattedValue).toEqual("[abc]");
+    });
+
+    it("should give its event back to a script which calculates or resets", async () => {
+      for (const code of ["calculateNow()", "resetForm()"]) {
+        const total = createText({
+          actions: {
+            Calculate: [`event.value = 7;`],
+            Format: [`AFNumber_Format(2, 0, 0, 0, "$", true);`],
+          },
+        });
+        const button = createText({
+          type: "button",
+          actions: {
+            Action: [`${code}; getField("name").value = event.target.name;`],
+          },
+        });
+        createSandbox(
+          {
+            total: [total],
+            button: [{ ...button, name: "button" }],
+            name: [createText()],
+          },
+          { calculationOrder: [total.id] }
+        );
+        await sandbox.dispatchEventInSandbox({ id: button.id, name: "Action" });
+        expect(send_queue.get(total.id).formattedValue)
+          .withContext(code)
+          .toEqual("$7.00");
+        expect(await myeval(`getField("name").value`))
+          .withContext(code)
+          .toEqual("button");
+      }
+    });
+
+    it("should calculate again after a calculation which throws", async () => {
+      const total = createText({
+        actions: {
+          Calculate: [
+            `event.value = global.ok ? 1 : { toString() { throw new Error("a"); } };`,
+          ],
+          Format: [`global.formatted = true;`],
+        },
+      });
+      createSandbox({ total: [total] }, { calculationOrder: [total.id] });
+      await myeval(`(calculateNow(), 0)`);
+      await myeval(`(global.ok = true, calculateNow(), 0)`);
+      expect(await myeval(`getField("total").value`)).toEqual(1);
     });
 
     it("should trigger an event appended with setAction", async () => {
