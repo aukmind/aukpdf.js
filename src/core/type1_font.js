@@ -432,10 +432,10 @@ class Type1Font {
       "StdVW",
     ];
     for (const field of fields) {
-      if (!properties.privateData.has(field)) {
-        continue;
-      }
       const value = properties.privateData.get(field);
+      if (![value].flat().every(Number.isFinite)) {
+        continue; // Missing or invalid.
+      }
       if (Array.isArray(value)) {
         // All of the private dictionary array data in CFF must be stored as
         // "delta-encoded" numbers.

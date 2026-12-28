@@ -13,9 +13,11 @@
  * limitations under the License.
  */
 
-import { bytesToString } from "../../src/shared/util.js";
+import { bytesToString, stringToBytes } from "../../src/shared/util.js";
+import { Stream, StringStream } from "../../src/core/stream.js";
+import { CFFParser } from "../../src/core/cff_parser.js";
 import { SEAC_ANALYSIS_ENABLED } from "../../src/core/fonts_utils.js";
-import { StringStream } from "../../src/core/stream.js";
+import { Type1Font } from "../../src/core/type1_font.js";
 import { Type1Parser } from "../../src/core/type1_parser.js";
 
 describe("Type1Parser", function () {
@@ -30,6 +32,7 @@ describe("Type1Parser", function () {
     subrCount = 0,
     sdBytes = 0,
     trailer = "",
+    header = "",
   }) {
     const data = dataFormat === "Hex" ? binary.toHex() : bytesToString(binary);
     return new StringStream(
@@ -38,6 +41,7 @@ describe("Type1Parser", function () {
         `/FDBytes ${fdBytes} def\n` +
         "/GDBytes 1 def\n" +
         `/CIDCount ${cidCount} def\n` +
+        header +
         `/SubrMapOffset ${subrMapOffset} def\n` +
         `/SDBytes ${sdBytes} def\n` +
         `/SubrCount ${subrCount} def\n` +
@@ -48,13 +52,13 @@ describe("Type1Parser", function () {
     );
   }
 
-  // Inverse of the Type 1 charstring cipher: produces ciphertext that
+  // Inverse of the Type 1 cipher: produces ciphertext that
   // `Type1Parser.readCharStrings` (with matching lenIV) decodes back to
   // `plain`. The leading `lenIV` plaintext bytes are zero padding.
-  function encryptCharString(plain, lenIV) {
+  function encryptCharString(plain, lenIV, key = 4330) {
     const c1 = 52845,
       c2 = 22719;
-    let r = 4330;
+    let r = key;
     const out = new Uint8Array(plain.length + lenIV);
     for (let i = 0; i < out.length; i++) {
       const src = i < lenIV ? 0 : plain[i - lenIV];
@@ -456,5 +460,47 @@ describe("Type1Parser", function () {
     const props = { overridableEncoding: true };
     parser.extractFontHeader(props);
     expect(props.builtInEncoding[33]).toEqual("arrowright");
+  });
+
+  describe("Type1Font", function () {
+    const HEADER = "%!PS-AdobeFont-1.0: Test\ncurrentfile eexec";
+    const glyph = [...hsbw, 149, /* hlineto */ 6, 14];
+
+    function encryptProgram(privateData = "") {
+      const program = createFontProgramStream([], [glyph, glyph]).getString();
+      return encryptCharString(stringToBytes(privateData + program), 4, 55665);
+    }
+
+    function createFont(chunks, length1) {
+      const data = chunks.map(chunk =>
+        typeof chunk === "string" ? chunk : bytesToString(chunk)
+      );
+      return new Type1Font("Test", new StringStream(data.join("")), {
+        length1,
+        fontMatrix: [0.001, 0, 0, 0.001, 0, 0],
+        bbox: [0, 0, 0, 0],
+      });
+    }
+
+    function parsePrivateDict(font) {
+      const cff = new CFFParser(new Stream(font.data), {}, true).parse();
+      return cff.topDict.privateDict;
+    }
+
+    it("ignores the invalid entries of the Private dictionary", function () {
+      const program = encryptProgram(
+        "/StdHW [] def /StdVW [80] def /StemSnapH [x 20] def " +
+          "/StemSnapV [80 90] def /BlueFuzz x def "
+      );
+      const privateDict = parsePrivateDict(
+        createFont([HEADER, "\n", program], HEADER.length + 1)
+      );
+      expect(privateDict.hasName("StdHW")).toBeFalse();
+      expect(privateDict.getByName("StdVW")).toEqual(80);
+      expect(privateDict.hasName("StemSnapH")).toBeFalse();
+      // Delta-encoded.
+      expect(privateDict.getByName("StemSnapV")).toEqual([80, 10]);
+      expect(privateDict.hasName("BlueFuzz")).toBeFalse();
+    });
   });
 });
