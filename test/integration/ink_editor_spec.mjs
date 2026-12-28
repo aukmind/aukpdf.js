@@ -1918,9 +1918,8 @@ describe("The pen-drawn shape must maintain correct curvature regardless of the 
     await Promise.all(
       pages.map(async ([browserName, page]) => {
         if (browserName === "chrome" && navigator.platform.includes("Win")) {
-          pending(
-            "Chrome on Windows doesn't allow having elements outside the viewport."
-          );
+          // Chrome on Windows doesn't allow elements outside the viewport.
+          return;
         }
 
         await switchToInk(page);

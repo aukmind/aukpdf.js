@@ -1142,7 +1142,8 @@ describe("Highlight Editor", () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {
           if (browserName === "chrome") {
-            pending("Caret browsing mode cannot be used in Chrome.");
+            // Caret browsing mode cannot be used in Chrome.
+            return;
           }
 
           await switchToHighlight(page);
