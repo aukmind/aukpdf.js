@@ -769,6 +769,18 @@ describe("editor", function () {
       }
     });
 
+    it("must have a correct rectangle at the edge of the page", function () {
+      const getRect = points =>
+        createLine(points, 4).serialize([0, 0, 1000, 1000], true).rect;
+      expectCoordinates(getRect([0, 300, 0, 500]), [0, 298, 2, 502], 2);
+      expectCoordinates(
+        getRect([300, 1000, 500, 1000]),
+        [298, 998, 502, 1000],
+        2
+      );
+      expectCoordinates(getRect([300, 400, 500, 600]), [298, 398, 502, 602], 2);
+    });
+
     it("must check that a short smoothed line is cancellable", function () {
       // Upsampling must not count toward the five-input cancellation threshold.
       const outliner = new InkDrawOutliner(0, 0, 1000, 1000, 0, 1, 0);

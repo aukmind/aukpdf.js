@@ -516,7 +516,7 @@ class InkDrawOutline extends Outline {
     this.#innerMargin = innerMargin ?? 0;
     this.#lines = lines;
 
-    this.#computeBbox();
+    this.#bbox = this.#computeBbox();
   }
 
   get thickness() {
@@ -553,7 +553,7 @@ class InkDrawOutline extends Outline {
   serialize([pageX, pageY, pageWidth, pageHeight], isForCopying) {
     const serializedLines = [];
     const serializedPoints = [];
-    const [x, y, width, height] = this.#getBBoxWithNoMargin();
+    const [x, y, width, height] = this.#computeBbox(/* innerMargin = */ 0);
     let tx, ty, sx, sy, x1, y1, x2, y2, rescaleFn;
 
     switch (this.#rotation) {
@@ -709,27 +709,15 @@ class InkDrawOutline extends Outline {
     return outlines;
   }
 
-  #getMarginComponents(thickness = this.#thickness) {
-    const margin = this.#innerMargin + (thickness / 2) * this.#parentScale;
+  #getMarginComponents(innerMargin = this.#innerMargin) {
+    const margin = innerMargin + (this.#thickness / 2) * this.#parentScale;
     return this.#rotation % 180 === 0
       ? [margin / this.#parentWidth, margin / this.#parentHeight]
       : [margin / this.#parentHeight, margin / this.#parentWidth];
   }
 
-  #getBBoxWithNoMargin() {
-    const [x, y, width, height] = this.#bbox;
-    const [marginX, marginY] = this.#getMarginComponents(0);
-
-    return [
-      x + marginX,
-      y + marginY,
-      width - 2 * marginX,
-      height - 2 * marginY,
-    ];
-  }
-
-  #computeBbox() {
-    const bbox = (this.#bbox = F32_BBOX_INIT.slice());
+  #computeBbox(innerMargin = this.#innerMargin) {
+    const bbox = F32_BBOX_INIT.slice();
 
     for (const { line } of this.#lines) {
       if (line.length <= 12) {
@@ -749,7 +737,7 @@ class InkDrawOutline extends Outline {
       }
     }
 
-    const [marginX, marginY] = this.#getMarginComponents();
+    const [marginX, marginY] = this.#getMarginComponents(innerMargin);
     bbox[0] = MathClamp(bbox[0] - marginX, 0, 1);
     bbox[1] = MathClamp(bbox[1] - marginY, 0, 1);
     bbox[2] = MathClamp(bbox[2] + marginX, 0, 1);
@@ -757,6 +745,8 @@ class InkDrawOutline extends Outline {
 
     bbox[2] -= bbox[0];
     bbox[3] -= bbox[1];
+
+    return bbox;
   }
 
   get box() {
