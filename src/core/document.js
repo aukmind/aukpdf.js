@@ -1036,23 +1036,51 @@ class Page {
     annotationGlobals
   ) {
     const { pageIndex } = this;
+    let partialEvaluator;
+
+    const getData = async annotation => {
+      if (!annotation) {
+        return null;
+      }
+      const { data } = annotation;
+      data.pageIndex = pageIndex;
+      if (
+        annotation.hasTextContent &&
+        annotation.viewable &&
+        !data.textContent
+      ) {
+        partialEvaluator ??= this._createPartialEvaluator(handler);
+
+        await annotation.extractTextContent(partialEvaluator, task, [
+          -Infinity,
+          -Infinity,
+          Infinity,
+          Infinity,
+        ]);
+      }
+      return data;
+    };
+    const addPromise = promise => {
+      promises.push(
+        promise.then(getData).catch(reason => {
+          warn(`collectAnnotationsByType: "${reason}".`);
+          return null;
+        })
+      );
+    };
 
     if (Object.hasOwn(this, "_parsedAnnotations")) {
-      const cachedAnnotations = await this._parsedAnnotations;
-      for (const { data } of cachedAnnotations) {
-        if (!types || types.has(data.annotationType)) {
-          data.pageIndex = pageIndex;
-          promises.push(Promise.resolve(data));
+      for (const annotation of await this._parsedAnnotations) {
+        if (!types || types.has(annotation.data.annotationType)) {
+          addPromise(Promise.resolve(annotation));
         }
       }
       return;
     }
 
     const annots = await this.pdfManager.ensure(this, "annotations");
-    let partialEvaluator;
-
     for (const annotationRef of annots) {
-      promises.push(
+      addPromise(
         AnnotationFactory.create(
           this.xref,
           annotationRef,
@@ -1063,27 +1091,6 @@ class Page {
           /* collectByType */ types,
           this.ref
         )
-          .then(async annotation => {
-            if (!annotation) {
-              return null;
-            }
-            annotation.data.pageIndex = pageIndex;
-            if (annotation.hasTextContent && annotation.viewable) {
-              partialEvaluator ??= this._createPartialEvaluator(handler);
-
-              await annotation.extractTextContent(partialEvaluator, task, [
-                -Infinity,
-                -Infinity,
-                Infinity,
-                Infinity,
-              ]);
-            }
-            return annotation.data;
-          })
-          .catch(reason => {
-            warn(`collectAnnotationsByType: "${reason}".`);
-            return null;
-          })
       );
     }
   }

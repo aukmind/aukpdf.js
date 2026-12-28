@@ -5324,6 +5324,35 @@ describe("api", function () {
         await loadingTask.destroy();
       });
 
+      it("gets the text of the annotations of a rendered page", async function () {
+        const loadingTask = getDocument(
+          buildGetDocumentParams("freetexts.pdf")
+        );
+        const pdfDoc = await loadingTask.promise;
+        const getTexts = async () =>
+          (
+            await pdfDoc.getAnnotationsByType(
+              new Set([AnnotationType.FREETEXT])
+            )
+          ).map(({ textContent }) => textContent);
+        const expected = await getTexts();
+        expect(expected[0].join("")).not.toEqual("");
+        await loadingTask.destroy();
+
+        const loadingTask2 = getDocument(
+          buildGetDocumentParams("freetexts.pdf")
+        );
+        const pdfDoc2 = await loadingTask2.promise;
+        await (await pdfDoc2.getPage(1)).getOperatorList();
+        const annotations = await pdfDoc2.getAnnotationsByType(
+          new Set([AnnotationType.FREETEXT])
+        );
+        expect(annotations.map(({ textContent }) => textContent)).toEqual(
+          expected
+        );
+        await loadingTask2.destroy();
+      });
+
       it("gets editable annotations after getting annotations on page 13", async function () {
         const loadingTask = getDocument(
           buildGetDocumentParams("tracemonkey_with_editable_annotations.pdf")
