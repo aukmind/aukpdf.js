@@ -284,10 +284,6 @@ class AForm {
 
   AFRange_Validate(bGreaterThan, nGreaterThan, bLessThan, nLessThan) {
     const event = globalThis.event;
-    if (!event.value) {
-      return;
-    }
-
     const value = this.AFMakeNumber(event.value);
     if (value === null) {
       return;
@@ -323,7 +319,7 @@ class AForm {
       if (value < nGreaterThan) {
         err = this.#util.printf(GlobalConstants.IDS_GREATER_THAN, nGreaterThan);
       }
-    } else if (value > nLessThan) {
+    } else if (bLessThan && value > nLessThan) {
       err = this.#util.printf(GlobalConstants.IDS_LESS_THAN, nLessThan);
     }
     if (err) {

@@ -3899,6 +3899,25 @@ describe("Scripting", function () {
             "Invalid value: must be greater than or equal to 123 and less than or equal to 456.",
         });
       });
+
+      it("should only check the limits in use", async () => {
+        const value = await myeval(`(() => {
+          const isValid = (value, ...args) => {
+            globalThis.event = { value, rc: true, target: {} };
+            AFRange_Validate(...args);
+            return event.rc;
+          };
+          return [
+            isValid(0, true, 1, true, 5),
+            isValid("", true, 1, true, 5),
+            isValid(null, true, 1, true, 5),
+            isValid(9, false, 0, false, 5),
+            isValid(9, false, 0, true, 5),
+            isValid(9, true, 0, false, 5),
+          ];
+        })()`);
+        expect(value).toEqual([false, true, true, true, false, true]);
+      });
     });
 
     describe("AFSimple_Calculate", function () {
