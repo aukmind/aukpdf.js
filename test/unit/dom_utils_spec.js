@@ -15,6 +15,7 @@
 
 import {
   clientRectToLayerLeftBottom,
+  fetchData,
   getFilenameFromUrl,
   getPdfFilenameFromUrl,
   isValidFetchUrl,
@@ -259,6 +260,19 @@ describe("dom_utils", function () {
     it("handles supported Fetch protocols", function () {
       expect(isValidFetchUrl("http://www.example.com")).toBeTrue();
       expect(isValidFetchUrl("https://www.example.com")).toBeTrue();
+    });
+  });
+
+  describe("fetchData", function () {
+    it("rejects when a request without a status has no data", async function () {
+      if (isNodeJS) {
+        pending("XMLHttpRequest is not supported in Node.js.");
+      }
+      for (const type of ["bytes", "blob", "json", "text"]) {
+        await expectAsync(fetchData("file:///missing.bcmap", type))
+          .withContext(type)
+          .toBeRejected();
+      }
     });
   });
 

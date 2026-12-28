@@ -54,7 +54,11 @@ async function fetchData(url, type = "text") {
       if (request.readyState !== XMLHttpRequest.DONE) {
         return;
       }
-      if (request.status === 200 || request.status === 0) {
+      // A `file:` request has the status 0, whether it succeeds or not.
+      if (
+        request.status === 200 ||
+        (request.status === 0 && request.response)
+      ) {
         switch (type) {
           case "bytes":
             resolve(new Uint8Array(request.response));
@@ -250,7 +254,7 @@ class PDFDateString {
         "(\\d{2})?" + // Hour (optional)
         "(\\d{2})?" + // Minute (optional)
         "(\\d{2})?" + // Second (optional)
-        "([Z|+\\-])?" + // Universal time relation (optional)
+        "([Z+\\-])?" + // Universal time relation (optional)
         "(\\d{2})?" + // Offset hour (optional)
         "'?" + // Splitting apostrophe (optional)
         "(\\d{2})?" + // Offset minute (optional)
