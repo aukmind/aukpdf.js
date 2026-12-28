@@ -4114,6 +4114,29 @@ describe("PDF viewer", () => {
       );
     });
 
+    it("must work when the browser re-uses the touch object", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await setup(page, { currentPageNumber: 2, scrollMode: 3 });
+          const pageNumber = await page.evaluate(() => {
+            const target = document.getElementById("viewer");
+            const touch = { clientX: 300, clientY: 300 };
+            const dispatch = (type, clientX) => {
+              touch.clientX = clientX;
+              const event = new Event(type, { bubbles: true });
+              event.touches = event.changedTouches = [touch];
+              target.dispatchEvent(event);
+            };
+            dispatch("touchstart", 300);
+            dispatch("touchmove", 200);
+            dispatch("touchend", 100);
+            return window.PDFViewerApplication.page;
+          });
+          expect(pageNumber).withContext(`In ${browserName}`).toEqual(3);
+        })
+      );
+    });
+
     it("must not disturb the zoomed pages, the selection, the tools and the pinches", async () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {
@@ -4136,7 +4159,15 @@ describe("PDF viewer", () => {
             );
             document.getSelection().selectAllChildren(span);
           });
+          await page.evaluate(() => {
+            window.addEventListener("touchmove", e => {
+              window.isPrevented = e.defaultPrevented;
+            });
+          });
           await check("selection");
+          expect(await page.evaluate(() => window.isPrevented))
+            .withContext(`In ${browserName}, selection`)
+            .toBeFalse();
           await page.evaluate(() => document.getSelection().empty());
 
           await switchToEditor("Ink", page);

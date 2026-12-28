@@ -3545,10 +3545,14 @@ function addSwipeListeners(container, pdfViewer, signal) {
       !pdfViewer.isHorizontalScrollbarEnabled &&
       pdfViewer.annotationEditorMode <= AnnotationEditorType.NONE &&
       !target.closest("input, textarea, select, .mediaAnnotation")
-        ? touches[0]
+        ? // Safari may re-use the touch object.
+          { clientX: touches[0].clientX, clientY: touches[0].clientY }
         : null;
   };
   const onTouchMove = evt => {
+    if (!document.getSelection().isCollapsed) {
+      start = null;
+    }
     if (!start) {
       return;
     }
@@ -3558,7 +3562,7 @@ function addSwipeListeners(container, pdfViewer, signal) {
     }
   };
   const onTouchEnd = ({ changedTouches }) => {
-    if (!start || !document.getSelection().isCollapsed) {
+    if (!start) {
       return;
     }
     const [dx, dy] = getDelta(changedTouches[0]);
