@@ -846,14 +846,7 @@ class PsWasmCompiler {
     return true;
   }
 
-  /**
-   * Compute the shared nodes used in `node`, which haven't been compiled yet,
-   * and store them in their locals.
-   * A shared node is stored in a local where it's compiled for the first time,
-   * so this mustn't happen in a branch of a ternary node: the local wouldn't
-   * be set when the other branch is taken. Since the operators don't have any
-   * side effect, computing these nodes unconditionally is fine.
-   */
+  // Compute shared nodes before a branch, or the other one has an unset local.
   _hoistSharedNodes(node) {
     if (this._sharedLocals.has(node)) {
       return true;

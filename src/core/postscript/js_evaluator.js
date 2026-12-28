@@ -282,14 +282,7 @@ class PsJsCompiler {
     return true;
   }
 
-  /**
-   * Compute the shared nodes used in `node`, which haven't been compiled yet,
-   * and store them in their tmp slots.
-   * A shared node is stored in a tmp slot where it's compiled for the first
-   * time, so this mustn't happen in a branch of a ternary node: the slot
-   * wouldn't be set when the other branch is taken. Since the operators don't
-   * have any side effect, computing these nodes unconditionally is fine.
-   */
+  // Compute shared nodes before a branch, or the other one has an unset slot.
   _hoistSharedNodes(node) {
     if (this._tmpMap.has(node)) {
       return true;
@@ -796,9 +789,7 @@ class PSStackBasedInterpreter {
         return;
       case TOKEN.copy: {
         const n = Math.trunc(stack[--this.#sp]);
-        // `n` comes from the function source, hence from the PDF.  Reject a
-        // value that is out of range instead of using it as a loop bound,
-        // since e.g. `{ 1e300 copy }` would otherwise never terminate.
+        // Without this, `{ 1e300 copy }` would never terminate.
         if (n < 1 || n > this.#sp) {
           return;
         }

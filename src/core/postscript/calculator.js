@@ -25,8 +25,8 @@ function buildPostScriptFunction(code, domain, range, useWasm) {
         return wasmFunction;
       }
     } catch {}
+    warn("Failed to compile PostScript function to wasm, falling back to JS");
   }
-  warn("Failed to compile PostScript function to wasm, falling back to JS");
   return buildPostScriptJsFunction(code, domain, range);
 }
 
