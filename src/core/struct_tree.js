@@ -15,6 +15,7 @@
 
 import {
   AnnotationPrefix,
+  FormatError,
   makeArr,
   shadow,
   stringToUTF8String,
@@ -322,7 +323,6 @@ class StructTreeRoot {
     const nextKey = await this.#writeKids({
       newAnnotationsByPage,
       structTreeRootRef,
-      structTreeRoot: null,
       kids,
       nums,
       xref,
@@ -341,6 +341,24 @@ class StructTreeRoot {
     }
   }
 
+  /**
+   * @returns {Dict} A copy of the parent tree, with all entries in its root.
+   */
+  #getFlatParentTree() {
+    const parentTree = this.dict.get("ParentTree");
+    const nums = parentTree?.has("Kids")
+      ? [...this.parentTree.getAll(/* isRaw = */ true)].flat()
+      : parentTree?.get("Nums");
+    if (!Array.isArray(nums)) {
+      throw new FormatError("Invalid ParentTree.");
+    }
+    const flatParentTree = parentTree.clone();
+    flatParentTree.delete("Kids");
+    flatParentTree.delete("Limits");
+    flatParentTree.set("Nums", nums.slice());
+    return flatParentTree;
+  }
+
   async canUpdateStructTree({ pdfManager, newAnnotationsByPage }) {
     if (!this.ref) {
       warn("Cannot update the struct tree: no root reference.");
@@ -353,16 +371,14 @@ class StructTreeRoot {
       return false;
     }
 
-    const parentTree = this.dict.get("ParentTree");
-    if (!(parentTree instanceof Dict)) {
-      warn("Cannot update the struct tree: ParentTree isn't a dict.");
+    let parentTree;
+    try {
+      parentTree = this.#getFlatParentTree();
+    } catch (ex) {
+      warn(`Cannot update the struct tree: "${ex}".`);
       return false;
     }
     const nums = parentTree.get("Nums");
-    if (!Array.isArray(nums)) {
-      warn("Cannot update the struct tree: nums isn't an array.");
-      return false;
-    }
     // Some files, e.g. saved by an older version, have a too small next key.
     for (let i = 0, ii = nums.length; i < ii; i += 2) {
       if (nums[i] >= nextKey) {
@@ -397,9 +413,12 @@ class StructTreeRoot {
 
       for (const element of elements) {
         if (element.accessibilityData?.type) {
-          // structParent can be undefined and in this case the positivity check
-          // will fail (it's why the expression isn't equivalent to a `.<.`).
-          if (!(element.accessibilityData.structParent >= 0)) {
+          const { structParent } = element.accessibilityData;
+          const tagRef =
+            structParent >= 0 ? numberTree.getRaw(structParent) : null;
+          if (tagRef instanceof Ref) {
+            element.oldTagRef = tagRef;
+          } else {
             // Each tag must have a structure type.
             element.parentTreeId = nextKey++;
           }
@@ -428,34 +447,18 @@ class StructTreeRoot {
     cache.put(structTreeRootRef, structTreeRoot);
 
     let parentTreeRef = structTreeRoot.getRaw("ParentTree");
-    let parentTree;
-    if (parentTreeRef instanceof Ref) {
-      parentTree = xref.fetch(parentTreeRef);
-    } else {
-      parentTree = parentTreeRef;
+    if (!(parentTreeRef instanceof Ref)) {
       parentTreeRef = xref.getNewTemporaryRef();
       structTreeRoot.set("ParentTree", parentTreeRef);
     }
-    parentTree = parentTree.clone();
+    const parentTree = this.#getFlatParentTree();
     cache.put(parentTreeRef, parentTree);
-
-    let nums = parentTree.getRaw("Nums");
-    let numsRef = null;
-    if (nums instanceof Ref) {
-      numsRef = nums;
-      nums = xref.fetch(numsRef);
-    }
-    nums = nums.slice();
-    if (!numsRef) {
-      parentTree.set("Nums", nums);
-    }
 
     const newNextKey = await StructTreeRoot.#writeKids({
       newAnnotationsByPage,
       structTreeRootRef,
-      structTreeRoot: this,
       kids: null,
-      nums,
+      nums: parentTree.get("Nums"),
       xref,
       pdfManager,
       changes,
@@ -469,10 +472,6 @@ class StructTreeRoot {
 
     structTreeRoot.set("ParentTreeNextKey", newNextKey);
 
-    if (numsRef) {
-      cache.put(numsRef, nums);
-    }
-
     for (const [ref, obj] of cache.items()) {
       changes.put(ref, {
         data: obj,
@@ -483,7 +482,6 @@ class StructTreeRoot {
   static async #writeKids({
     newAnnotationsByPage,
     structTreeRootRef,
-    structTreeRoot,
     kids,
     nums,
     xref,
@@ -493,14 +491,13 @@ class StructTreeRoot {
   }) {
     const objr = Name.get("OBJR");
     let nextKey = -1;
-    let structTreePageObjs;
 
     for (const [pageIndex, elements] of newAnnotationsByPage) {
-      const page = await pdfManager.getPage(pageIndex);
-      const { ref: pageRef } = page;
+      const { ref: pageRef } = await pdfManager.getPage(pageIndex);
       const isPageRef = pageRef instanceof Ref;
       for (const {
         accessibilityData,
+        oldTagRef,
         ref,
         parentTreeId,
         structTreeParent,
@@ -511,40 +508,21 @@ class StructTreeRoot {
 
         // We've some accessibility data, so we need to create a new tag or
         // update an existing one.
-        const { structParent } = accessibilityData;
-
-        if (
-          structTreeRoot &&
-          Number.isInteger(structParent) &&
-          structParent >= 0
-        ) {
-          let objs = (structTreePageObjs ||= new Map()).get(pageIndex);
-          if (objs === undefined) {
-            // We need to collect the objects for the page.
-            const structTreePage = new StructTreePage(
-              structTreeRoot,
-              page.pageDict
-            );
-            objs = structTreePage.collectObjects(pageRef);
-            structTreePageObjs.set(pageIndex, objs);
-          }
-          const objRef = objs?.get(structParent);
-          if (objRef) {
-            // We update the existing tag.
-            const tagDict = xref.fetch(objRef).clone();
-            StructTreeRoot.#writeProperties(tagDict, accessibilityData);
-            if (!accessibilityData.alt) {
-              tagDict.delete("Alt");
-              if (!accessibilityData.actualText) {
-                // PDF.js uses ActualText when Alt is missing.
-                tagDict.delete("ActualText");
-              }
+        if (oldTagRef) {
+          // We update the existing tag.
+          const tagDict = xref.fetch(oldTagRef).clone();
+          StructTreeRoot.#writeProperties(tagDict, accessibilityData);
+          if (!accessibilityData.alt) {
+            tagDict.delete("Alt");
+            if (!accessibilityData.actualText) {
+              // PDF.js uses ActualText when Alt is missing.
+              tagDict.delete("ActualText");
             }
-            changes.put(objRef, {
-              data: tagDict,
-            });
-            continue;
           }
+          changes.put(oldTagRef, {
+            data: tagDict,
+          });
+          continue;
         }
         nextKey = Math.max(nextKey, parentTreeId);
 
@@ -722,7 +700,7 @@ class StructTreeRoot {
       cachedParentKids = xref.fetchIfRef(parentKidsRaw);
       cachedParentKids = Array.isArray(cachedParentKids)
         ? cachedParentKids.slice()
-        : [parentKidsRaw];
+        : [parentKidsRaw ?? []].flat();
       const parentKidsRef = xref.getNewTemporaryRef();
       cachedParentDict.set("K", parentKidsRef);
       cache.put(parentKidsRef, cachedParentKids);
@@ -1027,38 +1005,6 @@ class StructTreePage {
     this.rootDict = structTreeRoot?.dict ?? null;
     this.pageDict = pageDict;
     this.nodes = [];
-  }
-
-  /**
-   * Collect all the objects (i.e. tag) that are part of the page and return a
-   * map of the structure element id to the object reference.
-   * @param {Ref} pageRef
-   * @returns {Map<number, Ref>}
-   */
-  collectObjects(pageRef) {
-    if (!this.root || !this.rootDict || !(pageRef instanceof Ref)) {
-      return null;
-    }
-
-    const parentTree = this.rootDict.get("ParentTree");
-    if (!parentTree) {
-      return null;
-    }
-    const ids = this.root.structParentIds?.get(pageRef);
-    if (!ids) {
-      return null;
-    }
-
-    const map = new Map();
-    const numberTree = new NumberTree(parentTree, this.xref);
-
-    for (const [elemId] of ids) {
-      const obj = numberTree.getRaw(elemId);
-      if (obj instanceof Ref) {
-        map.set(elemId, obj);
-      }
-    }
-    return map;
   }
 
   /**

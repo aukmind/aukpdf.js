@@ -547,6 +547,76 @@ describe("struct tree", function () {
     ]);
   });
 
+  it("edits the alt text of an annotation missing from the parent tree", async function () {
+    const data = await saveEditor(
+      buildTaggedPdf({
+        parentTree: "<< /Nums [0 [8 0 R]] >>",
+        rootKids: "/K [8 0 R]",
+        structParent: 5,
+      }),
+      editedStamp("New alt", 5)
+    );
+    expect(bytesToString(data)).not.toContain("NaN");
+    expect(await getAlts(data)).toEqual([
+      ["P", undefined],
+      ["Figure", "New alt"],
+    ]);
+  });
+
+  it("adds an annotation when the parent tree has kids", async function () {
+    const data = await saveEditor(
+      buildTaggedPdf({
+        parentTree: "<< /Kids [11 0 R 12 0 R] >>",
+        objects: [
+          "<< /Limits [0 0] /Nums [0 [8 0 R]] >>",
+          "<< /Limits [1 1] /Nums [1 9 0 R] >>",
+        ],
+      }),
+      newNote("A note")
+    );
+    expect(await getAlts(data)).toEqual([
+      ["P", undefined],
+      ["Figure", "Old alt"],
+      ["Note", "A note"],
+    ]);
+  });
+
+  it("adds an annotation, and flattens it, when /Nums is indirect", async function () {
+    const data = await saveEditor(
+      buildTaggedPdf({
+        parentTree: "<< /Nums 11 0 R >>",
+        objects: ["[0 [8 0 R] 1 9 0 R]"],
+      }),
+      newNote("A note"),
+      { flatten: true }
+    );
+    expect(await getTree(data)).toEqual({
+      role: "Root",
+      children: [
+        { role: "P", children: [{ type: "content", id: "p3R_mc0" }] },
+        {
+          role: "Figure",
+          alt: "Old alt",
+          children: [{ type: "content", id: "p3R_mc1" }],
+        },
+        {
+          role: "Note",
+          alt: "A note",
+          children: [{ type: "content", id: "p3R_mc2" }],
+        },
+      ],
+    });
+  });
+
+  it("adds an annotation when the root has no kids", async function () {
+    const data = await saveEditor(
+      buildTaggedPdf({ rootKids: "" }),
+      newNote("A note")
+    );
+    expect(bytesToString(data)).toMatch(/\n\[\d+ 0 R\]\nendobj/);
+    expect(await getAlts(data)).toEqual([["Note", "A note"]]);
+  });
+
   it("parses form-local MCIDs with shared resources", async function () {
     const loadingTask = getDocument(
       buildGetDocumentParams("structure_form_xobject_mcid.pdf")
