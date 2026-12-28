@@ -466,6 +466,14 @@ describe("Font", () => {
     });
   });
 
+  it("gives one position per character for a font with an error", () => {
+    expect(new ErrorFont("error").getCharPositions("abc")).toEqual([
+      [0, 1],
+      [1, 2],
+      [2, 3],
+    ]);
+  });
+
   describe("encodeString", () => {
     // `encodeString` only reads `this.toUnicode` and `this.cMap`, so a
     // full `Font` (which needs a complete properties/font-file setup) isn't

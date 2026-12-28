@@ -4205,6 +4205,10 @@ class ErrorFont {
     return [chars];
   }
 
+  getCharPositions(chars) {
+    return Array.from({ length: chars.length }, (_, i) => [i, i + 1]);
+  }
+
   exportData() {
     return { error: this.error };
   }
