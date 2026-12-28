@@ -45,6 +45,7 @@ import {
   BindItems,
   ExData,
   Field,
+  formatNumber,
   Items,
   SetProperty,
   Subform,
@@ -159,7 +160,7 @@ class Binder {
         }
         const value = field?.value?.[$text]() || "";
         span[$content] = field?.ui?.numericEdit
-          ? (parseFloat(value) || value).toString()
+          ? formatNumber(value) || value
           : value;
       }
     }

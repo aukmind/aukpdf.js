@@ -2623,7 +2623,7 @@ second
       {
         data: `<root>
           <person><name>Bruce</name><age>42.000</age></person>
-          <person><name>Alice</name><age>7</age></person>
+          <person><name>Alice</name><age>12345678901234567890.50</age></person>
         </root>`,
       }
     );
@@ -2635,7 +2635,30 @@ second
       [0, 1].map(nth =>
         getText(searchHtmlNode(pages, "name", "p", false, [nth]))
       )
-    ).toEqual(["Hi Bruce (42)", "Hi Alice (7)"]);
+    ).toEqual(["Hi Bruce (42)", "Hi Alice (12345678901234567890.5)"]);
+  });
+
+  it("should keep all the digits of the default numbers", async () => {
+    const number = "12345678901234567890";
+    for (const [name, value, expected] of [
+      ["decimal", `${number}.120`, `${number}.12`],
+      ["float", `-${number}.0`, `-${number}`],
+      ["float", "+1.50", "1.5"],
+      ["integer", number, number],
+      ["integer", "007.5", "7"],
+      ["integer", "0", "0"],
+      ["decimal", "abc", undefined],
+    ]) {
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a")}</pageSet>
+        <field w="100pt" h="10pt">
+          <ui><textEdit/></ui><value><${name}>${value}</${name}></value>
+        </field>`);
+      const pages = await factory._createPagesHelper();
+      expect(searchHtmlNode(pages, "name", "input").attributes.value)
+        .withContext(value)
+        .toEqual(expected);
+    }
   });
 
   it("should go to the page area targeted by a break", async () => {

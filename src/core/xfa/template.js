@@ -255,13 +255,20 @@ function moveGradientToSvg(shapeStyle, svgStyle, borderRadius) {
 }
 
 function formatNumber(str) {
-  str = str.trim().replace(/\.0*$/, "");
+  str = str.trim().replace(/(\.\d*[1-9])0+$|\.0*$/, "$1");
   if (/^(?:0|-?[1-9]\d*)(?:\.\d*[1-9])?$/.test(str)) {
     // Don't parse it, a long number would lose some digits.
     return str;
   }
   const number = parseFloat(str);
   return isNaN(number) ? "" : number.toString();
+}
+
+// Keep the numbers which would lose some digits as strings.
+function parseNumber(str) {
+  const text = formatNumber(str);
+  const number = parseFloat(text);
+  return number.toString() === text ? number : text || null;
 }
 
 function* getContainedChildren(node) {
@@ -2115,8 +2122,7 @@ class Decimal extends ContentObject {
   }
 
   [$finalize]() {
-    const number = parseFloat(this[$content].trim());
-    this[$content] = isNaN(number) ? null : number;
+    this[$content] = parseNumber(this[$content]);
   }
 
   [$toHTML](availableSpace) {
@@ -3565,8 +3571,7 @@ class Float extends ContentObject {
   }
 
   [$finalize]() {
-    const number = parseFloat(this[$content].trim());
-    this[$content] = isNaN(number) ? null : number;
+    this[$content] = parseNumber(this[$content]);
   }
 
   [$toHTML](availableSpace) {
@@ -3906,8 +3911,8 @@ class Integer extends ContentObject {
   }
 
   [$finalize]() {
-    const number = parseInt(this[$content].trim(), 10);
-    this[$content] = isNaN(number) ? null : number;
+    const [integer = ""] = /^[+-]?\d+/.exec(this[$content].trim()) || [];
+    this[$content] = parseNumber(integer);
   }
 
   [$toHTML](availableSpace) {
@@ -6929,6 +6934,7 @@ export {
   ExclGroup,
   ExData,
   Field,
+  formatNumber,
   Items,
   SetProperty,
   Subform,
