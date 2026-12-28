@@ -70,6 +70,7 @@ const GH_PAGES_DIR = BUILD_DIR + "gh-pages/";
 const DIST_DIR = BUILD_DIR + "dist/";
 const TYPES_DIR = BUILD_DIR + "types/";
 const TMP_DIR = BUILD_DIR + "tmp/";
+const BABEL_CACHE_DIR = BUILD_DIR + "babel-cache/";
 const PREFSTEST_DIR = BUILD_DIR + "prefstest/";
 const TYPESTEST_DIR = BUILD_DIR + "typestest/";
 const MOZCENTRAL_DIR = BUILD_DIR + "mozcentral/";
@@ -305,6 +306,22 @@ function recordFileDeps(filename) {
   };
 }
 
+/** Return the `babel-loader` options that cache its output between builds. */
+function getBabelCacheOptions() {
+  const hash = crypto.createHash("sha256");
+  for (const file of [
+    "external/builder/babel-plugin-pdfjs-preprocessor.mjs",
+    "node_modules/.package-lock.json",
+  ]) {
+    hash.update(fs.readFileSync(file));
+  }
+  return {
+    cacheDirectory: path.join(__dirname, BABEL_CACHE_DIR),
+    cacheIdentifier: hash.digest("hex"),
+    cacheCompression: false,
+  };
+}
+
 function createWebpackConfig(
   defines,
   output,
@@ -328,6 +345,13 @@ function createWebpackConfig(
         process.argv.includes("--coverage-per-test")),
     DEFAULT_FTL: defines.GENERIC ? getDefaultFtl() : "",
   };
+  // Release builds never have `TESTING` set.
+  const useBabelCache =
+    bundleDefines.TESTING && !bundleDefines.MINIFIED && !process.env.CI;
+  if (useBabelCache) {
+    // Unused in test builds, but a random value would change every cache key.
+    bundleDefines.INTERNAL_EVT = "";
+  }
   const licenseHeaderLibre = fs
     .readFileSync("./src/license_header_libre.js")
     .toString();
@@ -464,6 +488,7 @@ function createWebpackConfig(
             presets: babelPresets,
             plugins: babelPlugins,
             targets: BABEL_TARGETS,
+            ...(useBabelCache && getBabelCacheOptions()),
           },
         },
       ],
@@ -1318,19 +1343,26 @@ function createBuildNumber(done) {
 
       exec('git log --format="%h" -n 1', function (err2, stdout2, stderr2) {
         const buildCommit = !err2 ? stdout2.replace("\n", "") : "";
+        const versionInfo = JSON.stringify(
+          {
+            version,
+            build: buildNumber,
+            commit: buildCommit,
+          },
+          null,
+          2
+        );
 
-        createStringSource(
-          "version.json",
-          JSON.stringify(
-            {
-              version,
-              build: buildNumber,
-              commit: buildCommit,
-            },
-            null,
-            2
-          )
-        )
+        // The version is part of the cache keys, so old entries are useless.
+        const versionFile = BUILD_DIR + "version.json";
+        if (
+          !fs.existsSync(versionFile) ||
+          fs.readFileSync(versionFile, "utf8") !== versionInfo
+        ) {
+          fs.rmSync(BABEL_CACHE_DIR, { recursive: true, force: true });
+        }
+
+        createStringSource("version.json", versionInfo)
           .pipe(gulp.dest(BUILD_DIR))
           .on("end", done);
       });
