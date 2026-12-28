@@ -145,7 +145,7 @@ const converters = {
     if (node[$nodeName] === "para") {
       switch (node.hAlign) {
         case "justifyAll":
-          style.textAlign = "justify-all";
+          style.textAlign = style.textAlignLast = "justify";
           break;
         case "radix":
           // TODO: implement this correctly !
@@ -517,10 +517,13 @@ function createWrapper(node, html) {
     delete style.alignSelf;
   }
 
-  if (node.margin && node.layout === "tb") {
+  if (node.margin && (node.layout === "tb" || node.layout === "rl-tb")) {
     // The children are aligned in the space between the margins.
-    const { rightInset, leftInset } = node.margin;
+    const { topInset, rightInset, bottomInset, leftInset } = node.margin;
     style.width = `calc(100% - ${leftInset + rightInset}px)`;
+    if (style.justifyContent) {
+      style.height = `calc(100% - ${topInset + bottomInset}px)`;
+    }
   }
 
   return wrapper;

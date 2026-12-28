@@ -2020,7 +2020,10 @@ describe("XFAFactory", function () {
       <draw w="9pt" h="9pt">
         <value><rectangle>${fill}<corner join="round" radius="2pt"/></rectangle></value>
       </draw>
-      <draw w="9pt" h="9pt"><value><arc>${fill}</arc></value></draw>`);
+      <draw w="9pt" h="9pt"><value><arc>${fill}</arc></value></draw>
+      <draw w="9pt" h="9pt">
+        <value><arc sweepAngle="90">${fill}</arc></value>
+      </draw>`);
 
     const pages = await factory._createPagesHelper();
     for (const [nth, radius] of ["2px", "50%"].entries()) {
@@ -2037,6 +2040,91 @@ describe("XFAFactory", function () {
       expect(attributes.style.borderRadius).toEqual(radius);
       expect(children[0].attributes.style.fill).toEqual("transparent");
     }
+    expect(searchHtmlNode(pages, "name", "path").attributes.style.fill).toEqual(
+      "#ff0000"
+    );
+  });
+
+  it("should draw with the default color when a color has no value", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <draw w="9pt" h="9pt">
+        <value><line><edge><color/></edge></line></value>
+      </draw>
+      <draw w="9pt" h="9pt">
+        <value><rectangle>
+          <fill><color/><linear><color/></linear></fill>
+        </rectangle></value>
+      </draw>`);
+
+    const pages = await factory._createPagesHelper();
+    expect(
+      searchHtmlNode(pages, "name", "line").attributes.style.stroke
+    ).toEqual("#000000");
+    expect(
+      searchHtmlNode(pages, "name", "svg", false, [1]).attributes.style
+        .background
+    ).toEqual("linear-gradient(to right, #FFFFFF, #000000)");
+  });
+
+  it("should draw both directions of a crossed pattern", async () => {
+    for (const type of ["crossHatch", "crossDiagonal"]) {
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a")}</pageSet>
+        <subform layout="tb" w="9pt" h="9pt">
+          <border><fill><pattern type="${type}"/></fill></border>
+        </subform>`);
+
+      const pages = await factory._createPagesHelper();
+      const { background } = searchHtmlNode(
+        pages,
+        "class",
+        "xfaWrapper",
+        true,
+        [1]
+      ).attributes.style;
+      expect(background).toMatch(
+        /^repeating-linear-gradient\(.*transparent 5px.*\), repeating-linear-gradient\(.*#FFFFFF 5px.*\)$/
+      );
+    }
+  });
+
+  it("should support a negative rotation", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <draw w="9pt" h="9pt" rotate="-90"/>
+      <draw w="9pt" h="9pt" rotate="360"/>`);
+
+    const pages = await factory._createPagesHelper();
+    expect(
+      [1, 2].map(
+        nth =>
+          searchHtmlNode(pages, "class", "xfaWrapper", true, [nth]).attributes
+            .style.transform
+      )
+    ).toEqual(["rotate(-270deg)", undefined]);
+  });
+
+  it("should convert the tabs and the alignment of a para", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <draw w="90pt" h="9pt">
+        <para tabDefault="36pt" hAlign="justifyAll"/>
+        <value><text>foo</text></value>
+      </draw>`);
+
+    const pages = await factory._createPagesHelper();
+    const { tabSize, textAlign, textAlignLast } = searchHtmlNode(
+      pages,
+      "class",
+      "xfaRich",
+      true
+    ).attributes.style;
+    expect([tabSize, textAlign, textAlignLast]).toEqual([
+      "36px",
+      "justify",
+      "justify",
+    ]);
   });
 
   it("should draw the cells of a comb field", async () => {
@@ -2071,6 +2159,34 @@ describe("XFAFactory", function () {
         `calc(100cqw / ${cells} - 1ch)`
       );
     }
+  });
+
+  it("should not draw the cells of a comb without a number or a border", async () => {
+    const field = (comb, presence) => `
+      <field w="100pt" h="10pt">
+        <ui><textEdit>
+          <border presence="${presence}"><edge/></border>
+          <comb ${comb}/>
+        </textEdit></ui>
+        <value><text>ABCDEF</text></value>
+      </field>`;
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      ${field("", "visible")}
+      ${field('numberOfCells="7"', "hidden")}`);
+
+    const pages = await factory._createPagesHelper();
+    const { maxLength, value } = searchHtmlNode(
+      pages,
+      "name",
+      "input"
+    ).attributes;
+    expect([maxLength, value]).toEqual([undefined, "ABCDEF"]);
+    const comb = searchHtmlNode(pages, "class", "xfaCombContainer", true);
+    expect(comb.attributes.style.backgroundSize).toContain("100% / 7");
+    expect(comb.attributes.style.backgroundImage).toContain(
+      "to left, transparent"
+    );
   });
 
   it("should use the default values of a check button for its empty items", async () => {
@@ -2874,14 +2990,23 @@ second
   it("should align the content of a subform between its margins", async () => {
     const factory = createFactory(`
       <pageSet>${createPageArea("a")}</pageSet>
-      <subform name="foo" layout="tb">
-        <margin leftInset="30pt" rightInset="10pt"/>
-        <draw w="1pt" h="1pt"><value><text>foo</text></value></draw>
-      </subform>`);
+      ${["tb", "rl-tb"]
+        .map(
+          layout => `
+          <subform name="${layout}" layout="${layout}" h="50pt">
+            <margin leftInset="30pt" rightInset="10pt" topInset="5pt" bottomInset="2pt"/>
+            <para vAlign="bottom"/>
+            <draw w="1pt" h="1pt"><value><text>foo</text></value></draw>
+          </subform>`
+        )
+        .join("")}`);
 
     const pages = await factory._createPagesHelper();
-    const { style } = searchHtmlNode(pages, "xfaName", "foo", true).attributes;
-    expect(style.width).toEqual("calc(100% - 40px)");
+    const getStyle = name =>
+      searchHtmlNode(pages, "xfaName", name, true).attributes.style;
+    expect(getStyle("tb").width).toEqual("calc(100% - 40px)");
+    expect(getStyle("tb").height).toEqual("calc(100% - 7px)");
+    expect(getStyle("rl-tb").width).toEqual("calc(100% - 40px)");
   });
 
   it("should lay out a subform whose only margin is the one of its border", async () => {
@@ -2919,6 +3044,14 @@ second
     for (const text of ["", "1234", "123456", "(8) 12-é;7", "(9) 12-1;7"]) {
       expect(regExp.test(text)).toBeFalse();
     }
+
+    expect(
+      (
+        await getPattern(
+          "<validate><picture>text{9'|'9}|99</picture></validate>"
+        )
+      ).pattern
+    ).toEqual("\\d\\|\\d|\\d\\d");
 
     for (const validate of [
       "",

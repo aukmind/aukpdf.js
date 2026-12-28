@@ -180,6 +180,15 @@ function getBorderDims(node) {
   };
 }
 
+function getRotation(data) {
+  const angle = getInteger({
+    data,
+    defaultValue: 0,
+    validate: x => x % 90 === 0,
+  });
+  return ((angle % 360) + 360) % 360;
+}
+
 function clampSize(size, min, max) {
   return MathClamp(size, min, max || Infinity);
 }
@@ -203,14 +212,16 @@ function _setValue(templateNode, value) {
   templateNode.value[$setValue](value);
 }
 
-function createComb({ border, comb }, maxChars, input) {
+function createComb({ border }, cells, input) {
   const { attributes } = input;
-  const cells = comb.numberOfCells || maxChars || 1;
   // The lines between the cells look like the bottom edge of the border.
   const edges = border?.edge.children || [];
   const edge = edges[2] || edges.at(-1) || new Edge({});
   const { width, color } = edge[$toStyle]();
-  const line = `${edge.presence === "visible" ? color : "transparent"} ${width}`;
+  const isVisible = [border, edge].every(
+    node => !node || node.presence === "visible"
+  );
+  const line = `${isVisible ? color : "transparent"} ${width}`;
 
   const container = {
     name: "div",
@@ -280,7 +291,10 @@ function getValidationPattern({ validate }) {
     return null;
   }
   const patterns = [];
-  for (const picture of validate.picture[$content].split("|")) {
+  // A vertical bar can be in a quoted literal.
+  for (const picture of validate.picture[$content].match(
+    /(?:'(?:''|[^'])*'|[^|])+/g
+  ) ?? []) {
     const text = /^(?:text\{([^{}]+)\}|([90AOX,./: -]+))$/.exec(picture.trim());
     if (!text) {
       return null;
@@ -807,6 +821,9 @@ class Arc extends XFAObject {
         },
       };
     } else {
+      if (style.fill.includes("gradient(")) {
+        style.fill = this.fill.color?.[$toStyle]() || "#FFFFFF";
+      }
       const startAngle = (this.startAngle * Math.PI) / 180;
       const sweepAngle = (this.sweepAngle * Math.PI) / 180;
       const largeArc = this.sweepAngle > 180 ? 1 : 0;
@@ -1308,11 +1325,7 @@ class Border extends XFAObject {
   [$toStyle]() {
     // TODO: incomplete (hand).
     const { edges } = this[$getExtra]();
-    const edgeStyles = edges.map(node => {
-      const style = node[$toStyle]();
-      style.color ||= "#000000";
-      return style;
-    });
+    const edgeStyles = edges.map(node => node[$toStyle]());
 
     const style = Object.create(null);
     if (this.margin) {
@@ -2210,11 +2223,7 @@ class Draw extends XFAObject {
       "invisible",
     ]);
     this.relevant = getRelevant(attributes.relevant);
-    this.rotate = getInteger({
-      data: attributes.rotate,
-      defaultValue: 0,
-      validate: x => x % 90 === 0,
-    });
+    this.rotate = getRotation(attributes.rotate);
     this.use = attributes.use || "";
     this.usehref = attributes.usehref || "";
     this.w = attributes.w ? getMeasurement(attributes.w) : "";
@@ -2383,7 +2392,7 @@ class Edge extends XFAObject {
     const style = {
       linecap: this.cap,
       width: measureToString(this.thickness),
-      color: this.color ? this.color[$toStyle]() : "#000000",
+      color: this.color?.[$toStyle]() || "#000000",
       style: "",
     };
 
@@ -3042,11 +3051,7 @@ class Field extends XFAObject {
       "invisible",
     ]);
     this.relevant = getRelevant(attributes.relevant);
-    this.rotate = getInteger({
-      data: attributes.rotate,
-      defaultValue: 0,
-      validate: x => x % 90 === 0,
-    });
+    this.rotate = getRotation(attributes.rotate);
     this.use = attributes.use || "";
     this.usehref = attributes.usehref || "";
     this.w = attributes.w ? getMeasurement(attributes.w) : "";
@@ -3382,12 +3387,9 @@ class Field extends XFAObject {
 
     const edit =
       this.ui.textEdit || this.ui.numericEdit || this.ui.dateTimeEdit;
-    if (edit?.comb && ui.children[0].name === "input") {
-      ui.children[0] = createComb(
-        edit,
-        this.value?.text?.maxChars,
-        ui.children[0]
-      );
+    const cells = edit?.comb?.numberOfCells || this.value?.text?.maxChars;
+    if (edit?.comb && cells && ui.children[0].name === "input") {
+      ui.children[0] = createComb(edit, cells, ui.children[0]);
     }
 
     if (aElement) {
@@ -3530,7 +3532,7 @@ class Filter extends XFAObject {
     this.use = attributes.use || "";
     this.usehref = attributes.usehref || "";
     this.version = getInteger({
-      data: this.version,
+      data: attributes.version,
       defaultValue: 5,
       validate: x => x >= 1 && x <= 5,
     });
@@ -4081,9 +4083,9 @@ class Linear extends XFAObject {
   }
 
   [$toStyle](startColor) {
-    startColor = startColor ? startColor[$toStyle]() : "#FFFFFF";
+    startColor = startColor?.[$toStyle]() || "#FFFFFF";
     const transf = this.type.replace(/([RBLT])/, " $1").toLowerCase();
-    const endColor = this.color ? this.color[$toStyle]() : "#000000";
+    const endColor = this.color?.[$toStyle]() || "#000000";
     return `linear-gradient(${transf}, ${startColor}, ${endColor})`;
   }
 }
@@ -4224,14 +4226,11 @@ class Occur extends XFAObject {
   constructor(attributes) {
     super(TEMPLATE_NS_ID, "occur", /* hasChildren = */ true);
     this.id = attributes.id || "";
-    this.initial =
-      attributes.initial !== ""
-        ? getInteger({
-            data: attributes.initial,
-            defaultValue: "",
-            validate: x => true,
-          })
-        : "";
+    this.initial = getInteger({
+      data: attributes.initial,
+      defaultValue: "",
+      validate: x => true,
+    });
     this.max = getInteger({
       data: attributes.max,
       defaultValue: "",
@@ -4607,7 +4606,7 @@ class Para extends XFAObject {
       ? getMeasurement(attributes.spaceBelow, "0pt")
       : "";
     this.tabDefault = attributes.tabDefault
-      ? getMeasurement(this.tabDefault)
+      ? getMeasurement(attributes.tabDefault)
       : "";
     this.tabStops = (attributes.tabStops || "")
       .trim()
@@ -4658,14 +4657,6 @@ class Para extends XFAObject {
       style.tabSize = measureToString(this.tabDefault);
     }
 
-    if (this.tabStops.length > 0) {
-      // TODO
-    }
-
-    if (this.hyphenatation) {
-      Object.assign(style, this.hyphenatation[$toStyle]());
-    }
-
     return style;
   }
 }
@@ -4711,18 +4702,22 @@ class Pattern extends XFAObject {
   }
 
   [$toStyle](startColor) {
-    startColor = startColor ? startColor[$toStyle]() : "#FFFFFF";
-    const endColor = this.color ? this.color[$toStyle]() : "#000000";
+    startColor = startColor?.[$toStyle]() || "#FFFFFF";
+    const endColor = this.color?.[$toStyle]() || "#000000";
     const width = 5;
     const cmd = "repeating-linear-gradient";
-    const colors = `${startColor},${startColor} ${width}px,${endColor} ${width}px,${endColor} ${
-      2 * width
-    }px`;
+    const getColors = color =>
+      `${color},${color} ${width}px,${endColor} ${width}px,${endColor} ${
+        2 * width
+      }px`;
+    const colors = getColors(startColor);
+    // The gradient below must be visible.
+    const topColors = getColors("transparent");
     switch (this.type) {
       case "crossHatch":
-        return `${cmd}(to top,${colors}) ${cmd}(to right,${colors})`;
+        return `${cmd}(to top,${topColors}), ${cmd}(to right,${colors})`;
       case "crossDiagonal":
-        return `${cmd}(45deg,${colors}) ${cmd}(-45deg,${colors})`;
+        return `${cmd}(45deg,${topColors}), ${cmd}(-45deg,${colors})`;
       case "diagonalLeft":
         return `${cmd}(45deg,${colors})`;
       case "diagonalRight":
@@ -4874,8 +4869,8 @@ class Radial extends XFAObject {
   }
 
   [$toStyle](startColor) {
-    startColor = startColor ? startColor[$toStyle]() : "#FFFFFF";
-    const endColor = this.color ? this.color[$toStyle]() : "#000000";
+    startColor = startColor?.[$toStyle]() || "#FFFFFF";
+    const endColor = this.color?.[$toStyle]() || "#000000";
     const colors =
       this.type === "toEdge"
         ? `${startColor},${endColor}`
