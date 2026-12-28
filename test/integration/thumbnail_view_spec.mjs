@@ -358,14 +358,14 @@ describe("PDF Thumbnail View", () => {
 
           // Jump to the last menu item.
           await page.keyboard.press("End");
-          await page.waitForSelector("#viewsManagerStatusActionExport:focus", {
+          await page.waitForSelector("#viewsManagerStatusActionPrint:focus", {
             visible: true,
           });
 
           // The focus must move relative to the last menu item, and not
           // relative to the item that was focused before pressing End.
           await page.keyboard.press("ArrowUp");
-          await page.waitForSelector("#viewsManagerStatusActionDelete:focus", {
+          await page.waitForSelector("#viewsManagerStatusActionExport:focus", {
             visible: true,
           });
         })
@@ -389,7 +389,7 @@ describe("PDF Thumbnail View", () => {
 
           // Wrap around to the last menu item.
           await page.keyboard.press("ArrowUp");
-          await page.waitForSelector("#viewsManagerStatusActionExport:focus", {
+          await page.waitForSelector("#viewsManagerStatusActionPrint:focus", {
             visible: true,
           });
 

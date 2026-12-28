@@ -198,6 +198,7 @@ function getViewerConfiguration() {
         exportSelected: document.getElementById(
           "viewsManagerStatusActionExport"
         ),
+        printSelected: document.getElementById("viewsManagerStatusActionPrint"),
       },
     },
     findBar: {

@@ -172,7 +172,11 @@ class PDFPrintService {
 
   renderPages() {
     if (this.pdfDocument.isPureXfa) {
-      getXfaHtmlForPrinting(this.printContainer, this.pdfDocument);
+      getXfaHtmlForPrinting(
+        this.printContainer,
+        this.pdfDocument,
+        this.pagesOverview
+      );
       return Promise.resolve();
     }
 
@@ -189,7 +193,7 @@ class PDFPrintService {
       renderPage(
         this,
         this.pdfDocument,
-        /* pageNumber = */ index + 1,
+        this.pagesOverview[index].pageNumber,
         this.pagesOverview[index],
         this._printResolution,
         this._optionalContentConfigPromise,

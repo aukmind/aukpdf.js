@@ -749,6 +749,7 @@ pdfjs-views-manager-pages-status-copy-button-label = Copy
 pdfjs-views-manager-pages-status-cut-button-label = Cut
 pdfjs-views-manager-pages-status-delete-button-label = Delete
 pdfjs-views-manager-pages-status-export-selected-button-label = Export selected…
+pdfjs-views-manager-pages-status-print-selected-button-label = Print selected…
 
 # Variables:
 #   $count (Number) - the number of selected pages to be cut.

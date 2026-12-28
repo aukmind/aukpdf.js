@@ -2235,6 +2235,146 @@ describe("Reorganize Pages View", () => {
     });
   });
 
+  describe("Print the selected pages (issue 21958)", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait(
+        "page_with_number.pdf",
+        `.page[data-page-number = "1"] .endOfContent`,
+        "page-fit",
+        {
+          earlySetup: () => {
+            window.print = () => {};
+          },
+        },
+        { enableSplitMerge: true }
+      );
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    async function print(page, action) {
+      const printed = await createPromise(page, resolve => {
+        const { pdfDocument } = window.PDFViewerApplication;
+        const { getPage } = pdfDocument;
+        const refs = [];
+        pdfDocument.getPage = async pageNumber => {
+          const pdfPage = await getPage.call(pdfDocument, pageNumber);
+          refs.push(pdfPage.ref.num);
+          return pdfPage;
+        };
+        let count;
+        window.addEventListener(
+          "beforeprint",
+          () => {
+            const container = document.getElementById("printContainer");
+            const observer = new MutationObserver(() => {
+              count = Math.max(count || 0, container.children.length);
+            });
+            observer.observe(container, { childList: true });
+          },
+          { once: true }
+        );
+        window.addEventListener(
+          "afterprint",
+          () => {
+            pdfDocument.getPage = getPage;
+            resolve({ refs, count });
+          },
+          { once: true }
+        );
+      });
+      await action();
+      return awaitPromise(printed);
+    }
+
+    const select = (page, pageNumber) =>
+      waitAndClick(
+        page,
+        `.thumbnail:has(${getThumbnailSelector(pageNumber)}) input`
+      );
+
+    async function printSelected(page) {
+      await waitAndClick(page, "#viewsManagerStatusActionButton");
+      await waitAndClick(page, "#viewsManagerStatusActionPrint");
+    }
+
+    it("must print these pages only, then all of them", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await waitForThumbnailVisible(page, 1);
+          await page.waitForFunction(
+            () => window.PDFViewerApplication.pdfViewer.pageViewsReady
+          );
+          const allRefs = await page.evaluate(() =>
+            window.PDFViewerApplication.pdfViewer._pages.map(
+              ({ pdfPage }) => pdfPage.ref.num
+            )
+          );
+          await page.waitForSelector("#viewsManagerStatusActionPrint:disabled");
+
+          await select(page, 3);
+          await select(page, 1);
+          expect(await print(page, () => printSelected(page)))
+            .withContext(`In ${browserName}`)
+            .toEqual({ refs: [allRefs[0], allRefs[2]], count: 2 });
+
+          expect(await print(page, () => waitAndClick(page, "#printButton")))
+            .withContext(`In ${browserName}`)
+            .toEqual({ refs: allRefs, count: allRefs.length });
+
+          // The numbers of the pages change once some pages are deleted.
+          const deleted = await waitForPagesEdited(page, "delete");
+          await waitAndClick(page, "#viewsManagerStatusActionButton");
+          await waitAndClick(page, "#viewsManagerStatusActionDelete");
+          await awaitPromise(deleted);
+          await page.waitForSelector("#viewsManagerStatusActionPrint:disabled");
+          await waitAndClick(page, "#viewsManagerStatusUndoCloseButton");
+          await select(page, 2);
+          expect(await print(page, () => printSelected(page)))
+            .withContext(`In ${browserName}`)
+            .toEqual({ refs: [allRefs[3]], count: 1 });
+        })
+      );
+    });
+
+    it("must print these pages of a XFA form only", async () => {
+      await closePages(pages);
+      pages = await loadAndWait(
+        "xfa_filled_imm1344e.pdf",
+        ".xfaLayer",
+        "page-fit",
+        {
+          earlySetup: () => {
+            window.print = () => {
+              window.printedTexts = Array.from(
+                document.querySelectorAll("#printContainer .xfaPrintedPage"),
+                el => el.textContent
+              );
+            };
+          },
+        },
+        { enableSplitMerge: true }
+      );
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await waitForThumbnailVisible(page, 1);
+          await print(page, () => waitAndClick(page, "#printButton"));
+          const all = await page.evaluate(() => window.printedTexts);
+          expect(all.length).withContext(`In ${browserName}`).toEqual(7);
+          await select(page, 2);
+          await print(page, () => printSelected(page));
+          expect(await page.evaluate(() => window.printedTexts))
+            .withContext(`In ${browserName}`)
+            .toEqual([all[1]]);
+        })
+      );
+    });
+  });
+
   describe("Dragging mustn't be possible when pasting (bug 2021934)", () => {
     let pages;
 

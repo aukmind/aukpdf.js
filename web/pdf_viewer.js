@@ -2327,11 +2327,17 @@ class PDFViewer {
 
   /**
    * Returns sizes of the pages.
-   * @returns {Array} Array of objects with width/height/rotation fields.
+   * @param {Set<number>} [pageNumbers] - Only include these pages.
+   * @returns {Array} Array of objects with pageNumber/width/height/rotation
+   *   fields.
    */
-  getPagesOverview() {
+  getPagesOverview(pageNumbers = null) {
     let initialOrientation;
-    return this._pages.map(pageView => {
+    const pages = pageNumbers
+      ? this._pages.filter(({ id }) => pageNumbers.has(id))
+      : this._pages;
+    return pages.map(pageView => {
+      const pageNumber = pageView.id;
       const viewport = pageView.pdfPage.getViewport({ scale: 1 });
       const orientation = isPortraitOrientation(viewport);
       if (initialOrientation === undefined) {
@@ -2342,12 +2348,14 @@ class PDFViewer {
       ) {
         // Rotate to fit the initial orientation.
         return {
+          pageNumber,
           width: viewport.height,
           height: viewport.width,
           rotation: (viewport.rotation - 90) % 360,
         };
       }
       return {
+        pageNumber,
         width: viewport.width,
         height: viewport.height,
         rotation: viewport.rotation,

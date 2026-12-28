@@ -204,6 +204,7 @@ const PDFViewerApplication = {
   _isScrolling: false,
   editorUndoBar: null,
   _printPermissionPromise: null,
+  _pageNumbersToPrint: null,
   // Only used to keep the preloaded icons alive, see `_preloadIcons`.
   _preloadedIcons: null,
 
@@ -1073,6 +1074,10 @@ const PDFViewerApplication = {
     const togglePrintingButtons = visible => {
       appConfig.toolbar?.print?.classList.toggle("hidden", !visible);
       appConfig.secondaryToolbar?.printButton.classList.toggle(
+        "hidden",
+        !visible
+      );
+      appConfig.viewsManager?.manageMenu.printSelected?.classList.toggle(
         "hidden",
         !visible
       );
@@ -2427,7 +2432,7 @@ const PDFViewerApplication = {
 
     this.printService = PDFPrintServiceFactory.createPrintService({
       pdfDocument: this.pdfDocument,
-      pagesOverview: this.pdfViewer.getPagesOverview(),
+      pagesOverview: this.pdfViewer.getPagesOverview(this._pageNumbersToPrint),
       printContainer: this.appConfig.printContainer,
       printResolution: AppOptions.get("printResolution"),
       optionalContentConfigPromise:
@@ -2480,7 +2485,7 @@ const PDFViewerApplication = {
     this.pdfPresentationMode?.request();
   },
 
-  async triggerPrinting() {
+  async triggerPrinting({ pageNumbers = null } = {}) {
     try {
       await this.pdfLoadingTask?.promise;
       await this.pdfViewer.pagesPromise;
@@ -2488,7 +2493,12 @@ const PDFViewerApplication = {
       return; // The document couldn't be loaded, or was closed.
     }
     if (this.supportsPrinting && (await this._printPermissionPromise)) {
-      window.print();
+      this._pageNumbersToPrint = pageNumbers;
+      try {
+        window.print(); // Calls `beforePrint` synchronously.
+      } finally {
+        this._pageNumbersToPrint = null;
+      }
     }
   },
 

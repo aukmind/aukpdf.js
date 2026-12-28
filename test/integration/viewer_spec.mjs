@@ -1846,6 +1846,8 @@ describe("PDF viewer", () => {
             hidden: true,
           });
 
+          await page.waitForSelector("#viewsManagerStatusActionPrint.hidden");
+
           const hasThrown = await page.evaluate(() => {
             try {
               window.print();

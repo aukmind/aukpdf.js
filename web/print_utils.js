@@ -35,12 +35,14 @@ class BasePrintServiceFactory {
   }
 }
 
-function getXfaHtmlForPrinting(printContainer, pdfDocument) {
+function getXfaHtmlForPrinting(printContainer, pdfDocument, pagesOverview) {
   const xfaHtml = pdfDocument.allXfaHtml;
   const linkService = new SimpleLinkService();
   const scale = Math.round(PixelsPerInch.PDF_TO_CSS_UNITS * 100) / 100;
 
-  for (const xfaPage of xfaHtml.children) {
+  for (const { pageNumber } of pagesOverview) {
+    const xfaPage =
+      xfaHtml.children[pdfDocument.pagesMapper.getPageId(pageNumber) - 1];
     const page = document.createElement("div");
     page.className = "xfaPrintedPage";
     printContainer.append(page);

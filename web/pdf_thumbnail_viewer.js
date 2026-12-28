@@ -148,6 +148,8 @@ class PDFThumbnailViewer {
 
   #manageExportButton = null;
 
+  #managePrintButton = null;
+
   #manageDeleteButton = null;
 
   #manageCopyButton = null;
@@ -248,6 +250,7 @@ class PDFThumbnailViewer {
         cut,
         delete: del,
         exportSelected,
+        printSelected,
       } = manageMenu;
 
       if (enableNewBadge) {
@@ -266,17 +269,18 @@ class PDFThumbnailViewer {
         { once: true, ...internalOpt }
       );
 
-      this._manageMenu = new Menu(menu, menuButton, [
-        copy,
-        cut,
-        del,
-        exportSelected,
-      ]);
+      this._manageMenu = new Menu(
+        menu,
+        menuButton,
+        [copy, cut, del, exportSelected, printSelected].filter(Boolean)
+      );
       this.#manageExportButton = exportSelected;
       exportSelected.addEventListener(
         "click",
         this.#saveExtractedPages.bind(this)
       );
+      this.#managePrintButton = printSelected;
+      printSelected?.addEventListener("click", this.#printPages.bind(this));
       this.#manageDeleteButton = del;
       del.addEventListener("click", this.#deletePages.bind(this, "delete"));
       this.#manageCopyButton = copy;
@@ -1109,6 +1113,13 @@ class PDFThumbnailViewer {
     this.#updateStatus("select");
   }
 
+  #printPages() {
+    this.eventBus.dispatch("print", {
+      source: this,
+      pageNumbers: new Set(this.#selectedPages),
+    });
+  }
+
   #copyPages(clearSelection = true) {
     if (!this.#isCut) {
       // Entering pure copy mode "commits" any pending paste/delete state so
@@ -1215,6 +1226,7 @@ class PDFThumbnailViewer {
   #updateMenuEntries() {
     const size = this.#selectedPages?.size || 0;
     this.#manageExportButton.disabled = this.#manageCopyButton.disabled = !size;
+    this.#updatePrintEntry();
     this.#manageDeleteButton.disabled = this.#manageCutButton.disabled =
       !this.#canDelete();
   }
@@ -1225,6 +1237,13 @@ class PDFThumbnailViewer {
       this.#manageCopyButton.disabled =
       this.#manageCutButton.disabled =
         !enable;
+    this.#updatePrintEntry();
+  }
+
+  #updatePrintEntry() {
+    if (this.#managePrintButton) {
+      this.#managePrintButton.disabled = this.#manageExportButton.disabled;
+    }
   }
 
   #updateStatus(type) {

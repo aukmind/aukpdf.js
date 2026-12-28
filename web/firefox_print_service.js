@@ -176,7 +176,7 @@ class FirefoxPrintService {
     document.adoptedStyleSheets.push(this.pageStyleSheet);
 
     if (pdfDocument.isPureXfa) {
-      getXfaHtmlForPrinting(printContainer, pdfDocument);
+      getXfaHtmlForPrinting(printContainer, pdfDocument, pagesOverview);
       return;
     }
 
@@ -186,7 +186,7 @@ class FirefoxPrintService {
     for (let i = 0, ii = pagesOverview.length; i < ii; ++i) {
       composePage(
         pdfDocument,
-        /* pageNumber = */ i + 1,
+        pagesOverview[i].pageNumber,
         pagesOverview[i],
         printContainer,
         _printResolution,
