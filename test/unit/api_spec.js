@@ -15623,6 +15623,30 @@ small scripts as well as for`);
     });
 
     describe("Extract pages and reorganize them", function () {
+      it("inserts an image between unusual pages", async function () {
+        if (isNodeJS) {
+          pending("Cannot create a bitmap from Node.js.");
+        }
+        for (const [entries, view] of [
+          ["/MediaBox [0 0 1000 150]", [0, 0, 1000, 150]],
+          ["/MediaBox [0 0 100 100] /UserUnit 10", [0, 0, 1000, 1000]],
+        ]) {
+          const data = await extract(buildSinglePagePdf(entries), [
+            { document: null },
+            { image: await getImageBitmap("firefox_logo.png") },
+          ]);
+          await inspect(data, async doc => {
+            const pdfPage = await doc.getPage(2);
+            expect(pdfPage.view).withContext(entries).toEqual(view);
+            const { fnArray, argsArray } = await pdfPage.getOperatorList();
+            const matrix = argsArray[fnArray.indexOf(OPS.transform)];
+            expect(matrix[3])
+              .withContext(entries)
+              .toBeGreaterThanOrEqual(view[3] / 2);
+          });
+        }
+      });
+
       it("ignores the invalid entries of Annots", async function () {
         const data = await extract(
           buildSinglePagePdf(

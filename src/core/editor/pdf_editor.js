@@ -3021,8 +3021,9 @@ class PDFEditor {
       }
       const { page } = pageData;
       const [x0, y0, x1, y1] = page.view;
-      let width = x1 - x0;
-      let height = y1 - y0;
+      // The synthesized page won't carry a /UserUnit entry.
+      let width = (x1 - x0) * page.userUnit;
+      let height = (y1 - y0) * page.userUnit;
       if (width <= 0 || height <= 0) {
         continue;
       }
@@ -3060,7 +3061,8 @@ class PDFEditor {
   /**
    * Create a brand-new page that displays a single image, sized to the modal
    * page dimensions with a margin equal to 10% of the page width on every
-   * side. The image is encoded as JPEG or lossless Flate depending on its
+   * side (less on a very wide page).
+   * The image is encoded as JPEG or lossless Flate depending on its
    * contents; when the source has transparency, an SMask carrying the alpha
    * channel is attached so the mask is preserved on render.
    * @param {ImageBitmap} bitmap
@@ -3070,7 +3072,8 @@ class PDFEditor {
   async #makeImagePage(bitmap, pageSize) {
     const { width: pageW, height: pageH } = pageSize;
     const DEFAULT_MARGIN_RATIO = 0.1;
-    const margin = pageW * DEFAULT_MARGIN_RATIO;
+    // Keep at least half of the height on a very wide page.
+    const margin = Math.min(pageW * DEFAULT_MARGIN_RATIO, pageH / 4);
     const availW = Math.max(1, pageW - 2 * margin);
     const availH = Math.max(1, pageH - 2 * margin);
 
