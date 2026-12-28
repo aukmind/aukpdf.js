@@ -3053,6 +3053,36 @@ describe("Interaction", () => {
     });
   });
 
+  describe("in issue13329.pdf", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait("issue13329.pdf", getSelector("4R"));
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must keep the font of a read-only field changed by a script", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await page.waitForSelector(`.sandboxModified ${getSelector("4R")}`, {
+            visible: true,
+          });
+          const [value, width] = await page.$eval(getSelector("4R"), el => {
+            const ctx = document.createElement("canvas").getContext("2d");
+            ctx.font = `10px ${getComputedStyle(el).fontFamily}`;
+            return [el.value, ctx.measureText(el.value).width];
+          });
+          expect(value).withContext(`In ${browserName}`).toEqual("789");
+          // Each glyph of the embedded font is two em wide.
+          expect(width).withContext(`In ${browserName}`).toBeCloseTo(60, 1);
+        })
+      );
+    });
+  });
+
   describe("in opt_demo.pdf", () => {
     let pages;
 

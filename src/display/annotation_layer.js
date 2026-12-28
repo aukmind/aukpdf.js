@@ -1682,6 +1682,9 @@ class WidgetAnnotationElement extends AnnotationElement {
     style.fontSize = `calc(${computedFontSize}px * var(--total-scale-factor))`;
 
     style.color = Util.makeHexColor(...fontColor);
+    if (this.data.fontFamily) {
+      style.fontFamily = `${this.data.fontFamily}, sans-serif`;
+    }
 
     if (this.data.textAlignment !== null && !this.data.comb) {
       style.textAlign = TEXT_ALIGNMENT[this.data.textAlignment];

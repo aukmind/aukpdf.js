@@ -2878,6 +2878,28 @@ class WidgetAnnotation extends Annotation {
     return font;
   }
 
+  // A script can change a read-only field, which is then shown as an <input>:
+  // use the font of its canvas, e.g. for a barcode (see issue 13329).
+  async loadFont(evaluator, task) {
+    const { defaultAppearanceData, hasOwnCanvas } = this.data;
+    if (!hasOwnCanvas || !defaultAppearanceData?.fontName) {
+      return;
+    }
+    try {
+      const font = await WidgetAnnotation._getFontData(
+        evaluator,
+        task,
+        defaultAppearanceData,
+        this._fieldResources.mergedResources
+      );
+      if (!font.missingFile) {
+        this.data.fontFamily = font.loadedName;
+      }
+    } catch (reason) {
+      warn(`loadFont - ignoring the font of a field: "${reason}".`);
+    }
+  }
+
   _getTextWidth(text, font) {
     return Math.sumPrecise(font.charsToGlyphs(text).map(g => g.width)) / 1000;
   }

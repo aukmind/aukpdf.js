@@ -817,6 +817,11 @@ class Page {
         annotationsData.push(annotation.data);
       }
 
+      if (annotation.data.fieldType === "Tx" && isVisible) {
+        partialEvaluator ??= this._createPartialEvaluator(handler);
+        textContentPromises.push(annotation.loadFont(partialEvaluator, task));
+      }
+
       if (annotation.hasTextContent && isVisible) {
         partialEvaluator ??= this._createPartialEvaluator(handler);
 
