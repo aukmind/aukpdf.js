@@ -6,8 +6,12 @@
     /* empty */
   }
 }
-object,
-embed {
+object[type="application/pdf" i],
+embed[type="application/pdf" i],
+:is(object, embed):is(:not([type]), [type=""]):is(
+    [data*=".pdf" i],
+    [src*=".pdf" i]
+  ) {
   animation-delay: 0s !important;
   animation-name: pdfjs-detected-object-or-embed !important;
   animation-play-state: running !important;
