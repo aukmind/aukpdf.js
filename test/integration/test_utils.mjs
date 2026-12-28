@@ -14,8 +14,10 @@
  */
 
 import { createCanvas, loadImage } from "@napi-rs/canvas";
+import fs from "fs";
 import { mergeCoverageIntoGlobal } from "../coverage_utils.js";
 import os from "os";
+import path from "path";
 
 const isMac = os.platform() === "darwin";
 
@@ -532,8 +534,8 @@ async function commitFreeTextEditor(page) {
   await waitForEditorFocusSettled(page);
 }
 
-async function cancelFocusIn(page, selector) {
-  page.evaluate(sel => {
+function cancelFocusIn(page, selector) {
+  return page.evaluate(sel => {
     const el = document.querySelector(sel);
     el.addEventListener(
       "focusin",
@@ -615,6 +617,47 @@ async function pasteFromClipboard(page, selector = null) {
     selector,
     validator,
   });
+}
+
+async function waitForImage(page, selector) {
+  await page.waitForSelector(`${selector} canvas`);
+  await page.waitForFunction(
+    sel => {
+      const canvas = document.querySelector(sel);
+      const data = canvas
+        .getContext("2d")
+        .getImageData(0, 0, canvas.width, canvas.height);
+      return data.data.some(x => x !== 0);
+    },
+    {},
+    `${selector} canvas`
+  );
+  await page.waitForSelector(`${selector} .altText`);
+}
+
+async function copyImage(page, imagePath, selector) {
+  const data = fs
+    .readFileSync(path.join(import.meta.dirname, imagePath))
+    .toString("base64");
+
+  await copyToClipboard(page, { "image/png": `data:image/png;base64,${data}` });
+  await pasteFromClipboard(page);
+
+  await waitForImage(page, selector);
+}
+
+async function reopenSaved(page) {
+  await page.evaluate(async () => {
+    const app = window.PDFViewerApplication;
+    const data = await app.pdfDocument.saveDocument();
+    const { promise, resolve } = Promise.withResolvers();
+    app.eventBus.on("annotationeditorlayerrendered", resolve, {
+      once: true,
+    });
+    await app.open({ data });
+    await promise;
+  });
+  await page.waitForSelector(".textLayer .endOfContent");
 }
 
 async function getSerialized(page, filter = undefined) {
@@ -1379,8 +1422,8 @@ export {
   closeSinglePage,
   commitFreeTextEditor,
   copy,
+  copyImage,
   copyToClipboard,
-  countSerialized,
   countStorageEntries,
   createFreeTextEditor,
   createPromise,
@@ -1434,6 +1477,7 @@ export {
   pasteFromClipboard,
   PDI,
   pinch,
+  reopenSaved,
   scrollIntoView,
   selectEditor,
   selectEditors,
@@ -1451,6 +1495,7 @@ export {
   waitForEditorMovedInDOM,
   waitForEntryInStorage,
   waitForEvent,
+  waitForImage,
   waitForNoElement,
   waitForPageChanging,
   waitForPageRendered,

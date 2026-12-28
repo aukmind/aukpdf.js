@@ -20,6 +20,7 @@ import {
   clearInput,
   closePages,
   copy,
+  copyImage,
   copyToClipboard,
   decodePNG,
   dragAndDrop,
@@ -45,6 +46,7 @@ import {
   waitForAnnotationEditorLayer,
   waitForAnnotationModeChanged,
   waitForBrowserTrip,
+  waitForImage,
   waitForNoElement,
   waitForPageRendered,
   waitForSelectedEditor,
@@ -59,33 +61,6 @@ import path from "path";
 const __dirname = import.meta.dirname;
 
 const clearAll = clearEditors.bind(null, "stamp");
-
-const waitForImage = async (page, selector) => {
-  await page.waitForSelector(`${selector} canvas`);
-  await page.waitForFunction(
-    sel => {
-      const canvas = document.querySelector(sel);
-      const data = canvas
-        .getContext("2d")
-        .getImageData(0, 0, canvas.width, canvas.height);
-      return data.data.some(x => x !== 0);
-    },
-    {},
-    `${selector} canvas`
-  );
-  await page.waitForSelector(`${selector} .altText`);
-};
-
-const copyImage = async (page, imagePath, selector) => {
-  const data = fs
-    .readFileSync(path.join(__dirname, imagePath))
-    .toString("base64");
-
-  await copyToClipboard(page, { "image/png": `data:image/png;base64,${data}` });
-  await pasteFromClipboard(page);
-
-  await waitForImage(page, selector);
-};
 
 const switchToStamp = switchToEditor.bind(null, "Stamp");
 

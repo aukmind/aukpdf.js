@@ -36,6 +36,7 @@ import {
   kbUndo,
   loadAndWait,
   PDI,
+  reopenSaved,
   scrollIntoView,
   selectEditor,
   selectEditors,
@@ -3399,26 +3400,6 @@ describe("Highlight Editor", () => {
               `#editorHighlightShowAll[aria-pressed = "false"]`
             );
             await page.waitForSelector(`${editorSelector0}.hidden`);
-
-            const isShowAllDisabled = await page.$eval(
-              "#editorHighlightShowAll",
-              btn => btn.getAttribute("aria-pressed") === "false"
-            );
-            expect(isShowAllDisabled)
-              .withContext(
-                `In ${browserName}: Show all button should still be disabled`
-              )
-              .toBe(true);
-
-            const hasHiddenClass = await page.$eval(
-              editorSelector0,
-              highlight => highlight.classList.contains("hidden")
-            );
-            expect(hasHiddenClass)
-              .withContext(
-                `In ${browserName}: Highlight should have hidden CSS class`
-              )
-              .toBe(true);
           })
         );
       });
@@ -3482,15 +3463,6 @@ describe("Highlight Editor", () => {
             await page.waitForSelector(
               `#editorHighlightShowAll[aria-pressed = "true"]`
             );
-            const isShowAllEnabled = await page.$eval(
-              "#editorHighlightShowAll",
-              btn => btn.getAttribute("aria-pressed") === "true"
-            );
-            expect(isShowAllEnabled)
-              .withContext(
-                `In ${browserName}: Show all button should still be enabled`
-              )
-              .toBe(true);
 
             // The editors are recreated when the mode is entered again, hence
             // their ids changed and the highlights must be looked for by
@@ -3547,14 +3519,6 @@ describe("Highlight Editor", () => {
           await page.waitForSelector(
             `.page[data-page-number = "1"] svg.highlight.hidden`
           );
-
-          const highlightIsHidden = await page.evaluate(() => {
-            const highlight = document.querySelector(
-              `.page[data-page-number = "1"] svg.highlight`
-            );
-            return highlight?.classList.contains("hidden") ?? false;
-          });
-          expect(highlightIsHidden).withContext(`In ${browserName}`).toBe(true);
         })
       );
     });
@@ -4016,19 +3980,6 @@ describe("Highlight Editor", () => {
           height: line.height / box.height,
         };
       }, getEditorSelector(id));
-    const reopenSaved = async page => {
-      await page.evaluate(async () => {
-        const app = window.PDFViewerApplication;
-        const data = await app.pdfDocument.saveDocument();
-        const { promise, resolve } = Promise.withResolvers();
-        app.eventBus.on("annotationeditorlayerrendered", resolve, {
-          once: true,
-        });
-        await app.open({ data });
-        await promise;
-      });
-      await page.waitForSelector(".textLayer .endOfContent");
-    };
     const getSubtypes = page =>
       page.evaluate(async () => {
         const doc = window.PDFViewerApplication.pdfDocument;

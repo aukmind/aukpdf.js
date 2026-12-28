@@ -3725,9 +3725,6 @@ describe("Editable combo scripting", () => {
     await Promise.all(
       pages.map(async ([browserName, page]) => {
         await typeAndCommit(page, "custom", "CUSTOM");
-        expect(await page.$eval(selector, el => el.value))
-          .withContext(browserName)
-          .toEqual("CUSTOM");
         await clearInput(page, selector);
         await typeAndWaitForSandbox(page, selector, "bad");
         await page.click('[name="combo2"]');

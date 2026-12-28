@@ -21,7 +21,7 @@ import {
   awaitPromise,
   clearEditors,
   closePages,
-  copyToClipboard,
+  copyImage,
   countStorageEntries,
   createPromise,
   dragAndDrop,
@@ -41,8 +41,8 @@ import {
   kbUndo,
   loadAndWait,
   moveEditor,
-  pasteFromClipboard,
   pinch,
+  reopenSaved,
   scrollIntoView,
   selectEditor,
   selectEditors,
@@ -60,10 +60,6 @@ import {
   withPages,
 } from "./test_utils.mjs";
 import { ERASER_MODE } from "../../src/shared/internal_params.js";
-import fs from "fs";
-import nodePath from "path";
-
-const __dirname = import.meta.dirname;
 
 const selectAll = selectEditors.bind(null, "ink");
 
@@ -77,18 +73,6 @@ const commit = async page => {
 const switchToInk = switchToEditor.bind(null, "Ink");
 
 const switchToStamp = switchToEditor.bind(null, "Stamp");
-
-const copyImage = async (page, imagePath, selector) => {
-  const data = fs
-    .readFileSync(nodePath.join(__dirname, imagePath))
-    .toString("base64");
-
-  await copyToClipboard(page, { "image/png": `data:image/png;base64,${data}` });
-  await pasteFromClipboard(page);
-
-  await page.waitForSelector(`${selector} canvas`);
-  await page.waitForSelector(`${selector} .altText`);
-};
 
 // The drawings are in SVGs living in the canvas wrapper, whereas the other
 // editors are divs living in the annotation editor layer. Both layers are
@@ -3490,16 +3474,7 @@ describe("Shapes (issues 20146 and 15588)", () => {
       await waitForSerialized(page, 1);
       const before = await getPaths(page);
 
-      await page.evaluate(async () => {
-        const app = window.PDFViewerApplication;
-        const data = await app.pdfDocument.saveDocument();
-        const { promise, resolve } = Promise.withResolvers();
-        app.eventBus.on("annotationeditorlayerrendered", resolve, {
-          once: true,
-        });
-        await app.open({ data });
-        await promise;
-      });
+      await reopenSaved(page);
       await switchToInk(page);
       await page.waitForSelector(".inkEditor");
       await selectEditor(page, ".inkEditor");
