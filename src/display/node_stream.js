@@ -64,7 +64,7 @@ class PDFNodeStreamReader extends BasePDFStreamReader {
     this._isStreamingSupported = !disableStream;
 
     const fs = process.getBuiltinModule("fs/promises");
-    fs.lstat(url)
+    fs.stat(url)
       .then(stat => {
         const readableStream = getReadableStream(url);
         this._reader = readableStream.getReader();

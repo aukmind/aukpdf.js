@@ -154,6 +154,29 @@ describe("node_stream", function () {
     expect(len).toEqual(smallLength);
   });
 
+  it("gets the size of the file behind a symbolic link", async function () {
+    const fs = process.getBuiltinModule("fs");
+    const link = new URL("./build/tracemonkey_link.pdf", cwdURL);
+    fs.rmSync(link, { force: true });
+    fs.symlinkSync(url.fileURLToPath(pdf), link);
+
+    try {
+      const stream = new PDFNodeStream({
+        url: link,
+        rangeChunkSize: 65536,
+        disableStream: true,
+        disableRange: false,
+      });
+      const fullReader = stream.getFullReader();
+      await fullReader.headersReady;
+
+      expect(fullReader.contentLength).toEqual(pdfLength);
+      expect(fullReader.isRangeSupported).toBeTrue();
+    } finally {
+      fs.rmSync(link);
+    }
+  });
+
   it("cancel after a failed read doesn't cause an unhandled rejection", async function () {
     // We point the stream at a directory instead of at a PDF file on purpose.
     // Opening a directory succeeds, but reading from it fails (with EISDIR),
