@@ -93,6 +93,7 @@ function getJpegImageInfo(data, colorTransform = -1) {
   };
   let offset = 0;
   let numComponents = null;
+  let adobeTransformCode = 0;
   let fileMarker = view.getUint16(offset);
   offset += 2;
   if (fileMarker !== /* SOI (Start of Image) = */ 0xffd8) {
@@ -133,6 +134,19 @@ function getJpegImageInfo(data, colorTransform = -1) {
         fileMarker = view.getUint16(offset);
         offset += 2;
         continue;
+      case 0xffee: // APP14 - Adobe
+        // 'Adobe'
+        if (
+          view.getUint16(offset) >= 14 &&
+          data[offset + 2] === 0x41 &&
+          data[offset + 3] === 0x64 &&
+          data[offset + 4] === 0x6f &&
+          data[offset + 5] === 0x62 &&
+          data[offset + 6] === 0x65
+        ) {
+          adobeTransformCode = data[offset + 13];
+        }
+        break;
       case 0xffc0: // SOF0 (Start of Frame, Baseline DCT)
       case 0xffc1: // SOF1 (Start of Frame, Extended DCT)
       case 0xffc2: // SOF2 (Start of Frame, Progressive DCT)
@@ -156,7 +170,8 @@ function getJpegImageInfo(data, colorTransform = -1) {
   if (numComponents === 4) {
     return null;
   }
-  if (numComponents === 3 && colorTransform === 0) {
+  if (numComponents === 3 && colorTransform === 0 && !adobeTransformCode) {
+    // The Adobe transform marker overrides the 'ColorTransform' entry.
     return null;
   }
   info.numComponents = numComponents;

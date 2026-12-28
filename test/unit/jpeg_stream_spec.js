@@ -30,11 +30,16 @@ function createJpeg({
   numComponents = 3,
   sofMarker = /* SOF0 (Start of Frame, Baseline DCT) = */ 0xffc0,
   appData = null,
+  adobeTransformCode = null,
 } = {}) {
   const bytes = [0xff, 0xd8]; // SOI
   if (appData) {
     const length = appData.length + 2;
     bytes.push(0xff, 0xe1, length >> 8, length & 0xff, ...appData); // APP1
+  }
+  if (adobeTransformCode !== null) {
+    const adobeData = [...stringToBytes("Adobe"), 0, 100, 0, 0, 0, 0];
+    bytes.push(0xff, 0xee, 0, 14, ...adobeData, adobeTransformCode); // APP14
   }
   const sofLength = 8 + 3 * numComponents;
   bytes.push(
@@ -134,6 +139,15 @@ describe("jpeg_stream", function () {
       expect(
         getJpegImageInfo(createJpeg({ numComponents: 3 }), 1)
       ).not.toBeNull();
+    });
+
+    it("should let the Adobe marker override ColorTransform", function () {
+      expect(
+        getJpegImageInfo(createJpeg({ adobeTransformCode: 1 }), 0)
+      ).not.toBeNull();
+      expect(
+        getJpegImageInfo(createJpeg({ adobeTransformCode: 0 }), 0)
+      ).toBeNull();
     });
   });
 

@@ -24,6 +24,26 @@ import { getJpegImageInfo } from "./jpeg_utils.js";
 // The JS decoder is fast enough for smaller images, in pixels.
 const MIN_NATIVE_DECODE_AREA = 2 ** 18;
 
+// The EOI (End of Image) marker is normally followed by padding at most.
+function hasEndMarker(data) {
+  for (let i = data.length - 1; i > 0; i--) {
+    if (data[i] === 0xd9 && data[i - 1] === 0xff) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Without an EOI marker, `ImageDecoder` rejects the image as incomplete.
+function appendEndMarker(data) {
+  const { length } = data;
+  const newData = new Uint8Array(length + 2);
+  newData.set(data);
+  newData[length] = 0xff;
+  newData[length + 1] = 0xd9;
+  return newData;
+}
+
 /**
  * For JPEG's we use a library to decode these images and the stream behaves
  * like all the other DecodeStreams.
@@ -168,7 +188,7 @@ class JpegStream extends DecodeStream {
         return null;
       }
       // Always use a copy, since the original data is still needed.
-      data = data.slice();
+      data = hasEndMarker(data) ? data.slice() : appendEndMarker(data);
       // Ignore the orientation, see `getTransferableImage`.
       data.fill(0x00, exifStart, exifEnd);
 
@@ -283,6 +303,9 @@ class JpegStream extends DecodeStream {
         // Copy the data first, to avoid modifying the original PDF document.
         data = data.slice();
         data.fill(0x00, exifStart, exifEnd);
+      }
+      if (!hasEndMarker(data)) {
+        data = appendEndMarker(data);
       }
       const init = {
         data,

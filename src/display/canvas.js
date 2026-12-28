@@ -1106,10 +1106,23 @@ class CanvasGraphics {
     }
   }
 
+  #createImageCanvas(imgData) {
+    const canvasEntry = this.canvasFactory.create(
+      imgData.width,
+      imgData.height
+    );
+    putBinaryImageData(canvasEntry.context, imgData);
+    return canvasEntry;
+  }
+
+  // `img` can also be some image data, which are only converted when needed.
   _scaleImage(img, inverseTransform, canCache = false) {
     // Vertical or horizontal scaling shall not be more than 2 to not lose the
     // pixels during drawImage operation, painting on the temporary canvas(es)
     // that are twice smaller in size.
+
+    // The canvases in Node.js have a `data` property too.
+    const isImageData = img.kind !== undefined;
 
     // displayWidth and displayHeight are used for VideoFrame.
     const width = img.width ?? img.displayWidth;
@@ -1148,7 +1161,13 @@ class CanvasGraphics {
     }
 
     if (scaleSteps.length === 0) {
-      return { img, paintWidth: width, paintHeight: height, tmpCanvas: null };
+      const tmpCanvas = isImageData ? this.#createImageCanvas(img) : null;
+      return {
+        img: tmpCanvas?.canvas ?? img,
+        paintWidth: width,
+        paintHeight: height,
+        tmpCanvas,
+      };
     }
 
     // Large images are sometimes painted through many small clips.
@@ -1199,6 +1218,14 @@ class CanvasGraphics {
       }
       scaledImages.set(img, scaled.tmpCanvas);
       scaled.tmpCanvas = null;
+      return scaled;
+    }
+
+    if (isImageData) {
+      // Only create the canvas when the scaled image isn't cached.
+      const imageCanvas = this.#createImageCanvas(img);
+      const scaled = this._scaleImage(imageCanvas.canvas, inverseTransform);
+      this.canvasFactory.destroy(imageCanvas);
       return scaled;
     }
 
@@ -4386,17 +4413,20 @@ class CanvasGraphics {
       const result = this.applyTransferMapsToBitmap(imgData);
       imgToPaint = result.img;
       inlineImgCanvas = result.canvasEntry;
+    } else if (
+      this.current.transferMaps === "none" &&
+      !this.current.transferMapsFallback
+    ) {
+      imgToPaint = imgData;
     } else {
-      const tmpCanvas = this.canvasFactory.create(width, height);
-      putBinaryImageData(tmpCanvas.context, imgData);
-      imgToPaint = this.applyTransferMapsToCanvas(tmpCanvas.context);
-      inlineImgCanvas = tmpCanvas;
+      inlineImgCanvas = this.#createImageCanvas(imgData);
+      imgToPaint = this.applyTransferMapsToCanvas(inlineImgCanvas.context);
     }
 
     const scaled = this._scaleImage(
       imgToPaint,
       getCurrentTransformInverse(ctx),
-      /* canCache = */ imgToPaint === imgData.bitmap
+      /* canCache = */ imgToPaint === imgData || imgToPaint === imgData.bitmap
     );
     ctx.imageSmoothingEnabled = getImageSmoothingEnabled(
       getCurrentTransform(ctx),
