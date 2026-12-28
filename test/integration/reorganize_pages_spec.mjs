@@ -1003,6 +1003,69 @@ describe("Reorganize Pages View", () => {
     });
   });
 
+  describe("Edit the pages while they are loading", () => {
+    it("must keep the right content", async () => {
+      await withPages(
+        "three_pages_with_number.pdf",
+        `.page[data-page-number = "1"] .endOfContent`,
+        async (browserName, page) => {
+          await page.evaluate(async () => {
+            const app = window.PDFViewerApplication;
+            await app.pdfViewer.pagesPromise;
+            const { promise, resolve } = Promise.withResolvers();
+            window.releasePages = resolve;
+            const load = app.load.bind(app);
+            app.load = pdfDocument => {
+              const getPage = pdfDocument.getPage.bind(pdfDocument);
+              pdfDocument.getPage = async pageNumber => {
+                const pdfPage = await getPage(pageNumber);
+                if (pageNumber > 1) {
+                  window.isPageWaiting = true;
+                  await promise;
+                }
+                return pdfPage;
+              };
+              load(pdfDocument);
+            };
+            await app.open({ url: "/test/pdfs/three_pages_with_number.pdf" });
+          });
+          await page.waitForFunction(() => window.isPageWaiting);
+          await showViewsManager(page);
+          await waitAndClick(
+            page,
+            `.thumbnail:has(${getThumbnailSelector(2)}) input`
+          );
+          const handleEdited = await waitForPagesEdited(page, "delete");
+          await kbDelete(page);
+          await awaitPromise(handleEdited);
+
+          const texts = await page.evaluate(async () => {
+            const { pdfViewer } = window.PDFViewerApplication;
+            window.releasePages();
+            await pdfViewer.pagesPromise;
+            return Promise.all(
+              pdfViewer._pages.map(async ({ id, pdfPage }) => {
+                const { items } = await pdfPage.getTextContent();
+                const text = items
+                  .map(({ str }) => str ?? "")
+                  .join("")
+                  .trim();
+                return [id, pdfPage.pageNumber, text];
+              })
+            );
+          });
+          expect(texts)
+            .withContext(`In ${browserName}`)
+            .toEqual([
+              [1, 1, "1"],
+              [2, 2, "3"],
+            ]);
+        },
+        { zoom: "page-fit", options: { enableSplitMerge: true } }
+      );
+    });
+  });
+
   describe("Delete some pages", () => {
     let pages;
 

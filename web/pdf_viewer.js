@@ -1173,6 +1173,8 @@ class PDFViewer {
           });
           this._pages.push(pageView);
         }
+        const pageViews = this._pages; // The pages can be edited while loading.
+
         // Set the first `pdfPage` immediately, since it's already loaded,
         // rather than having to repeat the `PDFDocumentProxy.getPage` call in
         // the `this.#ensurePdfPageLoaded` method before rendering can start.
@@ -1234,30 +1236,13 @@ class PDFViewer {
             return;
           }
           for (let pageNum = 2; pageNum <= pagesCount; ++pageNum) {
-            const promise = pdfDocument.getPage(pageNum).then(
-              pdfPage => {
-                const pageView = this._pages[pageNum - 1];
-                if (!pageView.pdfPage) {
-                  pageView.setPdfPage(pdfPage);
-                }
-                if (--getPagesLeft === 0) {
-                  this._pagesCapability.resolve();
-                }
-              },
-              reason => {
-                if (pdfDocument !== this.pdfDocument) {
-                  return; // The document was closed while loading the page.
-                }
-
-                console.error(
-                  `Unable to get page ${pageNum} to initialize viewer`,
-                  reason
-                );
-                if (--getPagesLeft === 0) {
-                  this._pagesCapability.resolve();
-                }
+            const promise = this.#ensurePdfPageLoaded(
+              pageViews[pageNum - 1]
+            ).then(() => {
+              if (pdfDocument === this.pdfDocument && --getPagesLeft === 0) {
+                this._pagesCapability.resolve();
               }
-            );
+            });
 
             if (pageNum % PagesCountLimit.PAUSE_EAGER_PAGE_INIT === 0) {
               await promise;
@@ -1400,6 +1385,7 @@ class PDFViewer {
             i - 1
           );
           page = page.clone(i);
+          this.#ensurePdfPageLoaded(page);
         }
         this.l10n.translateOnce(page.div);
         newPages.push(page);
@@ -1440,6 +1426,7 @@ class PDFViewer {
       rotation: this._pagesRotation,
       optionalContentConfigPromise: this._optionalContentConfigPromise,
     });
+    this.#ensurePdfPageLoaded(pageView);
   }
 
   #updatePageLabels() {
@@ -2311,13 +2298,19 @@ class PDFViewer {
     if (pageView.pdfPage) {
       return pageView.pdfPage;
     }
+    if (pageView.id <= 0) {
+      return null; // The page was removed, it's loaded if it comes back.
+    }
     const { pdfDocument } = this;
     try {
       const pdfPage = await pdfDocument.getPage(pageView.id);
       if (!pageView.pdfPage) {
         pageView.setPdfPage(pdfPage);
+        if (pdfPage.pageNumber !== pageView.id) {
+          pdfPage.pageNumber = pageView.id; // The pages were edited meanwhile.
+        }
       }
-      return pdfPage;
+      return pageView.pdfPage;
     } catch (reason) {
       if (pdfDocument !== this.pdfDocument) {
         return null; // The document was closed while the page was loading.
