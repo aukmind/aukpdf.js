@@ -13,7 +13,12 @@
  * limitations under the License.
  */
 
-import { getRect, waitForSelectionChange, withPages } from "./test_utils.mjs";
+import {
+  getRect,
+  setCaretAt,
+  waitForSelectionChange,
+  withPages,
+} from "./test_utils.mjs";
 
 async function extendSelection(page, key, expected, count = 1) {
   await page.keyboard.down("Shift");
@@ -49,6 +54,62 @@ describe("Caret browsing", () => {
         await extendSelection(page, "ArrowUp", firstLine);
         await extendSelection(page, "ArrowUp", "Trace-based Just-in-Tim");
       }
+    );
+  });
+
+  it("extends the selection to the next page", async () => {
+    await withPages(
+      "basicapi.pdf",
+      '.page[data-page-number="2"] .endOfContent',
+      async (name, page) => {
+        await setCaretAt(page, 1, "page 1 / 3", 0);
+        await page.keyboard.down("Shift");
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.up("Shift");
+        const focusPage = await page.evaluate(
+          () =>
+            document.getSelection().focusNode.parentElement.closest(".page")
+              .dataset.pageNumber
+        );
+        expect(focusPage).withContext(`In ${name}`).toEqual("2");
+        expect(await page.evaluate(() => document.getSelection().toString()))
+          .withContext(`In ${name}`)
+          .toContain("page 1 / 3");
+      }
+    );
+  });
+
+  it("moves the caret when its column is out of view", async () => {
+    await withPages(
+      "tracemonkey.pdf",
+      ".textLayer .endOfContent",
+      async (name, page) => {
+        await setCaretAt(
+          page,
+          1,
+          "Dynamic languages such as JavaScript are more difﬁcult to com-",
+          30
+        );
+        const [text, offset] = await page.evaluate(() => {
+          const container = document.getElementById("viewerContainer");
+          const { focusNode } = document.getSelection();
+          focusNode.parentElement.scrollIntoView();
+          container.scrollLeft = container.scrollWidth;
+          window.PDFViewerApplication.moveCaret(
+            /* isUp = */ false,
+            /* select = */ false
+          );
+          const selection = document.getSelection();
+          return [selection.focusNode.textContent, selection.focusOffset];
+        });
+        expect(text)
+          .withContext(`In ${name}`)
+          .toMatch(/^pile than statically/);
+        expect(Math.abs(offset - 30))
+          .withContext(`In ${name}`)
+          .toBeLessThan(6);
+      },
+      { zoom: 500 }
     );
   });
 });

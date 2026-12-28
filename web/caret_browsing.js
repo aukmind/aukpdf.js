@@ -17,14 +17,11 @@
 const PRECISION = 1e-1;
 
 class CaretBrowsingMode {
-  #mainContainer;
-
   #toolBarHeight = 0;
 
   #viewerContainer;
 
-  constructor(abortSignal, mainContainer, viewerContainer, toolbarContainer) {
-    this.#mainContainer = mainContainer;
+  constructor(abortSignal, viewerContainer, toolbarContainer) {
     this.#viewerContainer = viewerContainer;
 
     if (!toolbarContainer) {
@@ -120,15 +117,15 @@ class CaretBrowsingMode {
       (typeof PDFJSDev === "undefined" || !PDFJSDev.test("MOZCENTRAL")) &&
       !document.caretPositionFromPoint
     ) {
-      const { startContainer: offsetNode, startOffset: offset } =
-        document.caretRangeFromPoint(x, y);
-      return { offsetNode, offset };
+      const range = document.caretRangeFromPoint(x, y);
+      return (
+        range && { offsetNode: range.startContainer, offset: range.startOffset }
+      );
     }
     return document.caretPositionFromPoint(x, y);
   }
 
   #setCaretPositionHelper(selection, caretX, select, element, rect) {
-    rect ||= element.getBoundingClientRect();
     if (caretX <= rect.x + PRECISION) {
       if (select) {
         selection.extend(element.firstChild, 0);
@@ -149,7 +146,7 @@ class CaretBrowsingMode {
 
     const midY = rect.y + rect.height / 2;
     let caretPosition = CaretBrowsingMode.#caretPositionFromPoint(caretX, midY);
-    let parentElement = caretPosition.offsetNode?.parentElement;
+    let parentElement = caretPosition?.offsetNode?.parentElement;
     if (parentElement && parentElement !== element) {
       // There is an element on top of the one in the text layer, so we
       // need to hide all the elements (except the one in the text layer)
@@ -165,7 +162,7 @@ class CaretBrowsingMode {
         style.visibility = "hidden";
       }
       caretPosition = CaretBrowsingMode.#caretPositionFromPoint(caretX, midY);
-      parentElement = caretPosition.offsetNode?.parentElement;
+      parentElement = caretPosition?.offsetNode?.parentElement;
       for (const [el, visibility] of savedVisibilities) {
         el.style.visibility = visibility;
       }
@@ -203,29 +200,19 @@ class CaretBrowsingMode {
     newLineElementRect,
     caretX
   ) {
-    if (this.#isVisible(newLineElementRect)) {
-      this.#setCaretPositionHelper(
-        selection,
-        caretX,
-        select,
-        newLineElement,
-        newLineElementRect
-      );
-      return;
+    if (!this.#isVisible(newLineElementRect)) {
+      const { x } = newLineElementRect;
+      newLineElement.scrollIntoView({ behavior: "instant" });
+      newLineElementRect = newLineElement.getBoundingClientRect();
+      caretX += newLineElementRect.x - x;
     }
-    this.#mainContainer.addEventListener(
-      "scrollend",
-      this.#setCaretPositionHelper.bind(
-        this,
-        selection,
-        caretX,
-        select,
-        newLineElement,
-        null
-      ),
-      { once: true }
+    this.#setCaretPositionHelper(
+      selection,
+      caretX,
+      select,
+      newLineElement,
+      newLineElementRect
     );
-    newLineElement.scrollIntoView();
   }
 
   /**
@@ -297,13 +284,7 @@ class CaretBrowsingMode {
         return;
       }
       if (select) {
-        const lastNode =
-          (isUp ? walker.firstChild() : walker.lastChild()) || focusNode;
-        selection.extend(lastNode, isUp ? 0 : lastNode.length);
-        const range = document.createRange();
-        range.setStart(node, isUp ? node.length : 0);
-        range.setEnd(node, isUp ? node.length : 0);
-        selection.addRange(range);
+        selection.extend(node, isUp ? node.length : 0);
         return;
       }
       const [caretX] = this.#getCaretPosition(selection, isUp);
