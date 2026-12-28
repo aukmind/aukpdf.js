@@ -1879,6 +1879,23 @@ describe("Scripting", function () {
       expect(value).toEqual(`({"b": [({"c": 1}), ({"c": 1}), ({}), []]})`);
     });
 
+    it("should have the names of Acrobat in the print parameters", async () => {
+      createSandbox({});
+
+      const value = await myeval(`(() => {
+        const params = getPrintParams();
+        return [
+          params.nUpAutoRotate,
+          params.nUpNumPagesH,
+          params.nUpNumPagesV,
+          params.nUpPageBorder,
+          params.nUpPageOrder,
+          params.constants.bookletDuplexModes.BackSideOnly,
+        ];
+      })()`);
+      expect(value).toEqual([false, 2, 2, false, 0, 2]);
+    });
+
     it("should get field using a path", async () => {
       const base = value => ({
         id: getId(),
@@ -3033,6 +3050,32 @@ describe("Scripting", function () {
 
       value = await myeval(`app.language = "hello"`);
       expect(value).toEqual("app.language is read-only");
+
+      for (const [language, expected] of [
+        ["sv-SE", "SVE"],
+        ["nb-NO", "NOR"],
+        ["nn-NO", "NOR"],
+        ["no", "NOR"],
+      ]) {
+        sandbox.createSandbox({
+          appInfo: { language, platform: "Linux x86_64" },
+          objects: {},
+          calculationOrder: [],
+        });
+        value = await myeval(`app.language`);
+        expect(value).withContext(language).toEqual(expected);
+      }
+    });
+
+    it("shouldn't be in full screen", async () => {
+      expect(await myeval(`app.fs.isFullScreen`)).toBeFalse();
+    });
+
+    it("should clear the console", async () => {
+      send_queue.delete("clear");
+      await myeval(`(console.clear(), 0)`);
+      expect(send_queue.get("clear")).toEqual({ command: "clear" });
+      send_queue.delete("clear");
     });
 
     it("shouldn't let the user pick an item of a disabled submenu", async () => {

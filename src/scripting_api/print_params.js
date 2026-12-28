@@ -36,10 +36,10 @@ class PrintParams {
       LeftTall: 2,
       RightTall: 3,
     }),
-    bookletDuplexMode: Object.freeze({
+    bookletDuplexModes: Object.freeze({
       BothSides: 0,
       FrontSideOnly: 1,
-      BasicSideOnly: 2,
+      BackSideOnly: 2,
     }),
     colorOverrides: Object.freeze({
       auto: 0,
@@ -131,15 +131,15 @@ class PrintParams {
 
   interactive = 1;
 
-  npUpAutoRotate = false;
+  nUpAutoRotate = false;
 
-  npUpNumPagesH = 2;
+  nUpNumPagesH = 2;
 
-  npUpNumPagesV = 2;
+  nUpNumPagesV = 2;
 
-  npUpPageBorder = false;
+  nUpPageBorder = false;
 
-  npUpPageOrder = 0;
+  nUpPageOrder = 0;
 
   pageHandling = 0;
 

@@ -196,13 +196,15 @@ class App {
         return "JPN";
       case "nl":
         return "NLD";
+      case "nb":
+      case "nn":
       case "no":
         return "NOR";
       case "pt":
         return sub === "br" ? "PTB" : "ENU";
       case "fi":
         return "SUO";
-      case "SV":
+      case "sv":
         return "SVE";
       default:
         return "ENU";

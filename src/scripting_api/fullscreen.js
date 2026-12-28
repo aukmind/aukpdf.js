@@ -26,7 +26,7 @@ class FullScreen {
 
   #escapeExits = true;
 
-  #isFullScreen = true;
+  #isFullScreen = false;
 
   #loop = false;
 

@@ -21,7 +21,7 @@ class Console {
   }
 
   clear() {
-    this.#send({ id: "clear" });
+    this.#send({ command: "clear" });
   }
 
   hide() {
