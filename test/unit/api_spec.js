@@ -13967,6 +13967,21 @@ small scripts as well as for`);
         return result;
       };
 
+      it("should share the layers between the entries of a PDF", async function () {
+        const loadingTask = getDocument(buildGetDocumentParams("layers.pdf"));
+        const pdfDoc = await loadingTask.promise;
+        const data = await pdfDoc.extractPages([
+          { document: null, includePages: [0] },
+          { document: null, includePages: [1] },
+          { document: null, includePages: [0] },
+        ]);
+        expect(await getVisibility(data)).toEqual([
+          ["Shown", true],
+          ["Hidden", false],
+        ]);
+        await loadingTask.destroy();
+      });
+
       it("should keep the hidden layers hidden", async function () {
         const loadingTask = getDocument(buildGetDocumentParams("layers.pdf"));
         const pdfDoc = await loadingTask.promise;
@@ -17246,6 +17261,28 @@ small scripts as well as for`);
       //              [5.2.0] "Deep item"  dest=(page4dest)
       //  [6] "No dest parent"          (no dest / action)
       //       [6.0] "Child with dest"  dest=(page5dest)
+
+      it("should not repeat the external links for each entry of a PDF", async function () {
+        const loadingTask = getDocument(
+          buildGetDocumentParams("outlines_for_editor.pdf")
+        );
+        const pdfDoc = await loadingTask.promise;
+        const data = await pdfDoc.extractPages([
+          { document: null, includePages: [0] },
+          { document: null, includePages: [1] },
+        ]);
+        await loadingTask.destroy();
+
+        const outline = await inspect(data, doc => doc.getOutline());
+        const titles = outline.map(({ title }) => title);
+        for (const title of [
+          "External URL",
+          "Next Page action",
+          "Remote PDF link",
+        ]) {
+          expect(titles.filter(other => other === title)).toEqual([title]);
+        }
+      });
 
       it("should preserve the full outline when all pages are kept", async function () {
         const loadingTask = getDocument(

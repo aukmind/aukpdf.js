@@ -77,8 +77,10 @@ class PageData {
 }
 
 class DocumentData {
-  constructor(document) {
+  constructor(document, original = null) {
     this.document = document;
+    // The data of the first entry using the same document, if any.
+    this.original = original;
     this.destinations = null;
     this.pageLabels = null;
     this.pagesMap = new RefMap();
@@ -1134,7 +1136,10 @@ class PDFEditor {
       if (pageIndices && pageIndices.length > filteredPageIndices.length) {
         throw new Error("extractPages: too many pageIndices.");
       }
-      const documentData = new DocumentData(document);
+      const documentData = new DocumentData(
+        document,
+        allDocumentData.find(data => data.document === document)
+      );
       allDocumentData.push(documentData);
       if (document === primaryDocument) {
         this.#primaryRefMappings.push(documentData.oldRefMapping);
@@ -1282,6 +1287,7 @@ class PDFEditor {
     this.#findDuplicateNamedDestinations();
     this.#setPostponedRefCopies(allDocumentData);
     this.#reserveFieldParents(allDocumentData);
+    await this.#cloneOptionalContentGroups(allDocumentData);
 
     const imageSlots = new Map();
     for (const entry of imageEntries) {
@@ -1991,9 +1997,9 @@ class PDFEditor {
   #isValidOutlineDest(item, documentData) {
     const { dest, action, url, unsafeUrl, attachment, setOCGState } = item;
     // External links (including relative URLs that can't be made absolute),
-    // named actions, attachments and OCG state changes are always kept.
+    // named actions, attachments and OCG state changes are kept once.
     if (action || url || unsafeUrl || attachment || setOCGState) {
-      return true;
+      return !documentData.original;
     }
     if (!dest) {
       return false;
@@ -2258,6 +2264,34 @@ class PDFEditor {
   }
 
   /**
+   * Clone the layers before the pages, to share them between the entries using
+   * the same document.
+   * @param {Array<DocumentData>} allDocumentData
+   * @returns {Promise<void>}
+   */
+  async #cloneOptionalContentGroups(allDocumentData) {
+    for (const documentData of allDocumentData) {
+      const { document, ocProperties, oldRefMapping, original } = documentData;
+      const groups = ocProperties?.get("OCGs");
+      if (!Array.isArray(groups)) {
+        continue;
+      }
+      if (!original) {
+        this.currentDocument = documentData;
+        await this.#collectDependencies(groups, true, document.xref);
+        this.currentDocument = null;
+        continue;
+      }
+      for (const ref of groups) {
+        const newRef = ref instanceof Ref && original.oldRefMapping.get(ref);
+        if (newRef) {
+          oldRefMapping.put(ref, newRef);
+        }
+      }
+    }
+  }
+
+  /**
    * Keep the layers and their visibility.
    * @param {Array<DocumentData>} allDocumentData
    * @returns {Promise<void>}
@@ -2265,8 +2299,8 @@ class PDFEditor {
   async #mergeOptionalContent(allDocumentData) {
     const allProperties = [];
     for (const documentData of allDocumentData) {
-      const { document, ocProperties } = documentData;
-      if (ocProperties) {
+      const { document, ocProperties, original } = documentData;
+      if (ocProperties && !original) {
         this.currentDocument = documentData;
         allProperties.push(
           await this.#collectDependencies(ocProperties, true, document.xref)
