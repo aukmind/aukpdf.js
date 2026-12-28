@@ -556,7 +556,7 @@ class CFFParser {
   }
 
   parseDict(dict) {
-    const view = new DataView(dict.buffer, dict.byteOffset, dict.bytesLength);
+    const view = new DataView(dict.buffer, dict.byteOffset);
     let pos = 0;
 
     function parseOperand() {
@@ -714,7 +714,7 @@ class CFFParser {
   }
 
   #parseCharString(state, data, localSubrIndex, globalSubrIndex, cursor) {
-    const view = new DataView(data.buffer, data.byteOffset, data.bytesLength);
+    const view = new DataView(data.buffer, data.byteOffset);
     let stackSize = state.stackSize;
     const { stack, argStarts } = state;
 
@@ -1194,22 +1194,17 @@ class CFFParser {
         }
         break;
       case 1:
+      case 2:
         while (charset.length <= length) {
-          if (pos + 3 > bytes.length) {
+          if (pos + 2 + format > bytes.length) {
             warn("parseCharsets: Truncated charset.");
             break;
           }
           id = (bytes[pos++] << 8) | bytes[pos++];
           count = bytes[pos++];
-          for (i = 0; i <= count; i++) {
-            charset.push(cid ? id++ : strings.get(id++));
+          if (format === 2) {
+            count = (count << 8) | bytes[pos++];
           }
-        }
-        break;
-      case 2:
-        while (charset.length <= length) {
-          id = (bytes[pos++] << 8) | bytes[pos++];
-          count = (bytes[pos++] << 8) | bytes[pos++];
           for (i = 0; i <= count; i++) {
             charset.push(cid ? id++ : strings.get(id++));
           }
@@ -1428,7 +1423,7 @@ class CFFStrings {
     if (index >= 0 && index <= NUM_STANDARD_CFF_STRINGS - 1) {
       return CFFStandardStrings[index];
     }
-    return index - NUM_STANDARD_CFF_STRINGS <= this.strings.length
+    return index - NUM_STANDARD_CFF_STRINGS < this.strings.length
       ? this.strings[index - NUM_STANDARD_CFF_STRINGS]
       : CFFStandardStrings[0];
   }
@@ -1848,7 +1843,8 @@ class CFFCompiler {
   }
 
   encodeNumber(value) {
-    return Number.isInteger(value)
+    // The integers of a DICT have at most 32 bits.
+    return (value | 0) === value
       ? this.encodeInteger(value)
       : this.encodeFloat(value);
   }

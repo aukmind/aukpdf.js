@@ -1240,6 +1240,26 @@ describe("Font", () => {
       expect(getGlyphBBox(font)).toEqual([0, 0, 1, 1]);
     });
 
+    it("should not take a number of contours for an endchar", () => {
+      const count = 14 << 8;
+      const glyph = concat([
+        u16(count),
+        new Uint8Array(8),
+        ...Array.from({ length: count }, (_, i) => u16(i)),
+        u16(0),
+        // On-curve points, all at (0, 0).
+        new Uint8Array(count).fill(0x31),
+      ]);
+      const font = loadFont(2, format12([[0x41, 0x41, 1]]), [
+        emptyGlyph,
+        triangle,
+      ]);
+      const { renderer } = font;
+      renderer.glyphs[1] = glyph;
+      expect(getGlyphBBox(font)).toEqual([0, 0, 0, 0]);
+      expect(renderer.compileGlyph(glyph, 1).length).toBeGreaterThan(0);
+    });
+
     it("does not expand a group spanning the whole 32-bit range", () => {
       const font = loadFont(4, format12([[0, 0xffffffff, 0]]));
       // The original parser would expand this group to 2^32 mappings.

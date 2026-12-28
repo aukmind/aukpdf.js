@@ -91,6 +91,7 @@ describe("CFFParser", function () {
     expect(strings.count).toEqual(3);
     expect(strings.get(0)).toEqual(".notdef");
     expect(strings.get(391)).toEqual("001.007");
+    expect(strings.get(394)).toEqual(".notdef");
   });
 
   it("parses top dict", function () {
@@ -1075,6 +1076,23 @@ describe("CFFParser", function () {
     expect(charset.charset).toEqual([0, 8, 9]);
   });
 
+  it("parses truncated charset format 2", function () {
+    // The first three bytes make the offset large enough to skip predefined.
+    // prettier-ignore
+    const bytes = new Uint8Array([0x00, 0x00, 0x00,
+                                0x02, // format
+                                0x00, 0x08, // sid/cid start
+                                0x00, 0x00 // sid/cid left (too small)
+                              ]);
+    parser.bytes = bytes;
+    let charset = parser.parseCharsets(3, 4, new CFFStrings(), false);
+    expect(charset.charset).toEqual([".notdef", "quoteright"]);
+
+    // CID font
+    charset = parser.parseCharsets(3, 4, new CFFStrings(), true);
+    expect(charset.charset).toEqual([0, 8]);
+  });
+
   it("parses encoding format 0", function () {
     // The first two bytes make the offset large enough to skip predefined.
     // prettier-ignore
@@ -1328,6 +1346,12 @@ describe("CFFCompiler", function () {
     const c = new CFFCompiler();
     expect(c.encodeFloat(-2.25)).toEqual([0x1e, 0xe2, 0xa2, 0x5f]);
     expect(c.encodeFloat(5e-11)).toEqual([0x1e, 0x5c, 0x11, 0xff]);
+  });
+
+  it("encodes integers over 32 bits as floats", function () {
+    const c = new CFFCompiler();
+    expect(c.encodeNumber(-0x80000000)).toEqual([0x1d, 0x80, 0, 0, 0]);
+    expect(c.encodeNumber(1e21)).toEqual([0x1e, 0x1b, 0x21, 0xff]);
   });
 
   it("sanitizes name index", function () {

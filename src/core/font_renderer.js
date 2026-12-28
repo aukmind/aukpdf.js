@@ -779,7 +779,7 @@ class CompiledFont {
   #getGlyphIdBBox(glyphId) {
     return this.#glyphBBoxes.getOrInsertComputed(glyphId, () => {
       const code = this.glyphs[glyphId];
-      if (!code?.length || code[0] === 14) {
+      if (!code?.length) {
         return null;
       }
       const cmds = new BBoxCommands();
@@ -790,17 +790,23 @@ class CompiledFont {
         return false;
       }
       const { bbox } = cmds;
+      if (bbox.some(isNaN)) {
+        return false;
+      }
       return bbox[0] <= bbox[2] ? bbox : null;
     });
   }
 
   compileGlyph(code, glyphId) {
-    if (!code?.length || code[0] === 14) {
+    if (!code?.length) {
       return CompiledFont.NOOP;
     }
 
     const cmds = new Commands();
     this.#compileCommands(code, glyphId, cmds);
+    if (cmds.cmds.length === 0) {
+      return CompiledFont.NOOP;
+    }
     cmds.add(DrawOPS.closePath);
 
     return cmds.getPath();
