@@ -32,11 +32,4 @@ async function ttx(data) {
   return (await postFont("/ttx", data)).text();
 }
 
-function verifyTtxOutput(output) {
-  const m = /^<error>(.*?)<\/error>/.exec(output);
-  if (m) {
-    throw m[1];
-  }
-}
-
-export { checkSanitization, ttx, verifyTtxOutput };
+export { checkSanitization, ttx };

@@ -1055,11 +1055,13 @@ function unitTestPostHandler(parsedUrl, req, res) {
       return;
     }
     if (pathname === "/ttx") {
-      res.writeHead(200, { "Content-Type": "text/xml" });
       try {
-        res.end(await translateFont(body));
+        const output = await translateFont(body);
+        res.writeHead(200, { "Content-Type": "text/xml" });
+        res.end(output);
       } catch (error) {
-        res.end(`<error>${error}</error>`);
+        res.writeHead(500, { "Content-Type": "text/plain" });
+        res.end(error.stderr?.trim() || error.message);
       }
       return;
     }

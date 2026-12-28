@@ -1,10 +1,10 @@
-import { ttx, verifyTtxOutput } from "./fontutils.js";
 import { CharCodeMap } from "../../src/core/char_code_map.js";
 import { CMapFactory } from "../../src/core/cmap.js";
 import { Font } from "../../src/core/fonts.js";
 import { Name } from "../../src/core/primitives.js";
 import { Stream } from "../../src/core/stream.js";
 import { ToUnicodeMap } from "../../src/core/to_unicode_map.js";
+import { ttx } from "./fontutils.js";
 
 describe("font_os2", function () {
   const font2154 = Uint8Array.fromBase64(
@@ -35,7 +35,6 @@ describe("font_os2", function () {
       );
       const output = await ttx(font.data);
 
-      verifyTtxOutput(output);
       expect(
         /<OS_2>\s*<!--.*\r?\n.*-->\s*<version value="3"\/>/.test(output)
       ).toBeTrue();
@@ -63,7 +62,6 @@ describe("font_os2", function () {
       );
       const output = await ttx(font.data);
 
-      verifyTtxOutput(output);
       expect(
         /<OS_2>\s*<!--.*\r?\n.*-->\s*<version value="3"\/>/.test(output)
       ).toBeTrue();

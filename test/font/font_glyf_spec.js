@@ -13,11 +13,11 @@
  * limitations under the License.
  */
 
-import { ttx, verifyTtxOutput } from "./fontutils.js";
 import { CharCodeMap } from "../../src/core/char_code_map.js";
 import { Font } from "../../src/core/fonts.js";
 import { Stream } from "../../src/core/stream.js";
 import { ToUnicodeMap } from "../../src/core/to_unicode_map.js";
+import { ttx } from "./fontutils.js";
 
 // Minimal TrueType font: 4 glyphs (.notdef, space, A, B), OS/2 v1 / 86 bytes,
 // no hinting tables.
@@ -103,7 +103,6 @@ describe("font_glyf", function () {
         {}
       );
       const output = await ttx(font.data);
-      verifyTtxOutput(output);
       const notdef =
         /<TTGlyph[^>]*name="\.notdef"[^>]*\/>|<TTGlyph[^>]*name="\.notdef"[^>]*>([\s\S]*?)<\/TTGlyph>/.exec(
           output
@@ -131,7 +130,6 @@ describe("font_glyf", function () {
         {}
       );
       const output = await ttx(font.data);
-      verifyTtxOutput(output);
       expect(
         /<OS_2>\s*(?:<!--[\s\S]*?-->\s*)?<version value="3"\/>/.test(output)
       ).toBeTrue();

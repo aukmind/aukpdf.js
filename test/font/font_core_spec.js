@@ -1,4 +1,4 @@
-import { ttx, verifyTtxOutput } from "./fontutils.js";
+import { ttx } from "./fontutils.js";
 
 describe("font1", function () {
   const font1_1 = Uint8Array.fromBase64(
@@ -10,7 +10,6 @@ describe("font1", function () {
     it("returns output", async function () {
       const output = await ttx(font1_1);
 
-      verifyTtxOutput(output);
       expect(/<ttFont /.test(output)).toBeTrue();
       expect(/<\/ttFont>/.test(output)).toBeTrue();
     });
