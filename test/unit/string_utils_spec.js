@@ -97,6 +97,15 @@ describe("string_utils", function () {
       expect(stringToPDFString(str)).toEqual("strin");
     });
 
+    it("handles UTF-16 strings with a broken surrogate", function () {
+      expect(stringToPDFString("\xFE\xFF\x00H\x00i\xD8\x3D")).toEqual(
+        "Hi\uFFFD"
+      );
+      expect(stringToPDFString("\xFF\xFEH\x00i\x00\x3D\xD8")).toEqual(
+        "Hi\uFFFD"
+      );
+    });
+
     it("handles UTF-8 strings", function () {
       const simpleStr = "\xEF\xBB\xBF\x73\x74\x72\x69\x6E\x67";
       expect(stringToPDFString(simpleStr)).toEqual("string");

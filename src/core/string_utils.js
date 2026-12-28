@@ -88,7 +88,8 @@ function stringToPDFString(str, keepEscapeSequence = false) {
       try {
         const decoder = (PDFStringTextDecoders[encoding] ??= new TextDecoder(
           encoding,
-          { fatal: true }
+          // A broken surrogate only affects its own character.
+          { fatal: encoding === "utf-8" }
         ));
         const buffer = stringToBytes(str);
         const decoded = decoder.decode(buffer);
