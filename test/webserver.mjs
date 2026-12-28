@@ -79,6 +79,10 @@ class WebServer {
   }
 
   stop(callback) {
+    if (!this.server) {
+      callback?.();
+      return;
+    }
     this.wss.close();
     this.wss = null;
     this.server.close(callback);

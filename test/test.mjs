@@ -1137,6 +1137,9 @@ async function startBrowser({
       // Disable hardware acceleration (fixes rendering issues, see #15168 and
       // #21272, and environments like GitHub Actions don't expose GPUs anyway).
       "--disable-gpu",
+      // The default size depends on the screen, and some elements are covered
+      // by others in a small window.
+      "--window-size=1300,1000",
     ];
   }
 
@@ -1320,7 +1323,14 @@ async function startBrowsers({ baseUrl, initializeSession, numSessions = 1 }) {
           `Error while starting ${session.name} ` +
             `(attempt ${attempt}/${maxBrowserStartAttempts}): ${ex.message}`
         );
+        if (session.closed) {
+          break; // The page ran all its tests before the navigation timed out.
+        }
       }
+    }
+    if (session.closed) {
+      await killBrowser(startedBrowser?.browser);
+      continue;
     }
     if (!startedBrowser) {
       initializeSession(session);
