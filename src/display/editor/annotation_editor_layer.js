@@ -366,10 +366,10 @@ class AnnotationEditorLayer {
     if (annotationLayer) {
       const changedAnnotations = new Map();
       const resetAnnotations = new Map();
-      const { highlightsAreHidden } = this.#uiManager;
+      const { _highlightsAreHidden } = this.#uiManager;
       const showUnlessHidden = editable => {
         if (
-          !highlightsAreHidden ||
+          !_highlightsAreHidden ||
           editable?.annotationEditorType !== AnnotationEditorType.HIGHLIGHT
         ) {
           editable?.show();
@@ -440,7 +440,8 @@ class AnnotationEditorLayer {
     return this.#annotationLayer?.getEditableAnnotation(id) || null;
   }
 
-  showAnnotationComment(id) {
+  /** @private */
+  _showAnnotationComment(id) {
     this.#annotationLayer?.showComment(id);
   }
 
@@ -1116,7 +1117,7 @@ class AnnotationEditorLayer {
     // issues (see #15582), we must commit the current one before changing
     // the viewport.
     if (oldRotation === rotation) {
-      this.#uiManager.commitBeforeScaling();
+      this.#uiManager._commitBeforeScaling();
     } else {
       this.#uiManager.commitOrRemove();
     }

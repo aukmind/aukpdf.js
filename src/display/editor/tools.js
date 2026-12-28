@@ -850,6 +850,8 @@ class AnnotationEditorUIManager {
 
   #showAllStates = null;
 
+  #userUnit;
+
   #allHighlightAnnotationIds = null;
 
   #pdfDocument = null;
@@ -1085,10 +1087,10 @@ class AnnotationEditorUIManager {
     this.#enableNewAltTextWhenAddingImage = enableNewAltTextWhenAddingImage;
     this.#mlManager = mlManager || null;
     // The size of a unit is assumed to be the same for all the pages.
+    this.#userUnit = userUnit;
     this.viewParameters = {
       realScale: PixelsPerInch.PDF_TO_CSS_UNITS * userUnit,
       rotation: 0,
-      userUnit,
     };
     this.isShiftKeyDown = false;
     this._editorUndoBar = editorUndoBar || null;
@@ -1278,7 +1280,7 @@ class AnnotationEditorUIManager {
     // The comment belongs to an annotation which isn't an editor (e.g. an
     // underline or a sticky note), hence show its popup in the annotation
     // layer.
-    layer?.showAnnotationComment(uid);
+    layer?._showAnnotationComment(uid);
   }
 
   updateComment(editor) {
@@ -1427,9 +1429,9 @@ class AnnotationEditorUIManager {
   }
 
   onScaleChanging({ scale }) {
-    this.commitBeforeScaling();
+    this._commitBeforeScaling();
     this.viewParameters.realScale =
-      scale * PixelsPerInch.PDF_TO_CSS_UNITS * this.viewParameters.userUnit;
+      scale * PixelsPerInch.PDF_TO_CSS_UNITS * this.#userUnit;
     for (const editor of this.#editorsToRescale) {
       editor.onScaleChanging();
     }
@@ -1599,8 +1601,9 @@ class AnnotationEditorUIManager {
 
   /**
    * Must be called each time an editor has been changed.
+   * @private
    */
-  setModified() {
+  _setModified() {
     this.#annotationStorage?.setModified();
   }
 
@@ -1612,7 +1615,7 @@ class AnnotationEditorUIManager {
       // Everything which has been added is gone.
       storage.resetModified();
     } else {
-      this.setModified();
+      this._setModified();
     }
   }
 
@@ -2503,13 +2506,13 @@ class AnnotationEditorUIManager {
     if (!storage) {
       return;
     }
-    if (!this.highlightsAreHidden) {
+    if (!this._highlightsAreHidden) {
       storage.setHiddenIds(null);
       return;
     }
 
     const allIds = await this.#getAllHighlightAnnotationIds();
-    if (!this.highlightsAreHidden) {
+    if (!this._highlightsAreHidden) {
       // The highlights have been shown back while the annotations were
       // fetched, hence this update is outdated.
       storage.setHiddenIds(null);
@@ -2631,16 +2634,17 @@ class AnnotationEditorUIManager {
     if (
       editor.editorType === "highlight" &&
       editor.annotationElementId &&
-      this.highlightsAreHidden
+      this._highlightsAreHidden
     ) {
       editor.show(false);
     }
   }
 
   /**
+   * @private
    * @returns {boolean}
    */
-  get highlightsAreHidden() {
+  get _highlightsAreHidden() {
     return (
       this.#showAllStates?.get(
         AnnotationEditorParamsType.HIGHLIGHT_SHOW_ALL
@@ -2939,8 +2943,9 @@ class AnnotationEditorUIManager {
   /**
    * Commit the current editor, except if the user can continue to use it while
    * the page is zoomed.
+   * @private
    */
-  commitBeforeScaling() {
+  _commitBeforeScaling() {
     if (!this.#activeEditor?.canBeScaledWhileEditing) {
       this.commitOrRemove();
     }
@@ -3070,7 +3075,7 @@ class AnnotationEditorUIManager {
       editor.translateInPage(x, y);
       editor.translationDone();
     }
-    this.setModified();
+    this._setModified();
   }
 
   /**

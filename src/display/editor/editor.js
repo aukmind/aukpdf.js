@@ -1335,7 +1335,7 @@ class AnnotationEditor {
       return;
     }
     this.#altText.data = data;
-    this._uiManager.setModified();
+    this._uiManager._setModified();
   }
 
   get guessedAltText() {
@@ -1417,7 +1417,7 @@ class AnnotationEditor {
     } else {
       this.#comment.data = value;
     }
-    this._uiManager.setModified();
+    this._uiManager._setModified();
     if (this.hasComment) {
       this.removeCommentButtonFromToolbar();
       this.addStandaloneCommentButton();
