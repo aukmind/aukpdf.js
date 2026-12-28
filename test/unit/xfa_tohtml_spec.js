@@ -2442,10 +2442,14 @@ describe("XFAFactory", function () {
     ).toEqual("italic calc(12px * var(--total-scale-factor)) Arial");
 
     const { style } = convert(
-      `<p style="margin:1pt 2pt 3pt 4pt;page-break-after:always;xfa-font-horizontal-scale:50%;xfa-font-vertical-scale:80%">a</p>`
+      `<p style="margin:1pt 0 3pt 4pt;line-height:14pt;text-indent:-5pt;page-break-after:always;xfa-font-horizontal-scale:50%;xfa-font-vertical-scale:80%">a</p>`
     );
+    const scaled = size => `calc(${size} * var(--total-scale-factor))`;
     expect({ ...style }).toEqual({
-      margin: "1px 2px 3px 4px",
+      margin: `${scaled("1px")} 0px ${scaled("3px")} ${scaled("4px")}`,
+      lineHeight: scaled("14px"),
+      textIndent: scaled("-5px"),
+      paddingLeft: scaled("5px"),
       transform: "scaleX(0.50) scaleY(0.80)",
     });
 

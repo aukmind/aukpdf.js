@@ -176,17 +176,24 @@ function mapStyle(styleStr, node, richText) {
     );
   }
 
+  fixTextIndent(style);
   if (richText) {
     // The lengths have to depend on the zoom.
-    style.fontSize &&= `calc(${style.fontSize} * var(--total-scale-factor))`;
-    style.font &&= style.font.replaceAll(
-      /(?<![\d.])[\d.]+(?:pt|cm|mm|in|px)/gi,
-      size =>
-        `calc(${measureToString(getMeasurement(size))} * var(--total-scale-factor))`
-    );
+    for (const key in style) {
+      if (key === "fontFamily") {
+        continue;
+      }
+      style[key] = style[key].replaceAll(
+        /(?<![\d.])-?[\d.]+(?:pt|cm|mm|in|px)/gi,
+        str => {
+          const size = getMeasurement(str);
+          return size
+            ? `calc(${measureToString(size)} * var(--total-scale-factor))`
+            : str;
+        }
+      );
+    }
   }
-
-  fixTextIndent(style);
   return style;
 }
 
