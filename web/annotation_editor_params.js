@@ -32,7 +32,7 @@ import { InternalParamsType } from "./internal_params.js";
  * @property {HTMLInputElement} editorInkColor
  * @property {HTMLInputElement} editorInkThickness
  * @property {HTMLInputElement} editorInkOpacity
- * @property {HTMLInputElement} editorEraserThickness
+ * @property {HTMLInputElement} [editorEraserThickness]
  * @property {HTMLButtonElement} editorStampAddImage
  * @property {HTMLInputElement} editorFreeHighlightThickness
  * @property {HTMLSelectElement} [editorHighlightStyle]
@@ -222,7 +222,7 @@ class AnnotationEditorParams {
     editorInkThickness.addEventListener("input", function () {
       dispatchEvent("INK_THICKNESS", this.valueAsNumber);
     });
-    editorEraserThickness.addEventListener("input", function () {
+    editorEraserThickness?.addEventListener("input", function () {
       dispatchEvent("ERASER_THICKNESS", this.valueAsNumber);
     });
     editorStampAddImage.addEventListener("click", () => {
@@ -276,7 +276,9 @@ class AnnotationEditorParams {
               updateInkOpacity(value);
               break;
             case InternalParamsType.ERASER_THICKNESS:
-              editorEraserThickness.value = value;
+              if (editorEraserThickness) {
+                editorEraserThickness.value = value;
+              }
               break;
             case AnnotationEditorParamsType.HIGHLIGHT_COLOR:
               eventBus.dispatch("mainhighlightcolorpickerupdatecolor", {

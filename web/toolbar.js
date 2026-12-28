@@ -257,7 +257,8 @@ class Toolbar {
 
     // The buttons within the toolbar.
     for (const { element, eventName, eventDetails, telemetry } of buttons) {
-      element.addEventListener("click", evt => {
+      // The pages made for pdf.js have no eraser button.
+      element?.addEventListener("click", evt => {
         if (eventName !== null) {
           eventBus.dispatch(eventName, {
             source: this,
@@ -387,11 +388,14 @@ class Toolbar {
       mode === AnnotationEditorType.POPUP,
       editorCommentParamsToolbar
     );
-    toggleExpandedBtn(
-      editorEraserButton,
-      mode === ERASER_MODE,
-      editorEraserParamsToolbar
-    );
+    if (editorEraserButton) {
+      toggleExpandedBtn(
+        editorEraserButton,
+        mode === ERASER_MODE,
+        editorEraserParamsToolbar
+      );
+      editorEraserButton.disabled = mode === AnnotationEditorType.DISABLE;
+    }
     toggleExpandedBtn(
       editorFreeTextButton,
       mode === AnnotationEditorType.FREETEXT,
@@ -419,7 +423,6 @@ class Toolbar {
     );
 
     editorCommentButton.disabled =
-      editorEraserButton.disabled =
       editorFreeTextButton.disabled =
       editorHighlightButton.disabled =
       editorInkButton.disabled =

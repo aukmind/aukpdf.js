@@ -206,6 +206,32 @@ describe("Eraser", () => {
     });
   });
 
+  describe("Page without the elements of the eraser", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait("empty.pdf", ".annotationEditorLayer", null, {
+        onPageCreated: page =>
+          page.evaluateOnNewDocument(() => {
+            // The viewer starts right after this event.
+            document.addEventListener(
+              "readystatechange",
+              () => document.getElementById("editorEraser").remove(),
+              { once: true }
+            );
+          }),
+      });
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must open the document and draw", async () => {
+      await Promise.all(pages.map(([_, page]) => drawLine(page)));
+    });
+  });
+
   describe("Drawings from the PDF", () => {
     let pages;
 
