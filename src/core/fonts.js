@@ -908,7 +908,7 @@ function createOS2Table(properties, charCodeToGlyphId, override) {
 
   if (charCodeToGlyphId) {
     for (const code of charCodeToGlyphId.keys()) {
-      if (firstCharIndex > code || !firstCharIndex) {
+      if (firstCharIndex === null || firstCharIndex > code) {
         firstCharIndex = code;
       }
       if (lastCharIndex < code) {
@@ -916,6 +916,9 @@ function createOS2Table(properties, charCodeToGlyphId, override) {
       }
 
       position = getUnicodeRangeFor(code, position);
+      if (position === -1) {
+        continue;
+      }
       if (position < 32) {
         ulUnicodeRange1 |= 1 << position;
       } else if (position < 64) {
@@ -999,7 +1002,7 @@ function createOS2Table(properties, charCodeToGlyphId, override) {
   os2.setInt32(ulUnicodeRange4); // ulUnicodeRange4 (Bits 96-127)
   os2.setArray([0x2a, 0x32, 0x31, 0x2a]); // achVendID
   os2.setInt16(properties.italicAngle ? 1 : 0); // fsSelection
-  os2.setInt16(firstCharIndex || properties.firstChar); // usFirstCharIndex
+  os2.setInt16(firstCharIndex ?? properties.firstChar); // usFirstCharIndex
   os2.setInt16(lastCharIndex || properties.lastChar); // usLastCharIndex
   os2.setInt16(typoAscent); // sTypoAscender
   os2.setInt16(typoDescent); // sTypoDescender
@@ -1013,7 +1016,7 @@ function createOS2Table(properties, charCodeToGlyphId, override) {
   os2.setInt16(properties.xHeight); // sxHeight
   os2.setInt16(properties.capHeight); // sCapHeight
   os2.skip(2); // usDefaultChar, skip redundant "\x00\x00"
-  os2.setInt16(firstCharIndex || properties.firstChar); // usBreakChar
+  os2.setInt16(firstCharIndex ?? properties.firstChar); // usBreakChar
   os2.setArray([0x00, 0x03]); // usMaxContext
   return os2.data;
 }
@@ -1691,7 +1694,6 @@ class Font {
       if (tag === "head") {
         // clearing checksum adjustment
         data[8] = data[9] = data[10] = data[11] = 0;
-        data[17] |= 0x20; // Set font optimized for cleartype flag.
       }
       // The "CFF " table may be replaced completely, hence its data shouldn't
       // need to be read and/or modified piecewise through a `DataView`.
@@ -3742,11 +3744,9 @@ class Font {
             2 // xMaxExtent, skip redundant "\x00\x00"
         );
         hhea.setSafeInt16(properties.capHeight); // caretSlopeRise
-        hhea.setSafeInt16(
-          Math.tan(properties.italicAngle) * properties.xHeight
-        ); // caretSlopeRun
         hhea.skip(
-          2 + // caretOffset, skip redundant "\x00\x00"
+          2 + // caretSlopeRun, skip redundant "\x00\x00"
+            2 + // caretOffset, skip redundant "\x00\x00"
             2 + // -reserved-, skip redundant "\x00\x00"
             2 + // -reserved-, skip redundant "\x00\x00"
             2 + // -reserved-, skip redundant "\x00\x00"
