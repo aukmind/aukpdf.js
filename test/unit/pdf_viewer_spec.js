@@ -451,6 +451,33 @@ describe("PDFViewer", function () {
       viewer.pageColors = null;
       expect(style.getPropertyValue(background)).toEqual("");
     });
+
+    it("keeps the current page of a right-to-left document", async function () {
+      await openViewer({
+        catalog: "/ViewerPreferences << /Direction /R2L >>",
+        scale: 3,
+        onPagesInit() {
+          viewer.scrollMode = ScrollMode.HORIZONTAL;
+          viewer.currentPageNumber = 4;
+        },
+      });
+      while (!viewer.viewer.classList.contains("rightToLeft")) {
+        await new Promise(resolve => {
+          setTimeout(resolve, 10);
+        });
+      }
+      viewer.update();
+      expect(viewer.currentPageNumber).toEqual(4);
+
+      // The next page is on the left.
+      const spy = spyOn(viewer.renderingQueue, "getHighestPriority");
+      const scrollAhead = [true, false].map(right => {
+        viewer.scroll.right = right;
+        viewer.forceRendering();
+        return spy.calls.mostRecent().args[2];
+      });
+      expect(scrollAhead).toEqual([false, true]);
+    });
   });
 
   describe("PDFPageViewBuffer", function () {

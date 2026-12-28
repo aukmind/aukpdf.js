@@ -1280,6 +1280,10 @@ class PDFViewer {
             preferences?.get("Direction") === "R2L"
           ) {
             viewer.classList.add("rightToLeft");
+            if (this._scrollMode === ScrollMode.HORIZONTAL) {
+              // The direction of the container changed.
+              this.#resetCurrentPageView();
+            }
           }
         });
 
@@ -2318,7 +2322,7 @@ class PDFViewer {
       case ScrollMode.PAGE:
         return this.#scrollModePageState.scrollDown;
       case ScrollMode.HORIZONTAL:
-        return this.scroll.right;
+        return this.scroll.right !== this._isContainerRtl;
     }
     return this.scroll.down;
   }
