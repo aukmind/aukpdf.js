@@ -63,15 +63,12 @@ class XFAFactory {
   }
 
   async _createPages() {
-    try {
-      this.pages = await this._createPagesHelper();
-      this.dims = this.pages.children.map(c => {
-        const { width, height } = c.attributes.style;
-        return [0, 0, parseInt(width, 10), parseInt(height, 10)];
-      });
-    } catch (e) {
-      warn(`XFA - an error occurred during layout: ${e}`);
-    }
+    const pages = await this._createPagesHelper();
+    this.dims = pages.children.map(c => {
+      const { width, height } = c.attributes.style;
+      return [0, 0, parseInt(width, 10), parseInt(height, 10)];
+    });
+    return pages;
   }
 
   getBoundingBox(pageIndex) {
@@ -79,9 +76,7 @@ class XFAFactory {
   }
 
   async getNumPages() {
-    if (!this.pages) {
-      await this._createPages();
-    }
+    await (this.pagesPromise ??= this._createPages());
     return this.dims.length;
   }
 
@@ -108,11 +103,8 @@ class XFAFactory {
   }
 
   async getPages() {
-    if (!this.pages) {
-      await this._createPages();
-    }
-    const pages = this.pages;
-    this.pages = null;
+    const pages = await (this.pagesPromise ??= this._createPages());
+    this.pagesPromise = null;
     return pages;
   }
 

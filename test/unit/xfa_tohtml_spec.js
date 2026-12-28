@@ -1161,6 +1161,31 @@ describe("XFAFactory", function () {
     ).toEqual("30px");
   });
 
+  it("should report the error of a layout", async () => {
+    const factory = createFactory("");
+    factory.form[$toPages] = () => ({
+      next() {
+        throw new Error("Invalid layout.");
+      },
+    });
+    await expectAsync(factory.getNumPages()).toBeRejectedWithError(
+      "Invalid layout."
+    );
+  });
+
+  it("should only make one layout at the same time", async () => {
+    const factory = createFactory(
+      `<pageSet>${createPageArea("page")}</pageSet>${'<draw w="99pt" h="90pt"/>'.repeat(3)}`
+    );
+    const [before, pages, after] = await Promise.all([
+      factory.getNumPages(),
+      factory.getPages(),
+      factory.getNumPages(),
+    ]);
+    expect([before, pages.children.length, after]).toEqual([3, 3, 3]);
+    expect((await factory.getPages()).children.length).toEqual(3);
+  });
+
   describe("Fonts", function () {
     const createFont = (fontFamily, props = {}) => ({
       name: fontFamily,
