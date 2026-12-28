@@ -1984,10 +1984,10 @@ class MarkupAnnotation extends Annotation {
     const retRef = { ref: annotationRef };
     const { popup } = annotation;
     if (popup) {
+      annotationDict.delete("RC");
       if (popup.deleted) {
         annotationDict.delete("Popup");
         annotationDict.delete("Contents");
-        annotationDict.delete("RC");
         return retRef;
       }
       const popupRef = (popup.ref ||= xref.getNewTemporaryRef());

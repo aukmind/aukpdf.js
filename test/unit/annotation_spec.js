@@ -8747,6 +8747,34 @@ describe("annotation", function () {
       );
     });
 
+    it("should remove the rich text of an edited comment", async function () {
+      const ref = Ref.get(143, 0);
+      const oldAnnotation = new Dict();
+      oldAnnotation.set("Contents", "old");
+      oldAnnotation.set("RC", "<body>old</body>");
+      const xref = (partialEvaluator.xref = new XRefMock());
+      const changes = new RefMap();
+      await AnnotationFactory.saveNewAnnotations(
+        partialEvaluator,
+        xref,
+        new WorkerTask("test comment"),
+        [
+          {
+            annotationType: AnnotationEditorType.HIGHLIGHT,
+            quadPoints: [1, 2, 3, 4, 5, 6, 7],
+            popup: { contents: "new", rect: [1, 2, 3, 4] },
+            ref,
+            oldAnnotation,
+          },
+        ],
+        null,
+        changes
+      );
+      const { data } = changes.get(ref);
+      expect(data.get("Contents")).toEqual("new");
+      expect(data.has("RC")).toBeFalse();
+    });
+
     it("should update an existing Highlight annotation in removing its popup", async function () {
       const popupRef = Ref.get(111, 0);
       const highlightDict = new Dict();
