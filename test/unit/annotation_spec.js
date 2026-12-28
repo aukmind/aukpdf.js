@@ -4043,6 +4043,39 @@ describe("annotation", function () {
       }
     });
 
+    it("should render checkboxes rotated or colored by a script for printing", async function () {
+      const normalAppearanceDict = new Dict();
+      for (const name of ["Checked", "Off"]) {
+        const appearanceDict = new Dict();
+        appearanceDict.set("BBox", [0, 0, 10, 10]);
+        normalAppearanceDict.set(
+          name,
+          new StringStream("0 0 5 5 re f", appearanceDict)
+        );
+      }
+      const apDict = new Dict();
+      apDict.set("N", normalAppearanceDict);
+      buttonWidgetDict.set("AP", apDict);
+      buttonWidgetDict.set("AS", Name.get("Off"));
+      buttonWidgetDict.set("Rect", [0, 0, 10, 10]);
+      const { annotation, getOperatorList } =
+        await createWidget(buttonWidgetDict);
+
+      for (const [rotation, matrix] of [
+        [90, [0, 1, -1, 0, 10, 0]],
+        [undefined, [1, 0, 0, 1, 0, 0]],
+      ]) {
+        const { opList } = await getOperatorList({ value: true, rotation });
+        expect(opList.argsArray[0][3]).toEqual(matrix);
+      }
+
+      const entry = { value: true, backgroundColor: [255, 0, 0] };
+      await getOperatorList(entry);
+      const { length } = annotation._streams;
+      await getOperatorList(entry);
+      expect(annotation._streams.length).toEqual(length);
+    });
+
     it("should render checkboxes for printing using normal appearance", async function () {
       const appearanceStatesDict = new Dict();
       const normalAppearanceDict = new Dict();

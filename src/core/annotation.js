@@ -69,6 +69,7 @@ import {
   TimeFormats,
 } from "../shared/scripting_utils.js";
 import { Dict, isName, isRefsEqual, Name, Ref, RefSet } from "./primitives.js";
+import { Stream, StringStream } from "./stream.js";
 import {
   stringToAsciiOrUTF16BE,
   stringToPDFString,
@@ -89,7 +90,6 @@ import { MathClamp } from "../shared/proposals.js";
 import { ObjectLoader } from "./object_loader.js";
 import { OperatorList } from "./operator_list.js";
 import { parseMarkedContentProps } from "./evaluator_utils.js";
-import { StringStream } from "./stream.js";
 import { TextExtraction } from "./text_extraction.js";
 import { ZapfDingbatsEncoding } from "./encodings.js";
 
@@ -3629,6 +3629,10 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     }
     this._ensureDefaultAppearance();
     this.appearance = null;
+    this._streams = this._streams.filter(
+      stream => !this.#generatedAppearances.has(stream)
+    );
+    this.#generatedAppearances.clear();
     this.checkedAppearance = this.#createAppearance(xref, this.#mark, true);
     this.uncheckedAppearance = this.#createAppearance(xref, this.#mark, false);
     return true;
@@ -3924,16 +3928,16 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
       return this._getOperatorListNoAppearance();
     }
 
-    const savedAppearance = this.appearance;
-    const savedMatrix = lookupMatrix(
-      appearance.dict.getArray("Matrix"),
-      IDENTITY_MATRIX
-    );
-
-    if (rotation) {
-      appearance.dict.set("Matrix", this.getRotationMatrix(annotationStorage));
+    if (typeof rotation === "number") {
+      // The stream is used later and by other renderings: don't change it.
+      const dict = appearance.dict.clone();
+      dict.set("Matrix", this.getRotationMatrix(annotationStorage));
+      const bytes = appearance.getBytes();
+      appearance.reset();
+      appearance = new Stream(bytes, 0, bytes.length, dict);
     }
 
+    const savedAppearance = this.appearance;
     this.appearance = appearance;
     const operatorList = super.getOperatorList(
       evaluator,
@@ -3942,7 +3946,6 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
       annotationStorage
     );
     this.appearance = savedAppearance;
-    appearance.dict.set("Matrix", savedMatrix);
     return operatorList;
   }
 
