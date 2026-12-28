@@ -11705,6 +11705,24 @@ have written that much by now. So, here’s to squashing bugs.`);
       }
     });
 
+    it("doesn't darken translucent shapes made of thin strips", async function () {
+      const strips = Array.from(
+        { length: 90 },
+        (_, i) => `${10 + i / 3} 10 ${1 / 3} 80 re f`
+      ).join("\n");
+      for (const [entries, color] of [
+        ["/ca 0.5", "0 g"],
+        ["/BM /Multiply", "0.5 g"],
+      ]) {
+        const getPixel = await renderContent(
+          `/G gs ${color} ${strips}`,
+          `/ExtGState << /G << ${entries} >> >>`,
+          []
+        );
+        expect(getPixel(20, 50)[0]).withContext(entries).toBeGreaterThan(120);
+      }
+    });
+
     const renderShading = (...objects) =>
       renderContent("/S sh", "/Shading << /S 5 0 R >>", objects);
 

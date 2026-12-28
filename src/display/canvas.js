@@ -2396,7 +2396,7 @@ class CanvasGraphics {
    * @returns {Path2D | null} - null if there's something else than rectangles,
    *   or if a hole would hide the edge of a thin frame.
    */
-  #snapRectangles(data, isEvenOdd) {
+  #snapRectangles(data, isEvenOdd = false, isClip = false) {
     const transform = getCurrentTransform(this.ctx);
     const [a, b, c, d] = transform;
     const isAligned = (b === 0 && c === 0) || (a === 0 && d === 0);
@@ -2404,6 +2404,11 @@ class CanvasGraphics {
       return null;
     }
     const inverse = Util.inverseTransform(transform);
+    // Thin shapes side by side would add up on the same pixels.
+    const canWiden =
+      isClip ||
+      (this.current.fillAlpha === 1 &&
+        this.current.blendMode === "source-over");
     const path = new Path2D();
     // The exact position of the edges, by side and pixel.
     const edges = new Map();
@@ -2425,8 +2430,12 @@ class CanvasGraphics {
         height = bottom - top;
       // Small dots would get too big, and empty clips must stay empty.
       if ((width >= 1 || height >= 1) && width > 0 && height > 0) {
-        [left, right] = snapToPixels(left, right);
-        [top, bottom] = snapToPixels(top, bottom);
+        if (canWiden || width >= 1) {
+          [left, right] = snapToPixels(left, right);
+        }
+        if (canWiden || height >= 1) {
+          [top, bottom] = snapToPixels(top, bottom);
+        }
       }
       if (ii > 13) {
         for (const [j, x] of [left, top, right, bottom].entries()) {
@@ -2480,7 +2489,8 @@ class CanvasGraphics {
         (op === OPS.endPath && this.pendingClip))
     ) {
       const isEvenOdd = op === OPS.eoFill || this.pendingClip === EO_CLIP;
-      path = this.#snapRectangles(data[0], isEvenOdd) || path;
+      const isClip = op === OPS.endPath;
+      path = this.#snapRectangles(data[0], isEvenOdd, isClip) || path;
     }
     transformedRectBoundingBox(
       minMax[0],
