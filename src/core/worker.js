@@ -160,6 +160,18 @@ class WorkerMessageHandler {
       }
     }
 
+    // Run the operations that create temporary references one after the other,
+    // since they share the counter of the document.
+    let lastSave = Promise.resolve();
+    function runSave(callback) {
+      const promise = lastSave.then(callback).finally(() => {
+        // The document can be closed in the meantime.
+        pdfManager?.pdfDocument.xref.resetNewTemporaryRef();
+      });
+      lastSave = promise.catch(noopFn);
+      return promise;
+    }
+
     async function loadDocument(recoveryMode) {
       await pdfManager.initDocument(recoveryMode);
 
@@ -673,55 +685,58 @@ class WorkerMessageHandler {
             warn("extractPages: invalid document.");
           }
         }
-        let task;
-        try {
-          const { PDFEditor } = await import(
-            /* webpackChunkName: "editor" */ "./editor/pdf_editor.js"
-          );
-          const pdfEditor = new PDFEditor();
-          task = new WorkerTask(`ExtractPages: ${pageInfos.length} page(s)`);
-          startWorkerTask(task);
+        return runSave(async () => {
+          let task;
+          try {
+            const { PDFEditor } = await import(
+              /* webpackChunkName: "editor" */ "./editor/pdf_editor.js"
+            );
+            const pdfEditor = new PDFEditor();
+            task = new WorkerTask(`ExtractPages: ${pageInfos.length} page(s)`);
+            startWorkerTask(task);
 
-          const generateAnnotationAppearances =
-            (typeof PDFJSDev === "undefined" ||
-              PDFJSDev.test("TESTING || MOZCENTRAL")) &&
-            printToPDFId
-              ? generateAppearances.bind(null, printToPDFId)
-              : null;
-          const data = await pdfEditor.extractPages(
-            pageInfos,
-            annotationStorage,
-            pdfManager.pdfDocument,
-            handler,
-            task,
-            generateAnnotationAppearances,
-            /* saveFormValues = */ !flatten
-          );
-          if (!data || !flatten) {
-            return data;
+            const generateAnnotationAppearances =
+              (typeof PDFJSDev === "undefined" ||
+                PDFJSDev.test("TESTING || MOZCENTRAL")) &&
+              printToPDFId
+                ? generateAppearances.bind(null, printToPDFId)
+                : null;
+            const data = await pdfEditor.extractPages(
+              pageInfos,
+              annotationStorage,
+              pdfManager.pdfDocument,
+              handler,
+              task,
+              generateAnnotationAppearances,
+              /* saveFormValues = */ !flatten
+            );
+            if (!data || !flatten) {
+              return data;
+            }
+            // Remap pending form edits to the extracted annotations.
+            return await flattenData({
+              data,
+              password: pdfEditor.password,
+              annotationStorage:
+                pdfEditor.getCopiedAnnotationStorage(annotationStorage),
+              flatten,
+              intent,
+              task,
+            });
+          } catch (reason) {
+            warn(`extractPages: "${reason}".`);
+            return null;
+          } finally {
+            if (task) {
+              finishWorkerTask(task);
+            }
+            managers?.forEach(manager =>
+              manager.terminate(
+                new AbortException("ExtractPages was finished.")
+              )
+            );
           }
-          // Remap pending form edits to the extracted annotations.
-          return await flattenData({
-            data,
-            password: pdfEditor.password,
-            annotationStorage:
-              pdfEditor.getCopiedAnnotationStorage(annotationStorage),
-            flatten,
-            intent,
-            task,
-          });
-        } catch (reason) {
-          warn(`extractPages: "${reason}".`);
-          return null;
-        } finally {
-          pdfManager.pdfDocument.xref.resetNewTemporaryRef();
-          if (task) {
-            finishWorkerTask(task);
-          }
-          managers?.forEach(manager =>
-            manager.terminate(new AbortException("ExtractPages was finished."))
-          );
-        }
+        });
       }
     );
 
@@ -1124,12 +1139,12 @@ class WorkerMessageHandler {
         xfaFormRef,
         // Preserve the XRef table/stream format.
         useXrefStream: isDict(xref.topDict, "XRef"),
-      }).finally(() => {
-        xref.resetNewTemporaryRef();
       });
     }
 
-    handler.on("SaveDocument", data => saveDocument(pdfManager, data));
+    handler.on("SaveDocument", data =>
+      runSave(() => saveDocument(pdfManager, data))
+    );
 
     handler.on("GetFullImage", async function ({ pageId, ...params }) {
       const page = await pdfManager.getPage(pageId);

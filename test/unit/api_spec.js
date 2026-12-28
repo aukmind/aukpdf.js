@@ -3924,6 +3924,49 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    it("saves twice, and extracts the pages, at the same time", async function () {
+      if (isNodeJS) {
+        pending("Cannot create a bitmap from Node.js.");
+      }
+      const bitmap = await getImageBitmap("firefox_logo.png");
+      const loadingTask = getDocument({ data: buildSinglePagePdf() });
+      const pdfDoc = await loadingTask.promise;
+
+      const save = async () => {
+        const options = {
+          rect: [10, 10, 90, 30],
+          rotation: 0,
+          pageIndex: 0,
+        };
+        pdfDoc.annotationStorage.setValue("pdfjs_internal_editor_0", {
+          ...options,
+          annotationType: AnnotationEditorType.FREETEXT,
+          fontSize: 10,
+          color: [0, 0, 0],
+          value: "Hello",
+        });
+        // The image is encoded after creating the references of the text.
+        pdfDoc.annotationStorage.setValue("pdfjs_internal_editor_1", {
+          ...options,
+          annotationType: AnnotationEditorType.STAMP,
+          bitmap: structuredClone(bitmap),
+          bitmapId: "im1",
+        });
+        const data = await pdfDoc.saveDocument();
+        return bytesToString(data).match(/\n\d+ 0 obj/g);
+      };
+      const expected = await save();
+      const [extracted, ...saved] = await Promise.all([
+        pdfDoc.extractPages([{ document: null }]),
+        save(),
+        save(),
+      ]);
+      expect(extracted).not.toBeNull();
+      expect(saved).toEqual([expected, expected]);
+
+      await loadingTask.destroy();
+    });
+
     it("write a value in an annotation, save the pdf and load it", async function () {
       let loadingTask = getDocument(buildGetDocumentParams("evaljs.pdf"));
       let pdfDoc = await loadingTask.promise;
@@ -14189,6 +14232,15 @@ small scripts as well as for`);
       await pdfDoc.extractPages([{ document: null, includePages: [0] }]);
       expect(onResetModified).toHaveBeenCalledTimes(1);
       await loadingTask.destroy();
+    });
+
+    it("closes a document while its pages are extracted", async function () {
+      const loadingTask = getDocument(tracemonkeyGetDocumentParams);
+      const pdfDoc = await loadingTask.promise;
+      pdfDoc.extractPages([{ document: null }]).catch(() => {});
+      await loadingTask.destroy();
+
+      expect(loadingTask.destroyed).toBeTrue();
     });
 
     async function checkPageNumberOrder(pageInfos, expected) {
