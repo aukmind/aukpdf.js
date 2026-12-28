@@ -597,6 +597,25 @@ describe("evaluator", function () {
   });
 
   describe("operator list", function () {
+    it("should start a curve after closePath at the start of the subpath", async function () {
+      for (const start of ["1 2 m 10 0 l 10 10 l h", "1 2 10 10 re"]) {
+        const { argsArray } = await runOperatorListCheck(
+          partialEvaluator,
+          new StringStream(`${start} 5 20 8 8 v f`)
+        );
+        const [path] = argsArray[0][1];
+        expect(Array.from(path.slice(-7))).toEqual([
+          DrawOPS.curveTo,
+          1,
+          2,
+          5,
+          20,
+          8,
+          8,
+        ]);
+      }
+    });
+
     it("should transfer path data and bounds in one buffer per chunk", async function () {
       let chunk, transferCount;
       const operatorList = new OperatorList(RenderingIntentFlag.OPLIST, {

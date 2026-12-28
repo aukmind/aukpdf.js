@@ -1524,8 +1524,8 @@ class PartialEvaluator {
     const { pathMinMax: minMax, pathBuffer } = state;
     switch (fn | 0) {
       case OPS.rectangle: {
-        const x = (state.currentPointX = args[0]);
-        const y = (state.currentPointY = args[1]);
+        const x = (state.currentPointX = state.startPointX = args[0]);
+        const y = (state.currentPointY = state.startPointY = args[1]);
         const width = args[2];
         const height = args[3];
         const xw = x + width;
@@ -1561,8 +1561,8 @@ class PartialEvaluator {
         break;
       }
       case OPS.moveTo: {
-        const x = (state.currentPointX = args[0]);
-        const y = (state.currentPointY = args[1]);
+        const x = (state.currentPointX = state.startPointX = args[0]);
+        const y = (state.currentPointY = state.startPointY = args[1]);
         pathBuffer.push(DrawOPS.moveTo, x, y);
         Util.pointBoundingBox(x, y, minMax);
         break;
@@ -1615,6 +1615,8 @@ class PartialEvaluator {
         break;
       }
       case OPS.closePath:
+        state.currentPointX = state.startPointX;
+        state.currentPointY = state.startPointY;
         pathBuffer.push(DrawOPS.closePath);
         break;
     }
@@ -4869,6 +4871,11 @@ class EvalState {
   currentPointX = 0;
 
   currentPointY = 0;
+
+  // The start of the current subpath.
+  startPointX = 0;
+
+  startPointY = 0;
 
   pathMinMax = F32_BBOX_INIT.slice();
 
