@@ -4477,8 +4477,7 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     if (
       !this._hasValueFromXFA &&
       (value === undefined || isName(value, "Off")) &&
-      state instanceof Name &&
-      state.name !== "Off"
+      state instanceof Name
     ) {
       this.data.fieldValue = this._decodeFormValue(state);
     }

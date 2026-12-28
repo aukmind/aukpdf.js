@@ -4419,7 +4419,8 @@ describe("annotation", function () {
       for (const [value, state, expected] of [
         [undefined, "1", "1"],
         ["Off", "1", "1"],
-        [undefined, "Off", "2"],
+        [undefined, "Off", "Off"],
+        [undefined, undefined, "2"],
         ["2", "1", "2"],
       ]) {
         const { buttonValue, fieldValue } = await getData(value, state);
