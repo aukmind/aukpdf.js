@@ -80,6 +80,9 @@ class LZWStream extends DecodeStream {
 
     for (i = 0; i < blockSize; i++) {
       const code = this.readBits(codeLength);
+      if (code === null) {
+        break;
+      }
       const hasPrev = currentSequenceLength > 0;
       if (code < 256) {
         currentSequence[0] = code;

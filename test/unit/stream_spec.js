@@ -15,11 +15,13 @@
 
 import { isNodeJS, stringToBytes } from "../../src/shared/util.js";
 import { Stream, StringStream } from "../../src/core/stream.js";
+import { AsciiHexStream } from "../../src/core/ascii_hex_stream.js";
 import { BrotliStream } from "../../src/core/brotli_stream.js";
 import { ChunkedStreamManager } from "../../src/core/chunked_stream.js";
 import { createImage } from "../../src/core/editor/pdf_images.js";
 import { Dict } from "../../src/core/primitives.js";
 import { FlateStream } from "../../src/core/flate_stream.js";
+import { LZWStream } from "../../src/core/lzw_stream.js";
 import { PredictorStream } from "../../src/core/predictor_stream.js";
 import { RunLengthStream } from "../../src/core/run_length_stream.js";
 import { StreamsSequenceStream } from "../../src/core/decode_stream.js";
@@ -100,6 +102,34 @@ describe("stream", function () {
       await expectAsync(manager.requestAllChunks()).toBeRejected();
       const stream = await manager.requestAllChunks();
       expect(stream.isDataLoaded).toBeTrue();
+    });
+  });
+
+  describe("AsciiHexStream", function () {
+    it("should keep the last digit without an end marker", function () {
+      for (const end of ["", ">"]) {
+        const stream = new AsciiHexStream(new StringStream("4142434" + end));
+        expect(stream.getString()).toEqual("ABC@");
+      }
+      // The pending digit doesn't fit in the filled buffer.
+      const stream = new AsciiHexStream(new StringStream("4".repeat(1025)));
+      expect(stream.getString()).toEqual("D".repeat(512) + "@");
+    });
+  });
+
+  describe("RunLengthStream", function () {
+    it("should not pad a truncated copy", function () {
+      const stream = new RunLengthStream(new StringStream("\x09AB"));
+      expect(stream.getString()).toEqual("AB");
+    });
+  });
+
+  describe("LZWStream", function () {
+    it("should not pad data without an end-of-data code", function () {
+      // The 9-bit codes 256, 65, 66.
+      const bytes = new Uint8Array([0x80, 0x10, 0x48, 0x40]);
+      const stream = new LZWStream(new Stream(bytes), 0, 1);
+      expect(stream.getString()).toEqual("AB");
     });
   });
 

@@ -44,7 +44,7 @@ class RunLengthStream extends DecodeStream {
       if (n > 0) {
         const source = this.stream.getBytes(n);
         buffer.set(source, bufferLength);
-        bufferLength += n;
+        bufferLength += source.length;
       }
     } else {
       n = 257 - n;

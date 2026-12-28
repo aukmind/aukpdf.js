@@ -33,12 +33,9 @@ class AsciiHexStream extends DecodeStream {
   readBlock() {
     const UPSTREAM_BLOCK_SIZE = 8000;
     const bytes = this.stream.getBytes(UPSTREAM_BLOCK_SIZE);
-    if (!bytes.length) {
-      this.eof = true;
-      return;
-    }
+    this.eof = !bytes.length;
 
-    const maxDecodeLength = (bytes.length + 1) >> 1;
+    const maxDecodeLength = (bytes.length >> 1) + 1;
     const buffer = this.ensureBuffer(this.bufferLength + maxDecodeLength);
     let bufferLength = this.bufferLength;
 
