@@ -277,6 +277,36 @@ describe("cmap", function () {
     expect(cmap.lookup(0xa140)).toEqual(99);
   });
 
+  it("keeps the embedded mappings when usecmap has an unknown name", async function () {
+    const str = "/Foo usecmap 1 beginbfchar <01> <0041> endbfchar";
+    let cmap = await parse(str);
+    expect(cmap.lookup(1)).toEqual("\x00A");
+    expect(cmap.useCMap).toBeNull();
+
+    cmap = await parse(str, { UseCMap: Name.get("Adobe-Japan1-1") });
+    expect(cmap.lookup(1)).toEqual("\x00A");
+    expect(cmap.lookup(2)).toEqual(2);
+  });
+
+  it("uses the UseCMap entry of the stream dictionary", async function () {
+    const str = "begincidchar <41> 7 endcidchar";
+    let cmap = await parse(str, { UseCMap: Name.get("90ms-RKSJ-H") });
+    expect(cmap.lookup(0x41)).toEqual(7);
+    expect(cmap.lookup(0x42)).toEqual(265);
+    expect(readCode(cmap, 0x88, 0x9f)).toEqual([0x889f, 2]);
+
+    const base = new StringStream(
+      "begincodespacerange <00> <FF> endcodespacerange " +
+        "begincidchar <41> 8 <42> 9 endcidchar"
+    );
+    base.dict = new Dict();
+    base.dict.set("UseCMap", base); // A cycle.
+    cmap = await parse(str, { UseCMap: base });
+    expect(cmap.lookup(0x41)).toEqual(7);
+    expect(cmap.lookup(0x42)).toEqual(9);
+    expect(readCode(cmap, 0x42)).toEqual([0x42, 1]);
+  });
+
   it("parses cmapname", async function () {
     const str = "/CMapName /Identity-H def\n";
     const stream = new StringStream(str);
@@ -289,6 +319,11 @@ describe("cmap", function () {
     const stream = new StringStream(str);
     const cmap = await CMapFactory.create({ encoding: stream });
     expect(cmap.vertical).toBeTrue();
+  });
+
+  it("uses the WMode entry of the stream dictionary", async function () {
+    expect((await parse("", { WMode: 1 })).vertical).toBeTrue();
+    expect((await parse("/WMode 0 def", { WMode: 1 })).vertical).toBeFalse();
   });
 
   it("loads built in cmap", async function () {

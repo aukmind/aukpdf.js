@@ -201,6 +201,8 @@ const BUILT_IN_CMAPS = new Set([
 // The largest built-in CMap has about 30000 entries.
 const MAX_MAP_RANGE = 2 ** 18 - 1;
 
+const MAX_USE_CMAP_DEPTH = 5;
+
 // The number of leading bytes of an n-byte code within a codespace range, whose
 // bytes are each checked on their own.
 function countMatchingBytes(code, low, high, n) {
@@ -588,7 +590,7 @@ function parseCMapName(cMap, lexer) {
   }
 }
 
-async function parseCMap(cMap, lexer, fetchBuiltInCMap, useCMap) {
+async function parseCMap(cMap, lexer, fetchBuiltInCMap, useCMap, depth = 0) {
   let previous, embeddedUseCMap;
   objLoop: while (true) {
     try {
@@ -637,16 +639,32 @@ async function parseCMap(cMap, lexer, fetchBuiltInCMap, useCMap) {
     }
   }
 
-  if (!useCMap && embeddedUseCMap) {
-    // Load the useCMap definition from the file only if there wasn't one
-    // specified.
-    useCMap = embeddedUseCMap;
+  for (const encoding of [
+    embeddedUseCMap && Name.get(embeddedUseCMap),
+    useCMap,
+  ]) {
+    if (!encoding) {
+      continue;
+    }
+    try {
+      const base = await CMapFactory.create({
+        encoding,
+        fetchBuiltInCMap,
+        depth: depth + 1,
+      });
+      return extendCMap(cMap, base);
+    } catch (ex) {
+      if (cMap.builtInCMap || ex instanceof MissingDataException) {
+        throw ex;
+      }
+      warn(`Ignoring the base of a CMap: ${ex}`);
+    }
   }
-  return useCMap ? extendCMap(cMap, fetchBuiltInCMap, useCMap) : cMap;
+  return cMap;
 }
 
-async function extendCMap(cMap, fetchBuiltInCMap, useCMap) {
-  cMap.useCMap = await createBuiltInCMap(useCMap, fetchBuiltInCMap);
+function extendCMap(cMap, useCMap) {
+  cMap.useCMap = useCMap;
   // If there aren't any code space ranges defined clone all the parent ones
   // into this cMap.
   if (cMap.numCodespaceRanges === 0) {
@@ -680,8 +698,8 @@ async function createBuiltInCMap(name, fetchBuiltInCMap) {
   const cMap = new CMap(true);
 
   if (cMapPacked) {
-    return new BinaryCMapReader().process(cMapData, cMap, useCMap =>
-      extendCMap(cMap, fetchBuiltInCMap, useCMap)
+    return new BinaryCMapReader().process(cMapData, cMap, async useCMap =>
+      extendCMap(cMap, await createBuiltInCMap(useCMap, fetchBuiltInCMap))
     );
   }
   const lexer = new Lexer(new Stream(cMapData));
@@ -689,7 +707,7 @@ async function createBuiltInCMap(name, fetchBuiltInCMap) {
 }
 
 class CMapFactory {
-  static async create({ encoding, fetchBuiltInCMap, useCMap }) {
+  static async create({ encoding, fetchBuiltInCMap, useCMap, depth = 0 }) {
     if (encoding instanceof Name) {
       return createBuiltInCMap(encoding.name, fetchBuiltInCMap);
     } else if (encoding instanceof BaseStream) {
@@ -699,11 +717,19 @@ class CMapFactory {
           encoding = new Stream(bytes, 0, bytes.length, encoding.dict);
         }
       }
+      const { dict } = encoding;
+      const cMap = new CMap();
+      cMap.vertical = dict?.get("WMode") === 1;
+      // A CMap can be its own base in a corrupt file.
+      if (depth < MAX_USE_CMAP_DEPTH) {
+        useCMap ??= await dict?.getAsync("UseCMap");
+      }
       const parsedCMap = await parseCMap(
-        /* cMap = */ new CMap(),
+        cMap,
         /* lexer = */ new Lexer(encoding),
         fetchBuiltInCMap,
-        useCMap
+        useCMap,
+        depth
       );
 
       return parsedCMap.isIdentityCMap
