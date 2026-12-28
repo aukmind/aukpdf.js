@@ -70,7 +70,7 @@ class SignatureStorage {
 
   async isFull() {
     // Only allow 5 signatures to be saved.
-    return (await this.size()) === 5;
+    return (await this.size()) >= 5;
   }
 
   async size() {
@@ -83,7 +83,13 @@ class SignatureStorage {
     }
     const uuid = getUuid();
     this.#signatures.set(uuid, data);
-    this.#save();
+    try {
+      this.#save();
+    } catch (ex) {
+      console.error("SignatureStorage.create:", ex);
+      this.#signatures.delete(uuid);
+      return null;
+    }
 
     return uuid;
   }

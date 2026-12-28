@@ -458,6 +458,31 @@ describe("Signature Editor", () => {
       );
     });
 
+    it("must add the signature when it cannot be saved", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await switchToSignature(page);
+          await page.evaluate(() => {
+            const { setItem } = Storage.prototype;
+            Storage.prototype.setItem = function (key, value) {
+              if (key === "pdfjs.signature") {
+                throw new DOMException("Full", "QuotaExceededError");
+              }
+              setItem.call(this, key, value);
+            };
+          });
+          await openDialog(page);
+          await page.type("#addSignatureTypeInput", "PDF.js");
+          await page.click(`${addButtonSelector}:not(:disabled)`);
+          await waitForClosedDialog(page);
+          await waitForSerialized(page, 1);
+          expect(await page.$(".toolbarAddSignatureButton"))
+            .withContext(`In ${browserName}`)
+            .toBeNull();
+        })
+      );
+    });
+
     it("must check copy and paste", async () => {
       // Run sequentially to avoid clipboard issues.
       for (const [browserName, page] of pages) {
@@ -986,6 +1011,26 @@ describe("Signature Editor", () => {
               visible: false,
             });
           }
+        })
+      );
+    });
+
+    it("must check that nothing can be saved when too many signatures are stored", async () => {
+      await Promise.all(
+        pages.map(async ([_, page]) => {
+          await switchToSignature(page);
+          await openDialog(page);
+          await page.type("#addSignatureTypeInput", "PDF.js");
+          await page.click(`${addButtonSelector}:not(:disabled)`);
+          await waitForClosedDialog(page);
+          await page.evaluate(() => {
+            const key = "pdfjs.signature";
+            const [data] = Object.values(JSON.parse(localStorage.getItem(key)));
+            localStorage.setItem(key, JSON.stringify(Array(6).fill(data)));
+            window.dispatchEvent(new StorageEvent("storage", { key }));
+          });
+          await openDialog(page);
+          await page.waitForSelector("#addSignatureSaveContainer.fullStorage");
         })
       );
     });
