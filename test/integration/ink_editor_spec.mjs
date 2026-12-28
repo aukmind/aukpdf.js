@@ -1057,6 +1057,51 @@ describe("Ink Editor", () => {
     });
   });
 
+  describe("Several drawings", () => {
+    const withLines = (n, callback, { file = "empty.pdf", zoom } = {}) =>
+      withPages(
+        file,
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await switchToInk(page);
+          await page.$eval("#editorInkParamsToolbar", el =>
+            el.classList.add("hidden")
+          );
+          const { x, y } = await getRect(page, ".annotationEditorLayer");
+          for (let i = 0; i < n; i++) {
+            const y0 = y + 100 + 100 * i;
+            await drawLine(page, x + 100, y0, x + 200, y0 + 40);
+            await commit(page);
+            await page.keyboard.press("Escape");
+            await waitForNoElement(page, ".inkEditor.selectedEditor");
+          }
+          await callback(browserName, page);
+        },
+        { zoom }
+      );
+
+    it("must delete the drawing in progress of another page", async () => {
+      await withLines(
+        0,
+        async (browserName, page) => {
+          const { x, y } = await getRect(
+            page,
+            `.page[data-page-number="2"] .annotationEditorLayer`
+          );
+          await drawLine(page, x + 30, y + 30, x + 60, y + 60);
+          expect(await page.evaluate(() => window.PDFViewerApplication.page))
+            .withContext(`In ${browserName}`)
+            .toEqual(1);
+          await kbDelete(page);
+          await page.waitForSelector("#editorUndoBar", { visible: true });
+          await waitForStorageEntries(page, 0);
+          await waitForNoElement(page, ".inkEditor");
+        },
+        { file: "tracemonkey.pdf", zoom: "25" }
+      );
+    });
+  });
+
   describe("Mode changes", () => {
     it("must end with the last requested tool", async () => {
       await withPages(

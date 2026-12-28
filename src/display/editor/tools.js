@@ -1543,7 +1543,7 @@ class AnnotationEditorUIManager {
 
   endCurrentEditing() {
     this.commitOrRemove();
-    this.currentLayer?.endDrawingSession(/* isAborted = */ false);
+    this.#currentDrawingSession?.endDrawingSession(/* isAborted = */ false);
   }
 
   #displayFloatingToolbar() {
@@ -2958,7 +2958,7 @@ class AnnotationEditorUIManager {
    */
   delete() {
     this.commitOrRemove();
-    const drawingEditor = this.currentLayer?.endDrawingSession(
+    const drawingEditor = this.#currentDrawingSession?.endDrawingSession(
       /* isAborted = */ true
     );
     if (!this.hasSelection && !drawingEditor) {
