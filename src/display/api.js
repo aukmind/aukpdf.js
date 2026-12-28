@@ -1015,14 +1015,17 @@ class PDFDocumentProxy {
   }
 
   /**
-   * @typedef {Map<"Marked" | "UserProperties" | "Suspects", boolean>} MarkInfo
-   * Keys correspond to Table 321 of the PDF 32000-1:2008 spec.
+   * @typedef {object} MarkInfo
+   * Properties correspond to Table 321 of the PDF 32000-1:2008 spec.
+   * @property {boolean} Marked
+   * @property {boolean} UserProperties
+   * @property {boolean} Suspects
    */
 
   /**
-   * @returns {Promise<MarkInfo | null>} A promise that is resolved with a
-   *   {Map} that contains the MarkInfo flags for the PDF document, or `null`
-   *   when no MarkInfo values are present in the PDF file.
+   * @returns {Promise<MarkInfo | null>} A promise that is resolved with
+   *   a {MarkInfo} object that contains the MarkInfo flags for the PDF
+   *   document, or `null` when no MarkInfo values are present in the PDF file.
    */
   getMarkInfo() {
     return this._transport.getMarkInfo();
