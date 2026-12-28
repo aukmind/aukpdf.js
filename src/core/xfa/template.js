@@ -38,6 +38,7 @@ import {
   $ids,
   $isBindable,
   $isCDATAXml,
+  $isDescendent,
   $isSplittable,
   $isThereMoreWidth,
   $isTransparent,
@@ -103,7 +104,7 @@ import {
   getStringOption,
   HTMLResult,
 } from "./utils.js";
-import { SVG_NS, Util, warn } from "../../shared/util.js";
+import { makeArr, SVG_NS, Util, warn } from "../../shared/util.js";
 import { convertTiffToBmp } from "./tiff.js";
 import { getMetrics } from "./fonts.js";
 import { recoverJsURL } from "../core_utils.js";
@@ -5564,7 +5565,17 @@ class Template extends XFAObject {
   [$searchNode](expr, container) {
     if (expr.startsWith("#")) {
       // This is an id.
-      return [this[$ids].get(expr.slice(1))];
+      const id = expr.slice(1);
+      const nodes = this[$extra].ids.get(id) || [];
+      // A repeated node has the same id: take the closest one.
+      for (let from = container; from; from = from[$getParent]()) {
+        const node = nodes.find(x => x[$isDescendent](from));
+        if (node) {
+          return [node];
+        }
+      }
+      // A leader which can occur zero times is only in the template.
+      return [this[$ids].get(id)];
     }
     return searchNode(this, container, expr, true, true);
   }
@@ -5592,7 +5603,18 @@ class Template extends XFAObject {
       oddOrEven: "odd",
       blankOrNotBlank: "nonBlank",
       paraStack: [],
+      ids: new Map(),
     };
+
+    // The ids found when parsing are the ones of the template and not of its
+    // clone, which has the data.
+    const collectIds = node => {
+      if (node.id) {
+        this[$extra].ids.getOrInsertComputed(node.id, makeArr).push(node);
+      }
+      node[$getChildren]().forEach(collectIds);
+    };
+    collectIds(this);
 
     const root = this.subform.children[0];
     root.pageSet[$cleanPage]();

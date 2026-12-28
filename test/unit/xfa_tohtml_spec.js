@@ -1542,6 +1542,43 @@ describe("XFAFactory", function () {
     ]);
   });
 
+  it("should find the bound nodes by their id", async () => {
+    const factory = createFactory(
+      `
+      <pageSet>
+        <pageArea name="a">
+          <contentArea id="c1" w="456pt" h="50pt"/>
+          <contentArea id="c2" w="456pt" h="50pt"/>
+          <medium stock="default" short="456pt" long="100pt"/>
+        </pageArea>
+      </pageSet>
+      <subform name="list" layout="tb">
+        <occur max="-1"/>
+        <overflow leader="#head"/>
+        <subform name="head" id="head" layout="tb">
+          <field name="title" w="50pt" h="10pt"><ui><textEdit/></ui></field>
+        </subform>
+        ${createDraw("x")}${createDraw("y")}
+        <subform layout="tb">
+          <breakBefore targetType="contentArea" target="#c2"/>
+          ${createDraw("z")}
+        </subform>
+      </subform>`,
+      {
+        data: `
+          <root>
+            <list><head><title>foo</title></head></list>
+            <list><head><title>bar</title></head></list>
+          </root>`,
+      }
+    );
+
+    expect(await getLayout(factory)).toEqual([
+      "a{foo x y | z bar x}",
+      "a{bar y | z}",
+    ]);
+  });
+
   it("should not change the page when a text sticks out of its parent", async () => {
     const factory = createFactory(`
       <pageSet>${createPageArea("a")}</pageSet>
