@@ -802,8 +802,8 @@ class CanvasGraphics {
     resetCtxToDefault(this.ctx);
     if (transform) {
       this.ctx.transform(...transform);
-      this.outputScaleX = transform[0];
-      this.outputScaleY = transform[3];
+      this.outputScaleX = Math.hypot(transform[0], transform[1]);
+      this.outputScaleY = Math.hypot(transform[2], transform[3]);
     }
     this.ctx.transform(...viewport.transform);
     this.viewportScale = viewport.scale;

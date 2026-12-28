@@ -11217,6 +11217,41 @@ have written that much by now. So, here’s to squashing bugs.`);
       await loadingTask.destroy();
     });
 
+    it("renders the annotation canvases with a rotated transform", async function () {
+      const loadingTask = getDocument(buildGetDocumentParams("bug1844576.pdf"));
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+      const viewport = pdfPage.getViewport({ scale: 1 });
+      const { width, height } = viewport;
+      const sizes = [];
+      for (const transform of [null, [0, 1, -1, 0, height, 0]]) {
+        const canvasAndCtx = pdfDoc.canvasFactory.create(
+          transform ? height : width,
+          transform ? width : height
+        );
+        const annotationCanvasMap = new Map();
+        await pdfPage.render({
+          canvas: canvasAndCtx.canvas,
+          viewport,
+          transform,
+          annotationMode: AnnotationMode.ENABLE_FORMS,
+          annotationCanvasMap,
+        }).promise;
+        sizes.push(
+          Array.from(annotationCanvasMap, ([id, canvas]) => [
+            id,
+            canvas.width,
+            canvas.height,
+          ])
+        );
+        pdfDoc.canvasFactory.destroy(canvasAndCtx);
+      }
+      expect(sizes[0].length).toEqual(2);
+      expect(sizes[1]).toEqual(sizes[0]);
+
+      await loadingTask.destroy();
+    });
+
     it("falls back to the main thread when the renderer worker fails", async function () {
       if (isNodeJS) {
         pending("Worker rendering is not supported in Node.js.");
