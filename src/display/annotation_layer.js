@@ -4980,13 +4980,21 @@ class AnnotationLayer {
    */
   #forwardPointerEvents() {
     const pageDiv = this.div.parentElement;
-    const elements = this.#elements.filter(({ data: { annotationType } }) =>
-      TEXT_MARKUP_TYPES.has(annotationType)
-    );
+    const elements = this.#elements
+      .filter(({ data }) => TEXT_MARKUP_TYPES.has(data.annotationType))
+      .sort((a, b) => a.container.style.zIndex - b.container.style.zIndex);
     if (!pageDiv || elements.length === 0) {
       return;
     }
+    for (const { container } of elements) {
+      container.style.pointerEvents = "none";
+    }
     const findElement = ({ target, clientX, clientY }) => {
+      if (!pageDiv.contains(elements[0].container)) {
+        // The layer has been removed without calling `destroy`.
+        this.#abortController.abort();
+        return undefined;
+      }
       if (
         this.div.hidden ||
         this.div.classList.contains("disabled") ||
@@ -5021,7 +5029,9 @@ class AnnotationLayer {
     const hover = element => {
       if (element !== hovered) {
         hovered?.container.dispatchEvent(new Event("pointerleave"));
+        hovered?.container.classList.remove("hovered");
         element?.container.dispatchEvent(new Event("pointerenter"));
+        element?.container.classList.add("hovered");
         hovered = element;
       }
     };

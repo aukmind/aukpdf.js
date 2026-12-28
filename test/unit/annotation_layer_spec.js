@@ -221,5 +221,49 @@ describe("AnnotationLayer", function () {
       }
       expect(pageDiv.querySelectorAll(".popup").length).toEqual(2);
     });
+
+    it("forwards the pointer events to the highlight on top", async function () {
+      const objects = [
+        getHighlight([10, 10, 90, 30]),
+        getHighlight([10, 10, 30, 30]),
+      ];
+      const data = await openPage(objects);
+      const layer = await renderLayer(data);
+
+      const move = () => {
+        const { x, y } = layer.div.getBoundingClientRect();
+        pageDiv.dispatchEvent(
+          new PointerEvent("pointermove", { clientX: x + 20, clientY: y + 80 })
+        );
+      };
+      move();
+      const isHovered = id =>
+        layer.div
+          .querySelector(`[data-annotation-id="${id}"]`)
+          .classList.contains("hovered");
+      expect(isHovered("4R")).toBeFalse();
+      expect(isHovered("5R")).toBeTrue();
+      expect(
+        layer.div.querySelectorAll(".popupAnnotation:not([hidden])").length
+      ).toEqual(1);
+
+      // The listeners of the page must not outlive the elements.
+      layer.div.replaceChildren();
+      const abort = spyOn(AbortController.prototype, "abort").and.callThrough();
+      move();
+      move();
+      expect(abort).toHaveBeenCalledTimes(1);
+    });
+
+    it("only disables the pointer events of a highlight when they are forwarded", async function () {
+      const data = await openPage([getHighlight([10, 10, 90, 30])]);
+      const getPointerEvents = ({ div }) =>
+        div.querySelector(".highlightAnnotation").style.pointerEvents;
+
+      expect(
+        getPointerEvents(await renderLayer(data, { attached: false }))
+      ).toEqual("");
+      expect(getPointerEvents(await renderLayer(data))).toEqual("none");
+    });
   });
 });

@@ -58,7 +58,7 @@
       color: ButtonText !important;
     }
 
-    .highlightArea:hover::after {
+    .highlightArea:is(:hover, .hovered)::after {
       position: absolute;
       top: 0;
       left: 0;
@@ -180,14 +180,6 @@
     pointer-events: none;
   }
 
-  /* The text under these annotations has to be selectable, see
-     `AnnotationLayer.#forwardPointerEvents`. */
-  :is(
-    .highlightAnnotation,
-    .underlineAnnotation,
-    .squigglyAnnotation,
-    .strikeoutAnnotation
-  ),
   .textLayer.selecting ~ & section {
     pointer-events: none;
   }
@@ -616,10 +608,15 @@
     font-size: calc(9px * var(--total-scale-factor));
   }
 
+  /* See `AnnotationLayer.#forwardPointerEvents`. */
+  .textLayer:has(~ & > .popupTriggerArea.hovered) :is(span, br) {
+    cursor: pointer;
+  }
+
   .popupTriggerArea {
     cursor: pointer;
 
-    &:hover {
+    &:is(:hover, .hovered) {
       backdrop-filter: var(--hcm-highlight-filter);
     }
   }
