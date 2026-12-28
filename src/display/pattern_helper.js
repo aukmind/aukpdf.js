@@ -687,9 +687,7 @@ class TilingPattern {
   }
 
   _paintTile(owner, tmpCtx, transform) {
-    const [x0, y0, x1, y1] = this.bbox;
     const graphics = this.canvasGraphicsFactory.createCanvasGraphics(tmpCtx);
-    graphics.groupLevel = owner.groupLevel;
     // Inherit the owner's fallback while rendering the tile.
     graphics.current.transferMapsFallback = owner.current.transferMapsFallback;
 
@@ -700,7 +698,7 @@ class TilingPattern {
     // Required to balance the save/restore in CanvasGraphics beginDrawing.
     tmpCtx.save();
 
-    this.clipBbox(graphics, x0, y0, x1, y1);
+    graphics._clipRect(...this.bbox);
     graphics.baseTransform = getCurrentTransform(graphics.ctx);
     graphics.executeOperatorList(this.operatorList);
 
@@ -781,7 +779,7 @@ class TilingPattern {
     } else {
       owner.resetGraphicsState();
       this.setFillAndStrokeStyleToContext(owner, this.paintType, this.color);
-      this.clipBbox(owner, x0, y0, x1, y1);
+      owner._clipRect(...this.bbox);
       owner.baseTransformStack.push(owner.baseTransform);
       owner.baseTransform = getCurrentTransform(owner.ctx);
       owner.executeOperatorList(this.operatorList);
@@ -968,23 +966,6 @@ class TilingPattern {
       scale = size / step;
     }
     return { scale, size };
-  }
-
-  clipBbox(graphics, x0, y0, x1, y1) {
-    const bboxWidth = x1 - x0;
-    const bboxHeight = y1 - y0;
-    const clip = new Path2D();
-    clip.rect(x0, y0, bboxWidth, bboxHeight);
-    transformedRectBoundingBox(
-      x0,
-      y0,
-      x1,
-      y1,
-      getCurrentTransform(graphics.ctx),
-      graphics.current.minMax
-    );
-    graphics.ctx.clip(clip);
-    graphics.current.updateClipFromPath();
   }
 
   setFillAndStrokeStyleToContext(graphics, paintType, color) {

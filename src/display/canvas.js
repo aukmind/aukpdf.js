@@ -173,8 +173,7 @@ function drawImageAtIntegerCoords(
     ctx.setTransform(Math.sign(a), 0, 0, Math.sign(d), rTlX, rTlY);
     ctx.drawImage(srcImg, srcX, srcY, srcW, srcH, 0, 0, rWidth, rHeight);
     ctx.setTransform(a, b, c, d, tx, ty);
-
-    return [rWidth, rHeight];
+    return;
   }
 
   if (a === 0 && d === 0) {
@@ -191,22 +190,14 @@ function drawImageAtIntegerCoords(
     ctx.setTransform(0, Math.sign(b), Math.sign(c), 0, rTlX, rTlY);
     ctx.drawImage(srcImg, srcX, srcY, srcW, srcH, 0, 0, rHeight, rWidth);
     ctx.setTransform(a, b, c, d, tx, ty);
-
-    return [rHeight, rWidth];
+    return;
   }
 
   // Not a scale matrix so let the render handle the case without rounding.
   ctx.drawImage(srcImg, srcX, srcY, srcW, srcH, destX, destY, destW, destH);
-
-  const scaleX = Math.hypot(a, b);
-  const scaleY = Math.hypot(c, d);
-  return [scaleX * destW, scaleY * destH];
 }
 
 class CanvasExtraState {
-  // Are soft masks and alpha values shapes or opacities?
-  alphaIsShape = false;
-
   fontSize = 0;
 
   fontSizeScale = 1;
@@ -470,7 +461,6 @@ function copyCtxState(sourceCtx, destCtx) {
   const properties = [
     "strokeStyle",
     "fillStyle",
-    "fillRule",
     "globalAlpha",
     "lineWidth",
     "lineCap",
@@ -502,7 +492,6 @@ function getAnnotationCanvasName(canvas) {
 
 function resetCtxToDefault(ctx) {
   ctx.strokeStyle = ctx.fillStyle = "#000000";
-  ctx.fillRule = "nonzero";
   ctx.globalAlpha = 1;
   ctx.lineWidth = 1;
   ctx.lineCap = "butt";
@@ -725,7 +714,6 @@ class CanvasGraphics {
     // PDF spec 8.7.2 NOTE 1.
     this.baseTransform = null;
     this.baseTransformStack = [];
-    this.groupLevel = 0;
     this.smaskStack = [];
     this.tempSMask = null;
     this.smaskGroupCanvases = [];
@@ -765,7 +753,7 @@ class CanvasGraphics {
     this.imagesTracker = imagesTracker ?? null;
   }
 
-  getObject(opIdx, data, fallback = null) {
+  getObject(data, fallback = null) {
     if (typeof data === "string") {
       return data.startsWith("g_")
         ? this.commonObjs.get(data)
@@ -1241,7 +1229,7 @@ class CanvasGraphics {
     };
   }
 
-  _createMaskCanvas(opIdx, img) {
+  _createMaskCanvas(img) {
     const ctx = this.ctx;
     const { width, height } = img;
     const isPatternFill = this.current.patternFill;
@@ -2539,8 +2527,6 @@ class CanvasGraphics {
     }
 
     this[op](opIdx, path);
-
-    this._pathStartIdx = opIdx;
   }
 
   closePath(opIdx) {
@@ -2571,7 +2557,6 @@ class CanvasGraphics {
 
     if (consumePath) {
       this.consumePath(
-        opIdx,
         path,
         this.current.getClippedPathBoundingBox(PathType.STROKE, ctx)
       );
@@ -2610,7 +2595,7 @@ class CanvasGraphics {
         }
         this.pendingClip = pendingClip;
         if (consumePath) {
-          this.consumePath(opIdx, path, intersect);
+          this.consumePath(path, intersect);
         }
         this.current.tilingPatternDims = null;
         this.#endKnockoutElement(started, intersect);
@@ -2658,7 +2643,7 @@ class CanvasGraphics {
       ctx.restore();
     }
     if (consumePath) {
-      this.consumePath(opIdx, path, intersect);
+      this.consumePath(path, intersect);
     }
     this.#endKnockoutElement(started, intersect);
   }
@@ -2680,7 +2665,6 @@ class CanvasGraphics {
     this.fill(opIdx, path, false);
     this.stroke(opIdx, path, false);
     this.consumePath(
-      opIdx,
       path,
       this.current.getClippedPathBoundingBox(PathType.STROKE, this.ctx)
     );
@@ -2702,7 +2686,7 @@ class CanvasGraphics {
   }
 
   endPath(opIdx, path) {
-    this.consumePath(opIdx, path, /* clipBox = */ null);
+    this.consumePath(path, /* clipBox = */ null);
   }
 
   rawFillPath(opIdx, path) {
@@ -2867,7 +2851,6 @@ class CanvasGraphics {
   }
 
   paintChar(
-    opIdx,
     character,
     x,
     y,
@@ -3251,7 +3234,6 @@ class CanvasGraphics {
           ctx.fillText(character, scaledX, scaledY);
         } else {
           this.paintChar(
-            opIdx,
             character,
             scaledX,
             scaledY,
@@ -3265,7 +3247,6 @@ class CanvasGraphics {
             const scaledAccentY =
               scaledY - (fontSize * accent.offset.y) / fontSizeScale;
             this.paintChar(
-              opIdx,
               accent.fontChar,
               scaledAccentX,
               scaledAccentY,
@@ -3366,12 +3347,12 @@ class CanvasGraphics {
   }
 
   setCharWidthAndBounds(opIdx, xWidth, yWidth, llx, lly, urx, ury) {
-    this.#clipRect(llx, lly, urx, ury);
+    this._clipRect(llx, lly, urx, ury);
     this.endPath(opIdx);
   }
 
   // Color
-  getColorN_Pattern(opIdx, IR) {
+  getColorN_Pattern(IR) {
     let pattern;
     if (IR[0] === "TilingPattern") {
       const baseTransform = this.baseTransform || getCurrentTransform(this.ctx);
@@ -3398,21 +3379,18 @@ class CanvasGraphics {
         baseTransform
       );
     } else {
-      pattern = this._getPattern(opIdx, IR[1], IR[2]);
+      pattern = this._getPattern(IR[1], IR[2]);
     }
     return pattern;
   }
 
   setStrokeColorN(opIdx, ...args) {
-    this.current.strokeColor = this.getColorN_Pattern(opIdx, args);
+    this.current.strokeColor = this.getColorN_Pattern(args);
     this.current.patternStroke = true;
   }
 
   setFillColorN(opIdx, ...args) {
-    const pattern = (this.current.fillColor = this.getColorN_Pattern(
-      opIdx,
-      args
-    ));
+    const pattern = (this.current.fillColor = this.getColorN_Pattern(args));
     this.current.patternFill = true;
     this.current.tilingPatternDims =
       pattern instanceof TilingPattern ? [0, 0, 0, 0] : null;
@@ -3473,9 +3451,9 @@ class CanvasGraphics {
     this.current.tilingPatternDims = null;
   }
 
-  _getPattern(opIdx, objId, matrix = null) {
+  _getPattern(objId, matrix = null) {
     const shading = this.cachedPatterns.getOrInsertComputed(objId, () =>
-      getShadingPattern(this.getObject(opIdx, objId))
+      getShadingPattern(this.getObject(objId))
     );
     // Several patterns can share a shading.
     const pattern = Object.create(shading);
@@ -3491,7 +3469,7 @@ class CanvasGraphics {
     const ctx = this.ctx;
 
     this.save(opIdx);
-    const pattern = this._getPattern(opIdx, objId);
+    const pattern = this._getPattern(objId);
     ctx.fillStyle = pattern.getPattern(
       ctx,
       this,
@@ -3543,7 +3521,7 @@ class CanvasGraphics {
     this.baseTransform = getCurrentTransform(this.ctx);
 
     if (bbox) {
-      this.#clipRect(...bbox);
+      this._clipRect(...bbox);
       this.endPath(opIdx);
     }
   }
@@ -3583,7 +3561,7 @@ class CanvasGraphics {
       !inSMaskMode
     ) {
       if (group.bbox) {
-        this.#clipRect(...group.bbox, group.matrix);
+        this._clipRect(...group.bbox, group.matrix);
       }
       // Unlike the intermediate-canvas path below, the content is drawn
       // straight onto the parent canvas with no later compositing step, so the
@@ -3592,7 +3570,6 @@ class CanvasGraphics {
       // above already guarantee a Normal blend and an opaque (ca === 1) state.
       this.groupStack.push(null); // null = no intermediate canvas
       this.#groupStackMeta.push(null);
-      this.groupLevel++;
       return;
     }
 
@@ -3715,19 +3692,6 @@ class CanvasGraphics {
       groupCtx.restore();
     }
 
-    // Apply the bbox to the group context.
-    if (group.bbox) {
-      let clip = new Path2D();
-      const [x0, y0, x1, y1] = group.bbox;
-      clip.rect(x0, y0, x1 - x0, y1 - y0);
-      if (group.matrix) {
-        const path = new Path2D();
-        path.addPath(clip, new DOMMatrix(group.matrix));
-        clip = path;
-      }
-      groupCtx.clip(clip);
-    }
-
     if (group.smask) {
       // Saving state and cached mask to be used in setGState.
       this.smaskStack.push({
@@ -3751,6 +3715,9 @@ class CanvasGraphics {
     // except the blend mode, soft mask, and alpha constants.
     copyCtxState(currentCtx, groupCtx);
     this.ctx = groupCtx;
+    if (group.bbox) {
+      this._clipRect(...group.bbox, group.matrix);
+    }
     this.setGState(opIdx, [
       ["BM", "source-over"],
       ["ca", 1],
@@ -3772,14 +3739,12 @@ class CanvasGraphics {
       knockoutTempEntry: null,
       knockoutBackdropEntry: null,
     });
-    this.groupLevel++;
   }
 
   endGroup(opIdx, group) {
     if (!this.contentVisible) {
       return;
     }
-    this.groupLevel--;
     const groupCtx = this.ctx;
     const ctx = this.groupStack.pop();
     const groupMeta = this.#groupStackMeta.pop();
@@ -4107,12 +4072,12 @@ class CanvasGraphics {
     }
 
     const count = img.count;
-    img = this.getObject(opIdx, img.data, img);
+    img = this.getObject(img.data, img);
     img.count = count;
 
     const started = this.#beginKnockoutElement(this.current.fillAlpha);
     const ctx = this.ctx;
-    const mask = this._createMaskCanvas(opIdx, img);
+    const mask = this._createMaskCanvas(img);
     const maskCanvas = mask.canvas;
 
     ctx.save();
@@ -4141,14 +4106,14 @@ class CanvasGraphics {
       return;
     }
 
-    img = this.getObject(opIdx, img.data, img);
+    img = this.getObject(img.data, img);
 
     const started = this.#beginKnockoutElement(this.current.fillAlpha);
     const ctx = this.ctx;
     ctx.save();
     const currentTransform = getCurrentTransform(ctx);
     ctx.transform(scaleX, skewX, skewY, scaleY, 0, 0);
-    const mask = this._createMaskCanvas(opIdx, img);
+    const mask = this._createMaskCanvas(img);
 
     ctx.setTransform(
       1,
@@ -4199,7 +4164,7 @@ class CanvasGraphics {
       const maskCtx = maskCanvas.context;
       maskCtx.save();
 
-      const img = this.getObject(opIdx, data, image);
+      const img = this.getObject(data, image);
       putBinaryImageMask(maskCtx, img);
 
       maskCtx.globalCompositeOperation = "source-in";
@@ -4250,7 +4215,7 @@ class CanvasGraphics {
     if (!this.contentVisible) {
       return;
     }
-    const imgData = this.getObject(opIdx, objId);
+    const imgData = this.getObject(objId);
     if (!imgData) {
       warn("Dependent image isn't ready yet");
       return;
@@ -4263,7 +4228,7 @@ class CanvasGraphics {
     if (!this.contentVisible) {
       return;
     }
-    const imgData = this.getObject(opIdx, objId);
+    const imgData = this.getObject(objId);
     if (!imgData) {
       warn("Dependent image isn't ready yet");
       return;
@@ -4492,7 +4457,7 @@ class CanvasGraphics {
 
   // Helper functions
 
-  #clipRect(x0, y0, x1, y1, matrix = null) {
+  _clipRect(x0, y0, x1, y1, matrix = null) {
     const { ctx, current } = this;
     const savedTransform = ctx.getTransform();
     if (matrix) {
@@ -4511,7 +4476,7 @@ class CanvasGraphics {
     current.updateClipFromPath();
   }
 
-  consumePath(opIdx, path, clipBox) {
+  consumePath(path, clipBox) {
     const isEmpty = this.current.isEmptyClip();
     // Composite the painted path before it's used for clipping.
     if (clipBox !== null) {
