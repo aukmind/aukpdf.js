@@ -958,11 +958,9 @@ class PDFImage {
       const reducePower = imageResizer.getReducePower(drawWidth, drawHeight);
       const width = Math.max(1, drawWidth >> reducePower);
       const height = Math.max(1, drawHeight >> reducePower);
-      if (!imageResizer.needsToBeResized(width, height)) {
-        const rgba = new Uint8ClampedArray(width * height * 4);
-        await this._fillDownscaledRgba(rgba, width, height);
-        return this.createBitmap(ImageKind.RGBA_32BPP, width, height, rgba);
-      }
+      const rgba = new Uint8ClampedArray(width * height * 4);
+      await this._fillDownscaledRgba(rgba, width, height);
+      return this.createBitmap(ImageKind.RGBA_32BPP, width, height, rgba);
     }
 
     const imgArray = await this.getImageBytes(originalHeight * rowBytes, {

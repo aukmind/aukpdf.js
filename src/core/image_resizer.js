@@ -467,34 +467,6 @@ class ImageResizer {
         }
         break;
       }
-      case ImageKind.RGB_24BPP: {
-        bitPerPixel = 24;
-        if (width & 3) {
-          const rowLen = 3 * width;
-          const rowSize = (rowLen + 3) & -4;
-          const extraLen = rowSize - rowLen;
-          const newData = new Uint8Array(rowSize * height);
-          let k = 0;
-          for (let i = 0, ii = height * rowLen; i < ii; i += rowLen) {
-            const row = data.subarray(i, i + rowLen);
-            for (let j = 0; j < rowLen; j += 3) {
-              newData[k++] = row[j + 2];
-              newData[k++] = row[j + 1];
-              newData[k++] = row[j];
-            }
-            k += extraLen;
-          }
-          data = newData;
-        } else {
-          for (let i = 0, ii = data.length; i < ii; i += 3) {
-            // Just swap R and B.
-            const tmp = data[i];
-            data[i] = data[i + 2];
-            data[i + 2] = tmp;
-          }
-        }
-        break;
-      }
       case ImageKind.RGBA_32BPP:
         bitPerPixel = 32;
         compression = 3;
