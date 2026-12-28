@@ -717,6 +717,52 @@ describe("Font", () => {
       baseEncodingName: "WinAnsiEncoding",
     };
 
+    it("uses the Unicode cmap when the Mac one fills a gap with glyph 0", () => {
+      // The endash is 0x96 in WinAnsiEncoding and 0xd0 in MacRomanEncoding.
+      const cmapTable = createCmap([
+        [0, 3, format6(0x2013, [2])],
+        [1, 0, format6(0x41, [1, ...new Array(0x90).fill(0)])],
+      ]);
+      const font = loadFont(3, null, [emptyGlyph, pointGlyph, pointGlyph], {
+        cmapTable,
+        ...winAnsi,
+      });
+      expect(getGlyphIds(font)).toEqual({ 0x41: 1, 0x96: 2 });
+    });
+
+    it("uses a full Unicode cmap when there's no other one", () => {
+      const subtable = format12([
+        [0x41, 0x41, 1],
+        [0x2013, 0x2013, 2],
+      ]);
+      for (const [platformId, encodingId] of [
+        [3, 10],
+        [0, 4],
+      ]) {
+        const font = loadFont(3, null, [emptyGlyph, pointGlyph, pointGlyph], {
+          cmapTable: createCmap([[platformId, encodingId, subtable]]),
+          ...winAnsi,
+        });
+        expect(getGlyphIds(font))
+          .withContext(`(${platformId}, ${encodingId})`)
+          .toEqual({ 0x41: 1, 0x96: 2 });
+      }
+    });
+
+    it("uses ToUnicode for an unknown glyph name with a Mac cmap", () => {
+      const toUnicode = new CharCodeMap();
+      toUnicode.set(0x41, "é");
+      const font = loadFont(2, null, [emptyGlyph, pointGlyph], {
+        // The Mac code of eacute is 0x8e.
+        cmapTable: createCmap([[1, 0, format6(0x8e, [1])]]),
+        ...winAnsi,
+        differences: new Map([[0x41, "g12"]]),
+        toUnicode: new ToUnicodeMap(toUnicode),
+        hasIncludedToUnicodeMap: true,
+      });
+      expect(getGlyphIds(font)).toEqual({ 0x41: 1, 0xe9: 1 });
+    });
+
     it("keeps glyph 0 for the empty entries of a format 4 cmap", () => {
       const font = loadFont(
         3,

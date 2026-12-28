@@ -3286,11 +3286,20 @@ class Font {
     } else {
       // Most of the following logic in this code branch is based on the
       // 9.6.6.4 of the PDF spec.
+      let cmapTable = readCmapTable();
+      if (tables.cmap && cmapTable.platformId === -1) {
+        cmapTable = readCmapTable(/* preferFullUnicode = */ true);
+      }
       const {
         platformId: cmapPlatformId,
         encodingId: cmapEncodingId,
         mappings: cmapMappings,
-      } = readCmapTable();
+      } = cmapTable;
+      const isMacCmap = cmapPlatformId === 1 && cmapEncodingId === 0;
+      const isUnicodeCmap =
+        (cmapPlatformId === 3 &&
+          (cmapEncodingId === 1 || cmapEncodingId === 10)) ||
+        (cmapPlatformId === 0 && cmapEncodingId === 4);
       const notInMacTable = new Map();
       let baseEncoding = [],
         forcePostTable = false;
@@ -3307,8 +3316,7 @@ class Font {
       if (
         properties.hasEncoding &&
         !this.isSymbolicFont &&
-        ((cmapPlatformId === 3 && cmapEncodingId === 1) ||
-          (cmapPlatformId === 1 && cmapEncodingId === 0))
+        (isUnicodeCmap || isMacCmap)
       ) {
         const glyphsUnicodeMap = getGlyphsUnicode();
         for (let charCode = 0; charCode < 256; charCode++) {
@@ -3329,32 +3337,26 @@ class Font {
             glyphsUnicodeMap
           );
 
-          let unicodeOrCharCode;
-          if (cmapPlatformId === 3 && cmapEncodingId === 1) {
-            unicodeOrCharCode = glyphsUnicodeMap[standardGlyphName];
-          } else if (cmapPlatformId === 1 && cmapEncodingId === 0) {
-            // TODO: the encoding needs to be updated with mac os table.
-            unicodeOrCharCode = MacRomanEncoding.indexOf(standardGlyphName);
+          let unicode = glyphsUnicodeMap[standardGlyphName];
+          // Not a valid glyph name, fallback to using the /ToUnicode map
+          // when no post-table exists (fixes issue13316_reduced.pdf).
+          if (
+            unicode === undefined &&
+            !properties.glyphNames &&
+            properties.hasIncludedToUnicodeMap &&
+            !(this.toUnicode instanceof IdentityToUnicodeMap)
+          ) {
+            unicode = this.toUnicode.get(charCode)?.codePointAt(0);
           }
-
-          if (unicodeOrCharCode === undefined) {
-            // Not a valid glyph name, fallback to using the /ToUnicode map
-            // when no post-table exists (fixes issue13316_reduced.pdf).
-            if (
-              !properties.glyphNames &&
-              properties.hasIncludedToUnicodeMap &&
-              !(this.toUnicode instanceof IdentityToUnicodeMap)
-            ) {
-              const unicode = this.toUnicode.get(charCode);
-              if (unicode) {
-                unicodeOrCharCode = unicode.codePointAt(0);
-              }
-            }
-
-            if (unicodeOrCharCode === undefined) {
-              continue; // No valid glyph mapping found.
-            }
+          if (unicode === undefined) {
+            continue; // No valid glyph mapping found.
           }
+          // TODO: the encoding needs to be updated with mac os table.
+          const unicodeOrCharCode = isMacCmap
+            ? MacRomanEncoding.findIndex(
+                macName => glyphsUnicodeMap[macName] === unicode
+              )
+            : unicode;
 
           for (const mapping of cmapMappings) {
             if (mapping.charCode !== unicodeOrCharCode) {
@@ -3363,8 +3365,9 @@ class Font {
             charCodeToGlyphId.set(charCode, mapping.glyphId);
             break;
           }
-          if (cmapPlatformId === 1 && !charCodeToGlyphId.has(charCode)) {
-            notInMacTable.set(charCode, glyphsUnicodeMap[standardGlyphName]);
+          // Some Mac tables fill their gaps with glyph 0.
+          if (isMacCmap && !charCodeToGlyphId.get(charCode)) {
+            notInMacTable.set(charCode, unicode);
           }
         }
       } else if (cmapPlatformId === 0) {
@@ -3426,7 +3429,7 @@ class Font {
         if (platformId !== 1) {
           for (const [charCode, unicode] of notInMacTable) {
             const glyphId = mappings.find(m => m.charCode === unicode)?.glyphId;
-            if (glyphId && !charCodeToGlyphId.has(charCode)) {
+            if (glyphId && !charCodeToGlyphId.get(charCode)) {
               charCodeToGlyphId.set(charCode, glyphId);
             }
           }
