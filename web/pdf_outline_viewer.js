@@ -23,8 +23,8 @@
  * @import { CatalogAttachmentContent } from "../src/core/catalog.js";
  */
 
+import { createPromiseCapability, stopEvent } from "pdfjs-lib";
 import { BaseTreeViewer } from "./base_tree_viewer.js";
-import { createPromiseCapability } from "pdfjs-lib";
 import { internalOpt } from "./internal_evt.js";
 import { SidebarView } from "./ui_utils.js";
 
@@ -50,6 +50,8 @@ class PDFOutlineViewer extends BaseTreeViewer {
     super(options);
     this.linkService = options.linkService;
     this.downloadManager = options.downloadManager;
+
+    this.container.addEventListener("keydown", this.#onKeyDown.bind(this));
 
     const { eventBus } = this;
     eventBus.on(
@@ -215,6 +217,47 @@ class PDFOutlineViewer extends BaseTreeViewer {
       }
       return false;
     };
+  }
+
+  #onKeyDown(evt) {
+    const { container } = this;
+    const item = evt.target.closest(".treeItem");
+    if (!item || evt.altKey || evt.ctrlKey || evt.metaKey || evt.shiftKey) {
+      return;
+    }
+    const isRTL = getComputedStyle(container).direction === "rtl";
+    const toggler = item.querySelector(":scope > .treeItemToggler");
+    const isOpen = toggler?.classList.contains("treeItemsHidden") === false;
+    let nextItem;
+
+    switch (evt.key) {
+      case isRTL ? "ArrowLeft" : "ArrowRight":
+        if (isOpen) {
+          nextItem = item.querySelector(".treeItem");
+        } else {
+          toggler?.classList.remove("treeItemsHidden");
+        }
+        break;
+      case isRTL ? "ArrowRight" : "ArrowLeft":
+        if (isOpen) {
+          toggler.classList.add("treeItemsHidden");
+        } else {
+          nextItem = item.parentNode.closest(".treeItem");
+        }
+        break;
+      case "ArrowDown":
+      case "ArrowUp":
+        const items = Array.from(
+          container.querySelectorAll(".treeItem")
+        ).filter(el => el.offsetParent);
+        nextItem =
+          items[items.indexOf(item) + (evt.key === "ArrowDown" ? 1 : -1)];
+        break;
+      default:
+        return;
+    }
+    stopEvent(evt);
+    nextItem?.querySelector("a").focus();
   }
 
   /**

@@ -3540,4 +3540,55 @@ describe("PDF viewer", () => {
       );
     });
   });
+
+  describe("Keyboard navigation in the outline (issue 20962)", () => {
+    it("must move with the arrow keys", async () => {
+      await withPages(
+        "nested_outline.pdf",
+        "#viewsManagerToggleButton",
+        async (browserName, page) => {
+          await showViewsManager(page);
+          await page.click("#viewsManagerSelectorButton");
+          await waitAndClick(page, "#outlinesViewMenu");
+          await page.waitForSelector("#outlinesView.withNesting");
+
+          const texts = await page.$$eval("#outlinesView a", links =>
+            links.map(link => link.textContent)
+          );
+          const firstChild = await page.$eval(
+            "#outlinesView > .treeItem .treeItem > a",
+            link => link.textContent
+          );
+          const second = await page.$eval(
+            "#outlinesView > .treeItem:nth-child(2) > a",
+            link => link.textContent
+          );
+          expect(texts[1]).withContext(`In ${browserName}`).toBe(firstChild);
+          await page.focus("#outlinesView a");
+
+          for (const [key, text, isOpen] of [
+            ["ArrowRight", firstChild, true],
+            ["ArrowLeft", texts[0], true],
+            ["ArrowLeft", texts[0], false],
+            ["ArrowDown", second, false],
+            ["ArrowUp", texts[0], false],
+            ["ArrowUp", texts[0], false],
+            ["ArrowRight", texts[0], true],
+            ["ArrowDown", firstChild, true],
+          ]) {
+            await page.keyboard.press(key);
+            const state = await page.evaluate(() => [
+              document.activeElement.textContent,
+              !document.querySelector(
+                "#outlinesView > .treeItem > .treeItemsHidden"
+              ),
+            ]);
+            expect(state)
+              .withContext(`In ${browserName}, ${key}`)
+              .toEqual([text, isOpen]);
+          }
+        }
+      );
+    });
+  });
 });
