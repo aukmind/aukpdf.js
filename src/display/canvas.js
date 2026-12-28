@@ -599,6 +599,14 @@ function snapToPixels(min, max) {
   return start < end ? [start, end] : [Math.floor(min), Math.floor(min) + 1];
 }
 
+function getRectangleOps(x0, y0, x1, y1) {
+  const { moveTo, lineTo, closePath } = DrawOPS;
+  // prettier-ignore
+  return new Float64Array([
+    moveTo, x0, y0, lineTo, x1, y0, lineTo, x1, y1, lineTo, x0, y1, closePath,
+  ]);
+}
+
 function drawDownscaledImage(ctx, img, width, height, newWidth, newHeight) {
   const right = Math.ceil(newWidth) - 1;
   const bottom = Math.ceil(newHeight) - 1;
@@ -1284,9 +1292,6 @@ class CanvasGraphics {
     const fillCtx = fillCanvas.context;
 
     // The offset will be the top-left coordinate mask.
-    // If objToCanvas is [a,b,c,d,e,f] then:
-    //   - offsetX = min(a, c) + e
-    //   - offsetY = min(b, d) + f
     const offsetX = minX;
     const offsetY = minY;
     fillCtx.translate(-offsetX, -offsetY);
@@ -1341,21 +1346,12 @@ class CanvasGraphics {
       this.canvasFactory.destroy(maskCanvas);
     }
     fillCtx.globalCompositeOperation = "source-in";
-
-    const inverse = Util.transform(getCurrentTransformInverse(fillCtx), [
-      1,
-      0,
-      0,
-      1,
-      -offsetX,
-      -offsetY,
-    ]);
+    fillCtx.setTransform(1, 0, 0, 1, 0, 0);
+    const inverse = [1, 0, 0, 1, -Math.round(offsetX), -Math.round(offsetY)];
     fillCtx.fillStyle = isPatternFill
       ? fillColor.getPattern(ctx, this, inverse, PathType.FILL)
       : fillColor;
-
-    // Fully cover the pixels on the edges, since the mask is drawn on them too.
-    fillCtx.fillRect(-width, -height, 3 * width, 3 * height);
+    fillCtx.fillRect(0, 0, drawnWidth, drawnHeight);
 
     if (cache && !isPatternFill) {
       // The fill canvas is put in the cache associated to the mask image
@@ -4449,7 +4445,8 @@ class CanvasGraphics {
       return;
     }
     const started = this.#beginKnockoutElement(this.current.fillAlpha);
-    this.ctx.fillRect(0, 0, 1, 1);
+    const data = getRectangleOps(0, 0, 1, 1);
+    this.ctx.fill(this.#snapRectangles(data) || makePathFromDrawOPS(data));
     this.compose();
     this.#endKnockoutElement(started);
   }
@@ -4501,18 +4498,22 @@ class CanvasGraphics {
   // Helper functions
 
   #clipRect(x0, y0, x1, y1, matrix = null) {
-    let clip = new Path2D();
-    clip.rect(x0, y0, x1 - x0, y1 - y0);
-    let transform = getCurrentTransform(this.ctx);
+    const { ctx, current } = this;
+    const savedTransform = ctx.getTransform();
     if (matrix) {
-      const path = new Path2D();
-      path.addPath(clip, new DOMMatrix(matrix));
-      clip = path;
-      transform = Util.transform(transform, matrix);
+      ctx.transform(...matrix);
     }
-    this.ctx.clip(clip);
-    transformedRectBoundingBox(x0, y0, x1, y1, transform, this.current.minMax);
-    this.current.updateClipFromPath();
+    const box = F32_BBOX_INIT.slice();
+    transformedRectBoundingBox(x0, y0, x1, y1, getCurrentTransform(ctx), box);
+    const isThin = box[2] - box[0] < 1 || box[3] - box[1] < 1;
+    const data = getRectangleOps(x0, y0, x1, y1);
+    const path =
+      isThin &&
+      this.#snapRectangles(data, /* isEvenOdd = */ false, /* isClip = */ true);
+    ctx.clip(path || makePathFromDrawOPS(data));
+    ctx.setTransform(savedTransform);
+    current.minMax.set(box);
+    current.updateClipFromPath();
   }
 
   consumePath(opIdx, path, clipBox) {

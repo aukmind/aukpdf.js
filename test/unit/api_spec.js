@@ -11568,6 +11568,13 @@ have written that much by now. So, here’s to squashing bugs.`);
         Array.from(data.subarray((y * size + x) * 4, (y * size + x) * 4 + 3));
     }
 
+    const imageMask = (width, height, byte = "\0") =>
+      streamObject(
+        byte.repeat(Math.ceil(width / 8) * height),
+        `/Type /XObject /Subtype /Image /ImageMask true /Width ${width} ` +
+          `/Height ${height} /BitsPerComponent 1`
+      );
+
     it("strokes single points as dots, with round line caps only", async function () {
       const getPixel = await renderContent(
         "10 w 1 J 20 50 m 20 50 l S 40 50 m h S " +
@@ -11720,6 +11727,31 @@ have written that much by now. So, here’s to squashing bugs.`);
           []
         );
         expect(getPixel(20, 50)[0]).withContext(entries).toBeGreaterThan(120);
+      }
+    });
+
+    it("aligns thin image masks and thin form boxes to the pixels", async function () {
+      const getPixel = await renderContent(
+        "q 80 0 0 0.4 10 80.4 cm /M1 Do Q q 80 0 0 0.1 10 60.6 cm /M8 Do Q " +
+          "/F Do",
+        "/XObject << /M1 5 0 R /M8 6 0 R /F 7 0 R >>",
+        [
+          imageMask(1, 1),
+          imageMask(8, 8),
+          streamObject(
+            "10 40.4 80 0.4 re f",
+            "/Type /XObject /Subtype /Form /BBox [10 40.4 90 40.8]"
+          ),
+        ]
+      );
+      for (const y of [19, 39, 59]) {
+        expect(getPixel(50, y - 1))
+          .withContext(y)
+          .toEqual([255, 255, 255]);
+        expect(getPixel(50, y)).withContext(y).toEqual([0, 0, 0]);
+        expect(getPixel(50, y + 1))
+          .withContext(y)
+          .toEqual([255, 255, 255]);
       }
     });
 
