@@ -61,6 +61,51 @@ const editComment = async (page, editorSelector, comment) => {
   });
 };
 
+// Open a PDF where each item of `pages` is the list of annotations of a page.
+const openAnnotations = async (page, pages) => {
+  const objs = ["<</Type/Catalog/Pages 2 0 R>>", ""];
+  const add = obj => `${objs.push(obj)} 0 R`;
+  const kids = pages.map(annotations => {
+    const refs = annotations.flatMap(
+      ({ text, y, type = "Squiggly", second = "00", open = false }) => {
+        const id = objs.length + 1;
+        return [
+          add(
+            `<</Type/Annot/Subtype/${type}/Rect[50 ${y} 150 ${y + 20}]` +
+              `/QuadPoints[50 ${y + 20} 150 ${y + 20} 50 ${y} 150 ${y}]` +
+              `/C[1 0 0]/F 4/Contents(${text})/M(D:202601011200${second}Z)` +
+              `/Popup ${id + 1} 0 R>>`
+          ),
+          add(
+            `<</Type/Annot/Subtype/Popup/Rect[200 200 350 300]/F 28` +
+              `/Open ${open}/Parent ${id} 0 R>>`
+          ),
+        ];
+      }
+    );
+    return add(
+      `<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 400]/Annots[${refs.join(" ")}]>>`
+    );
+  });
+  objs[1] = `<</Type/Pages/Kids[${kids.join(" ")}]/Count ${kids.length}>>`;
+  const body = objs.map((obj, i) => `${i + 1} 0 obj\n${obj}\nendobj\n`);
+  const pdf = `%PDF-1.7\n${body.join("")}trailer\n<</Size ${objs.length + 1}/Root 1 0 R>>\n%%EOF`;
+
+  const handle = await createPromise(page, resolve => {
+    window.PDFViewerApplication.eventBus.on(
+      "annotationlayerrendered",
+      resolve,
+      { once: true }
+    );
+  });
+  await page.evaluate(async str => {
+    await window.PDFViewerApplication.open({
+      data: new TextEncoder().encode(str),
+    });
+  }, pdf);
+  await awaitPromise(handle);
+};
+
 describe("Comment", () => {
   describe("Comment edit dialog must be visible in ltr", () => {
     let pages;
@@ -668,6 +713,121 @@ describe("Comment", () => {
           await waitAndClick(page, firstElementSelector);
           await page.waitForSelector(popupSelector, { visible: false });
         })
+      );
+    });
+  });
+
+  describe("Comments list", () => {
+    const listSelector = "#editorCommentsSidebarList";
+    const popupSelector = "#commentPopup";
+    const inputSelector = "#commentManagerTextInput";
+
+    const item = n => `${listSelector} li:nth-child(${n})`;
+
+    const waitForList = (page, texts) =>
+      page.waitForFunction(
+        (sel, expected) =>
+          Array.from(document.querySelectorAll(sel), el => el.textContent).join(
+            "|"
+          ) === expected,
+        {},
+        `${listSelector} .sidebarCommentText`,
+        texts.join("|")
+      );
+
+    const openDialog = async (page, n) => {
+      await waitAndClick(page, item(n));
+      await waitAndClick(page, `${popupSelector} button.commentPopupEdit`);
+      await page.waitForSelector(inputSelector, { visible: true });
+    };
+
+    const edit = async (page, n, text) => {
+      await openDialog(page, n);
+      await clearInput(page, inputSelector);
+      await page.type(inputSelector, text);
+      await page.click("#commentManagerSaveButton");
+      await page.waitForSelector("#commentManagerDialog", { hidden: true });
+    };
+
+    const remove = async (page, n) => {
+      await waitAndClick(page, item(n));
+      await waitAndClick(page, `${popupSelector} button.commentPopupDelete`);
+    };
+
+    const withComments = (annotations, callback) =>
+      withPages(
+        "empty.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await openAnnotations(page, annotations);
+          await callback(browserName, page);
+        },
+        { zoom: "page-fit", options: { enableComment: true } }
+      );
+
+    it("must follow several changes of the same comments", async () => {
+      await withComments(
+        [
+          [
+            { text: "A", y: 300, second: "02" },
+            { text: "B", y: 200, second: "01" },
+          ],
+        ],
+        async (browserName, page) => {
+          await switchToComment(page);
+          await waitForList(page, ["A", "B"]);
+          await edit(page, 2, "B1");
+          await waitForList(page, ["B1", "A"]);
+          await edit(page, 1, "B2");
+          await waitForList(page, ["B2", "A"]);
+          await remove(page, 1);
+          await waitForList(page, ["A"]);
+        }
+      );
+    });
+
+    it("must sort the comments with the same date by position", async () => {
+      await withComments(
+        [
+          [
+            { text: "bottom", y: 100 },
+            { text: "top", y: 300 },
+            { text: "middle", y: 200 },
+          ],
+        ],
+        async (browserName, page) => {
+          await switchToComment(page);
+          await waitForList(page, ["top", "middle", "bottom"]);
+          await remove(page, 2);
+          await waitForList(page, ["top", "bottom"]);
+          await edit(page, 2, "new");
+          await waitForList(page, ["new", "top"]);
+        }
+      );
+    });
+
+    it("must put back a comment when its deletion is undone", async () => {
+      await withComments(
+        [
+          [
+            { type: "Highlight", text: "A", y: 300, second: "02" },
+            { type: "Highlight", text: "B", y: 200, second: "01" },
+          ],
+        ],
+        async (browserName, page) => {
+          await switchToComment(page);
+          await waitForList(page, ["A", "B"]);
+          // The highlight gets the focus, hence the mode changes.
+          const modeChangedHandle = await waitForAnnotationModeChanged(page);
+          await remove(page, 1);
+          await awaitPromise(modeChangedHandle);
+          await page.waitForSelector(".highlightEditing");
+          await switchToComment(page);
+          await waitForList(page, ["B"]);
+          await kbUndo(page);
+          await waitForList(page, ["A", "B"]);
+          await waitForTextToBe(page, "#editorCommentsSidebarCount", "2");
+        }
       );
     });
   });

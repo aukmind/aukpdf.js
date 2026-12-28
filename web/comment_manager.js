@@ -331,34 +331,31 @@ class CommentSidebar extends Sidebar {
 
     const element = this.#idsToElements.get(id);
     if (!element) {
+      // The deletion of the comment has been undone.
+      this.addComment(annotation);
       return;
     }
     const prevAnnotation = this.#elementsToAnnotations.get(element);
-    let index = binarySearchFirstItem(
-      this.#annotations,
-      a => this.#sortComments(a, prevAnnotation) >= 0
-    );
-    if (index >= this.#annotations.length) {
-      return;
-    }
+    this.#elementsToAnnotations.set(element, annotation);
 
     this.#setDate(element.firstElementChild, modificationDate || creationDate);
     this.#setText(element.lastElementChild, richText, contentsObj);
 
-    this.#annotations.splice(index, 1);
-    index = binarySearchFirstItem(
+    this.#annotations.splice(this.#annotations.indexOf(prevAnnotation), 1);
+    element.remove();
+    this.#insertComment(annotation, element);
+  }
+
+  #insertComment(annotation, element) {
+    const index = binarySearchFirstItem(
       this.#annotations,
       a => this.#sortComments(a, annotation) >= 0
     );
     this.#annotations.splice(index, 0, annotation);
-    if (index >= this.#commentsList.children.length) {
-      this.#commentsList.append(element);
-    } else {
-      this.#commentsList.insertBefore(
-        element,
-        this.#commentsList.children[index]
-      );
-    }
+    this.#commentsList.insertBefore(
+      element,
+      this.#commentsList.children[index] ?? null
+    );
   }
 
   #removeComment(id) {
@@ -367,14 +364,7 @@ class CommentSidebar extends Sidebar {
       return;
     }
     const annotation = this.#elementsToAnnotations.get(element);
-    const index = binarySearchFirstItem(
-      this.#annotations,
-      a => this.#sortComments(a, annotation) >= 0
-    );
-    if (index >= this.#annotations.length) {
-      return;
-    }
-    this.#annotations.splice(index, 1);
+    this.#annotations.splice(this.#annotations.indexOf(annotation), 1);
     element.remove();
     this.#idsToElements.delete(id);
     this.#setCommentsCount();
@@ -417,19 +407,7 @@ class CommentSidebar extends Sidebar {
       this.#setCommentsCount();
       return;
     }
-    const index = binarySearchFirstItem(
-      this.#annotations,
-      a => this.#sortComments(a, annotation) >= 0
-    );
-    this.#annotations.splice(index, 0, annotation);
-    if (index >= this.#commentsList.children.length) {
-      this.#commentsList.append(commentItem);
-    } else {
-      this.#commentsList.insertBefore(
-        commentItem,
-        this.#commentsList.children[index]
-      );
-    }
+    this.#insertComment(annotation, commentItem);
     this.#setCommentsCount();
   }
 
@@ -596,7 +574,7 @@ class CommentSidebar extends Sidebar {
     const dateB = PDFDateString.toDateObject(
       b.modificationDate || b.creationDate
     );
-    if (dateA !== dateB) {
+    if (dateA?.valueOf() !== dateB?.valueOf()) {
       if (dateA !== null && dateB !== null) {
         return dateB - dateA;
       }
