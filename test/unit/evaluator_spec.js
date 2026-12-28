@@ -644,6 +644,36 @@ describe("evaluator", function () {
       expect(font1.loadedName).not.toEqual(font2.loadedName);
     });
 
+    it("should not alias fonts with different default metrics", function () {
+      const evaluator = createFontEvaluator();
+      const descriptor = makeDict({ Type: Name.get("FontDescriptor") });
+      const getHash = metrics =>
+        evaluator.preEvaluateFont(
+          makeDict({
+            Subtype: Name.get("Type0"),
+            Encoding: Name.get("Identity-H"),
+            DescendantFonts: [
+              makeDict({
+                Subtype: Name.get("CIDFontType2"),
+                FontDescriptor: descriptor,
+                ...metrics,
+              }),
+            ],
+          })
+        ).hash;
+      const hashes = [
+        {},
+        { DW: 1000 },
+        { DW: 500 },
+        { DW2: [880, -500] },
+        { W2: [1, [-500, 250, 880]] },
+        { W: [1, [500]] },
+        { W: [1, 500] },
+      ].map(getHash);
+      expect(new Set(hashes).size).toEqual(hashes.length);
+      expect(getHash({ DW: 500 })).toEqual(getHash({ DW: 500 }));
+    });
+
     it("should show text despite invalid font entries", async function () {
       const cidFont = (encoding, cidSystemInfo) =>
         buildPdfWithFont("BT /F1 10 Tf 20 20 Td <00410042> Tj ET", [

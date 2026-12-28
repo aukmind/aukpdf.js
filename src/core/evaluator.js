@@ -4108,23 +4108,16 @@ class PartialEvaluator {
       if (composite) {
         hash.update("compositeFont");
 
-        const compositeWidths = dict.get("W") || baseDict.get("W");
-        if (Array.isArray(compositeWidths)) {
-          const widthsBuf = [];
-          for (const entry of compositeWidths) {
-            if (typeof entry === "number" || entry instanceof Ref) {
-              widthsBuf.push(entry.toString());
-            } else if (Array.isArray(entry)) {
-              const subWidthsBuf = [];
-              for (const element of entry) {
-                if (typeof element === "number" || element instanceof Ref) {
-                  subWidthsBuf.push(element.toString());
-                }
-              }
-              widthsBuf.push(`[${subWidthsBuf.join()}]`);
-            }
+        const toHashString = value => {
+          if (Array.isArray(value)) {
+            return `[${value.map(toHashString).join()}]`;
           }
-          hash.update(widthsBuf.join());
+          return typeof value === "number" || value instanceof Ref
+            ? value.toString()
+            : "";
+        };
+        for (const key of ["W", "DW", "W2", "DW2"]) {
+          hash.update(key + toHashString(dict.get(key)));
         }
 
         const cidToGidMap =
