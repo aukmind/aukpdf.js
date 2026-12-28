@@ -364,6 +364,32 @@ describe("evaluator", function () {
     });
   });
 
+  describe("invalid content", function () {
+    const expectOnlyLineWidth = ({ fnArray, argsArray }) => {
+      expect(fnArray).toEqual([OPS.setLineWidth]);
+      expect(argsArray).toEqual([[7]]);
+    };
+
+    it("should close a form that includes itself", async function () {
+      const form = makeForm("/F Do 3 w");
+      form.dict.objId = "5R";
+      const { fnArray } = await runTolerantCheck("q /F Do Q 7 w", {
+        XObject: makeDict({ F: form }),
+      });
+      expect(fnArray).toEqual([
+        OPS.save,
+        OPS.paintFormXObjectBegin,
+        OPS.paintFormXObjectBegin,
+        OPS.paintFormXObjectEnd,
+        OPS.setLineWidth,
+        OPS.paintFormXObjectEnd,
+        OPS.restore,
+        OPS.setLineWidth,
+      ]);
+    });
+
+  });
+
   describe("thread control", function () {
     it("should abort operator list parsing", async function () {
       const stream = new StringStream("qqQQ");

@@ -457,9 +457,6 @@ class PartialEvaluator {
         resources
       );
     }
-    if (optionalContent !== undefined) {
-      operatorList.addOp(OPS.beginMarkedContentProps, ["OC", optionalContent]);
-    }
 
     let group = dict.get("Group");
     if (!(group instanceof Dict)) {
@@ -518,37 +515,45 @@ class PartialEvaluator {
       }
 
       newOpList = new CheckedOperatorList();
-    } else {
-      newOpList = operatorList;
+    }
+
+    if (optionalContent !== undefined) {
+      operatorList.addOp(OPS.beginMarkedContentProps, ["OC", optionalContent]);
+    }
+    if (!group) {
       operatorList.addOp(OPS.paintFormXObjectBegin, args);
     }
 
     if (matrix) {
       initialState.ctm = Util.transform(initialState.ctm, matrix);
     }
-    await this.getOperatorList({
-      stream: xobj,
-      task,
-      resources: localResources instanceof Dict ? localResources : resources,
-      operatorList: newOpList,
-      initialState,
-      prevRefs: seenRefs,
-    });
+    try {
+      await this.getOperatorList({
+        stream: xobj,
+        task,
+        resources: localResources instanceof Dict ? localResources : resources,
+        operatorList: newOpList,
+        initialState,
+        prevRefs: seenRefs,
+      });
 
-    if (group) {
-      groupOptions.needsIsolation = newOpList.needsIsolation || !!smask;
-      groupOptions.hasSoftMask = newOpList.hasSoftMask || !!smask;
-      operatorList.addOp(OPS.beginGroup, [groupOptions]);
-      operatorList.addOp(OPS.paintFormXObjectBegin, args);
-      operatorList.addOpList(newOpList);
-      operatorList.addOp(OPS.paintFormXObjectEnd, []);
-      operatorList.addOp(OPS.endGroup, [groupOptions]);
-    } else {
-      operatorList.addOp(OPS.paintFormXObjectEnd, []);
-    }
-
-    if (optionalContent !== undefined) {
-      operatorList.addOp(OPS.endMarkedContent, []);
+      if (group) {
+        groupOptions.needsIsolation = newOpList.needsIsolation || !!smask;
+        groupOptions.hasSoftMask = newOpList.hasSoftMask || !!smask;
+        operatorList.addOp(OPS.beginGroup, [groupOptions]);
+        operatorList.addOp(OPS.paintFormXObjectBegin, args);
+        operatorList.addOpList(newOpList);
+        operatorList.addOp(OPS.paintFormXObjectEnd, []);
+        operatorList.addOp(OPS.endGroup, [groupOptions]);
+      }
+    } finally {
+      // Also close a form that can't be parsed.
+      if (!group) {
+        operatorList.addOp(OPS.paintFormXObjectEnd, []);
+      }
+      if (optionalContent !== undefined) {
+        operatorList.addOp(OPS.endMarkedContent, []);
+      }
     }
   }
 
@@ -1926,10 +1931,8 @@ class PartialEvaluator {
                       localColorSpaceCache,
                       seenRefs
                     )
-                    .then(function () {
-                      stateManager.restore();
-                      resolveXObject();
-                    }, rejectXObject);
+                    .finally(() => stateManager.restore())
+                    .then(resolveXObject, rejectXObject);
                   return;
                 } else if (type.name === "Image") {
                   self
