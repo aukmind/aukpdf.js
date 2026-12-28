@@ -2605,6 +2605,8 @@ const PDFViewerApplication = {
           "noToolbar",
           !visible
         );
+        pdfViewer.update(); // The hash may just have changed the position.
+        eventBus.dispatch("resize", { source: this });
       },
       opts
     );

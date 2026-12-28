@@ -3733,6 +3733,24 @@ describe("PDF viewer", () => {
           const height = await getTop();
           expect(height).withContext(`In ${browserName}`).toBeGreaterThan(0);
 
+          // The page is made to fit in the new space.
+          const getPageHeight = async () =>
+            (await getRect(page, ".page")).height;
+          const pageHeight = await getPageHeight();
+          await setHash(page, "toolbar=0");
+          expect(await getPageHeight())
+            .withContext(`In ${browserName}`)
+            .toBeGreaterThan(pageHeight + height / 2);
+          await setHash(page, "toolbar=1");
+          expect(await getPageHeight())
+            .withContext(`In ${browserName}`)
+            .toBeCloseTo(pageHeight, 0);
+          await setHash(page, "page=3&toolbar=0");
+          expect(await page.evaluate(() => window.PDFViewerApplication.page))
+            .withContext(`In ${browserName}`)
+            .toEqual(3);
+          await setHash(page, "page=1&toolbar=1");
+
           await page.click("#viewsManagerToggleButton");
           await page.waitForSelector("#viewsManager:not([hidden])");
           await setHash(page, "navpanes=0");
