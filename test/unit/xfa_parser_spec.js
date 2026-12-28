@@ -513,6 +513,7 @@ describe("XFAParser", function () {
   <template xmlns="http://www.xfa.org/schema/xfa-template/3.3">${template}</template>
   ${packets}
 </xdp:xdp>`);
+    const FORM_NS = "http://www.xfa.org/schema/xfa-form/2.8/";
     const getDatasets = data =>
       `<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"><xfa:data>${data}</xfa:data></xfa:datasets>`;
     const getValue = (field, data) => {
@@ -521,6 +522,16 @@ describe("XFAParser", function () {
       ).bind();
       return searchNode(form, form, "r.a")[0][$text]();
     };
+
+    it("should not take the ids of the saved state for prototypes", function () {
+      const root = parse(
+        '<subform><field id="P" x="3in"/><field use="#P"/></subform>',
+        `<form xmlns="${FORM_NS}"><subform><field id="P" x="9in"/></subform></form>`
+      );
+      expect(root.template.subform.children[0].field.children[1].x).toEqual(
+        216
+      );
+    });
 
     it("should bind the data with a mixed content", function () {
       const field = '<field name="a"><value><text/></value></field>';
@@ -539,6 +550,19 @@ describe("XFAParser", function () {
           '<r><a xfa:dataNode="dataValue"><body xmlns="http://www.w3.org/1999/xhtml"><p>Hi</p></body></a></r>'
         )
       ).toEqual("Hi");
+    });
+
+    it("should only show the choices of the data", function () {
+      const root = parse(
+        '<subform name="r"><field name="a"><ui><choiceList/></ui><bindItems ref="$record.n[*]" labelRef="$" valueRef="$"/></field></subform>',
+        `${getDatasets("<r><n>n1</n></r>")}<form xmlns="${FORM_NS}"><subform name="r"><field name="a"><items><text>old</text></items></field></subform></form>`
+      );
+      const form = new Binder(root).bind();
+      const [field] = searchNode(form, form, "r.a");
+      expect(field.items.children.map(item => item[$text]())).toEqual([
+        "n1",
+        "n1",
+      ]);
     });
   });
 

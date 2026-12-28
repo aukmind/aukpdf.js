@@ -15,15 +15,18 @@
 
 import { $buildXFAObject, NamespaceIds } from "./namespaces.js";
 import {
+  $data,
   $getChildren,
   $getParent,
   $namespaceId,
   $nodeName,
   $onChildCheck,
+  $text,
   $uid,
 } from "./symbol_utils.js";
 import { ExclGroup, Field, TemplateNamespace } from "./template.js";
 import { SimpleDOMNode, SimpleXMLParser } from "../xml_parser.js";
+import { utf8StringToString } from "../../shared/util.js";
 import { XFAObject } from "./xfa_object.js";
 
 class Form extends XFAObject {
@@ -59,9 +62,41 @@ function createElement(nodeName, attributes, childNodes = []) {
 
 function parsePacket(packet) {
   const parser = new SimpleXMLParser({ hasAttributes: true });
-  // Keep the blank texts.
-  parser.onText = parser.onCdata;
-  return parser.parseFromString(packet.trim()).documentElement;
+  // Keep the blank texts, but not the ones around the root.
+  parser.onText = text => {
+    if (parser._stack.length > 0) {
+      parser.onCdata(text);
+    }
+  };
+  return parser.parseFromString(packet)?.documentElement;
+}
+
+function getLocalName({ nodeName }) {
+  return nodeName.slice(nodeName.indexOf(":") + 1);
+}
+
+/**
+ * Get the values of the fields bound to some data, for the choices made in the
+ * radio groups which have no data themselves.
+ * @param {XFAObject} node
+ * @param {Map} storage
+ * @returns {Array} The storage entries of the data.
+ */
+function getGroupChoices(node, storage) {
+  const entry =
+    node instanceof ExclGroup && !node[$data] && storage.get(node[$uid]);
+  if (!entry) {
+    return node[$getChildren]().flatMap(child =>
+      getGroupChoices(child, storage)
+    );
+  }
+  return node.field.children
+    .filter(field => field[$data])
+    .map(field => {
+      const items = field.items.children[0]?.[$getChildren]() ?? [];
+      const [on = "on", off = ""] = items.map(item => `${item[$text]()}`);
+      return [field[$data][$uid], { value: entry.value === on ? on : off }];
+    });
 }
 
 /**
@@ -73,6 +108,7 @@ function parsePacket(packet) {
  */
 function serializeForm(packet, form, storage) {
   let root = null;
+  let prefix = "";
 
   const getElement = node => {
     if (node === form) {
@@ -85,14 +121,14 @@ function serializeForm(packet, form, storage) {
     );
     const parent = getElement(formParent);
     const isSibling = child =>
-      child.nodeName === nodeName &&
+      getLocalName(child) === nodeName &&
       (child.attributes.find(attr => attr.name === "name")?.value ?? "") ===
         name;
     let elements = parent.childNodes.filter(isSibling);
     if (elements.length !== siblings.length) {
       // Their state can't be restored, see $restoreState.
       elements = siblings.map(() =>
-        createElement(nodeName, name ? { name } : {})
+        createElement(prefix + nodeName, name ? { name } : {})
       );
       parent.childNodes = parent.childNodes
         .filter(child => !isSibling(child))
@@ -113,18 +149,23 @@ function serializeForm(packet, form, storage) {
     if (value === undefined) {
       return;
     }
-    root ||= packet
-      ? parsePacket(packet)
-      : createElement("form", {
+    if (!root) {
+      root =
+        (packet && parsePacket(packet)) ||
+        createElement("form", {
           xmlns: "http://www.xfa.org/schema/xfa-form/2.8/",
         });
+      prefix = root.nodeName.slice(0, root.nodeName.indexOf(":") + 1);
+    }
     const { childNodes } = getElement(node);
-    const pos = childNodes.findIndex(child => child.nodeName === "value");
+    const pos = childNodes.findIndex(child => getLocalName(child) === "value");
     childNodes.splice(
       pos === -1 ? childNodes.length : pos,
       1,
-      createElement("value", { override: "1" }, [
-        createElement("text", {}, [new SimpleDOMNode("#text", `${value}`)]),
+      createElement(`${prefix}value`, { override: "1" }, [
+        createElement(`${prefix}text`, {}, [
+          new SimpleDOMNode("#text", `${value}`),
+        ]),
       ])
     );
   };
@@ -135,7 +176,7 @@ function serializeForm(packet, form, storage) {
   }
   const buffer = [];
   root.dump(buffer);
-  return buffer.join("");
+  return utf8StringToString(buffer.join(""));
 }
 
-export { FormNamespace, serializeForm };
+export { FormNamespace, getGroupChoices, serializeForm };

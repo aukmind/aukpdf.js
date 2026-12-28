@@ -18,6 +18,7 @@ import { Binder } from "../../src/core/xfa/bind.js";
 import { DataHandler } from "../../src/core/xfa/data.js";
 import { searchNode } from "../../src/core/xfa/som.js";
 import { serializeForm } from "../../src/core/xfa/form.js";
+import { XFAFactory } from "../../src/core/xfa/factory.js";
 import { XFAParser } from "../../src/core/xfa/parser.js";
 
 describe("Data serializer", function () {
@@ -172,6 +173,30 @@ describe("Data serializer", function () {
     });
   });
 
+  it("should save the choice of a radio group in the data of its fields", function () {
+    const field = (name, on) =>
+      `<field name="${name}"><ui><checkButton/></ui><items><integer>${on}</integer></items><value><text/></value></field>`;
+    const factory = new XFAFactory(
+      new Map([
+        [
+          "xdp:xdp",
+          `<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">
+  <template xmlns="http://www.xfa.org/schema/xfa-template/3.3">
+    <subform name="r" mergeMode="consumeData"><exclGroup>${field("a", 1)}${field("b", 2)}</exclGroup></subform>
+  </template>
+  <xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/">
+    <xfa:data><r><a>1</a><b/></r></xfa:data>
+  </xfa:datasets>
+</xdp:xdp>`,
+        ],
+      ])
+    );
+    const group = searchNode(factory.form, factory.form, "r.#exclGroup")[0];
+    expect(
+      factory.serializeData(new Map([[group[$uid], { value: "2" }]]))
+    ).toContain("<r><a/><b>2</b></r>");
+  });
+
   it("should find the values again when some groups are empty", function () {
     const parse = data => {
       const root = new XFAParser().parse(`
@@ -294,6 +319,35 @@ describe("Data serializer", function () {
       expect(save(form, { B: "2" })).toEqual(
         getForm('<value override="1"><text>2</text></value>')
       );
+    });
+
+    it("should be found again when the packet has a prefix", function () {
+      const getForm = value =>
+        `<xfa:form xmlns:xfa="http://www.xfa.org/schema/xfa-form/2.8/"><xfa:subform name="root"><xfa:field name="A">${value}</xfa:field></xfa:subform></xfa:form>`;
+      const form = save(getForm(""), { A: "1" });
+      expect(form).toEqual(
+        getForm('<xfa:value override="1"><xfa:text>1</xfa:text></xfa:value>')
+      );
+      expect(bind(form).getNode("A")[$text]()).toEqual("1");
+    });
+
+    it("should be saved whatever is around the form element", function () {
+      const form = `<form ${xmlns}/>`;
+      const expected = save(form, { A: "1" });
+      expect(expected).toContain("<text>1</text>");
+      for (const packet of [
+        `<?xml version="1.0"?>\n${form}`,
+        `<!--c-->\n${form}\n`,
+      ]) {
+        expect(save(packet, { A: "1" })).toEqual(expected);
+      }
+      expect(save("\n", { A: "1" })).toEqual(save(undefined, { A: "1" }));
+    });
+
+    it("should not change the names which aren't ASCII", function () {
+      expect(
+        save(`<form ${xmlns}><extras><é日>k</é日></extras></form>`, { A: "1" })
+      ).toContain("<\xC3\xA9\xE6\x97\xA5>k</\xC3\xA9\xE6\x97\xA5>");
     });
 
     it("should replace the instances which can't be restored", function () {

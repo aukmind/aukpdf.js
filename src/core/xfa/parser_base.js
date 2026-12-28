@@ -209,7 +209,8 @@ class XFAParserBase extends XMLParserBase {
 
   #appendNode(node) {
     node[$finalize]();
-    if (this._current[$onChild](node)) {
+    // The ids of the saved state are the ones of the template.
+    if (this._current[$onChild](node) && !this._isIn("form")) {
       node[$setId](this._ids);
     }
     node[$clean](this._builder);

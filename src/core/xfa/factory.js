@@ -14,10 +14,10 @@
  */
 
 import { $globalData, $toPages } from "./symbol_utils.js";
+import { getGroupChoices, serializeForm } from "./form.js";
 import { Binder } from "./bind.js";
 import { DataHandler } from "./data.js";
 import { FontFinder } from "./fonts.js";
-import { serializeForm } from "./form.js";
 import { stripQuotes } from "./utils.js";
 import { warn } from "../../shared/util.js";
 import { XFAParser } from "./parser.js";
@@ -117,7 +117,9 @@ class XFAFactory {
   }
 
   serializeData(storage) {
-    return this.dataHandler.serialize(storage);
+    return this.dataHandler.serialize(
+      new Map([...storage, ...getGroupChoices(this.form, storage)])
+    );
   }
 
   serializeForm(packet, storage) {

@@ -661,7 +661,12 @@ class XFAObject {
             (this[_parent][$nodeName] === "exclGroup" && this[_parent][$data]));
         const [savedContent] = savedNodes[0][_children];
         const content = siblings[0]?.[savedContent?.[$nodeName]];
-        if (isBound || !savedContent) {
+        const hasDataItems =
+          nodeName === "items" &&
+          this.bindItems?.children.some(
+            ({ ref, connection }) => ref && !connection
+          );
+        if (isBound || hasDataItems || !savedContent) {
           continue;
         }
         if (nodeName === "value" && content) {
