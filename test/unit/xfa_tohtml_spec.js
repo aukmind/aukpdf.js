@@ -1388,4 +1388,39 @@ describe("XFAFactory", function () {
     expect(letter.attributes.textContent).toEqual("Hello,\n\nBye");
     expect(empty.attributes.textContent).toBeUndefined();
   });
+
+  it("should show the fields embedded in a rich text", async () => {
+    const factory = createFactory(
+      `<pageSet>${createPageArea("a")}</pageSet>
+      <subform name="person" layout="tb">
+        <occur min="0" max="-1"/>
+        <field name="name" id="floating1" presence="hidden">
+          <ui><textEdit/></ui>
+        </field>
+        <field name="age" id="floating2" presence="hidden">
+          <ui><numericEdit/></ui>
+        </field>
+        <draw w="400pt" minH="10pt">
+          <value><exData contentType="text/html">
+            <body xmlns="http://www.w3.org/1999/xhtml" xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"><p>Hi <span xfa:embedType="uri" xfa:embedMode="raw" xfa:embed="#floating1"/> (<span xfa:embed="#floating2"/><span xfa:embed="#unknown"/>)</p></body>
+          </exData></value>
+        </draw>
+      </subform>`,
+      {
+        data: `<root>
+          <person><name>Bruce</name><age>42.000</age></person>
+          <person><name>Alice</name><age>7</age></person>
+        </root>`,
+      }
+    );
+
+    const pages = await factory._createPagesHelper();
+    const getText = ({ value = "", children = [] }) =>
+      value + children.map(getText).join("");
+    expect(
+      [0, 1].map(nth =>
+        getText(searchHtmlNode(pages, "name", "p", false, [nth]))
+      )
+    ).toEqual(["Hi Bruce (42)", "Hi Alice (7)"]);
+  });
 });

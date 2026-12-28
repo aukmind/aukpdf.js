@@ -23,6 +23,7 @@ import {
   $getParent,
   $globalData,
   $nodeName,
+  $nsAttributes,
   $onText,
   $pushGlyphs,
   $text,
@@ -521,6 +522,12 @@ class P extends XhtmlObject {
 class Span extends XhtmlObject {
   constructor(attributes) {
     super(attributes, "span");
+    const xfa = attributes[$nsAttributes]?.xfa;
+    // The id of the field to show here (a SOM expression isn't supported).
+    this.embed =
+      xfa?.embedType !== "som" && xfa?.embed?.startsWith("#")
+        ? xfa.embed.slice(1)
+        : "";
   }
 }
 

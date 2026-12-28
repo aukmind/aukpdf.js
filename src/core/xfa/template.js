@@ -6650,6 +6650,7 @@ class TemplateNamespace {
 
 export {
   BindItems,
+  ExData,
   Field,
   Items,
   SetProperty,

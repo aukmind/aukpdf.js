@@ -38,7 +38,14 @@ import {
   $setValue,
   $text,
 } from "./symbol_utils.js";
-import { BindItems, Field, Items, SetProperty, Text } from "./template.js";
+import {
+  BindItems,
+  ExData,
+  Field,
+  Items,
+  SetProperty,
+  Text,
+} from "./template.js";
 import { createDataNode, searchNode } from "./som.js";
 import { XFAAttribute, XFAObjectArray, XmlObject } from "./xfa_object.js";
 import { NamespaceIds } from "./namespaces.js";
@@ -50,6 +57,10 @@ function createText(content) {
   const node = new Text({});
   node[$content] = content;
   return node;
+}
+
+function getEmbeddings(node) {
+  return node.embed ? [node] : node[$getChildren]().flatMap(getEmbeddings);
 }
 
 class Binder {
@@ -72,7 +83,47 @@ class Binder {
 
   bind() {
     this._bindElement(this.form, this.data);
+    this._embedFields();
     return this.form;
+  }
+
+  /**
+   * Put the values of the floating fields in the rich texts which embed them.
+   */
+  _embedFields() {
+    const fields = [];
+    const richTexts = [];
+    const walk = node => {
+      if (node instanceof Field && node.id) {
+        fields.push(node);
+      } else if (node instanceof ExData && node[$content]?.isXFAObject) {
+        richTexts.push(node);
+      }
+      node[$getChildren]().forEach(walk);
+    };
+    walk(this.form);
+
+    for (const exData of richTexts) {
+      if (!getEmbeddings(exData[$content]).length) {
+        continue;
+      }
+      // The content is shared by all the occurrences of a subform.
+      exData[$content] = exData[$content][$clone]();
+      for (const span of getEmbeddings(exData[$content])) {
+        const candidates = fields.filter(({ id }) => id === span.embed);
+        // Take the field which is in the same occurrence, if any.
+        let parent = exData;
+        let field;
+        while (candidates.length > 0 && !field) {
+          parent = parent[$getParent]();
+          field = candidates.find(node => node[$isDescendent](parent));
+        }
+        const value = field?.value?.[$text]() || "";
+        span[$content] = field?.ui?.numericEdit
+          ? (parseFloat(value) || value).toString()
+          : value;
+      }
+    }
   }
 
   getData() {

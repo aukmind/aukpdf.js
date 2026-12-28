@@ -821,6 +821,16 @@ class XmlObject extends XFAObject {
     this[$consumed] = false;
   }
 
+  [$clone]() {
+    const clone = Object.create(Object.getPrototypeOf(this));
+    Object.assign(clone, this);
+    clone[_children] = [];
+    for (const child of this[_children]) {
+      clone[$appendChild](child[$clone]());
+    }
+    return clone;
+  }
+
   [$toString](buf) {
     const tagName = this[$nodeName];
     if (tagName === "#text") {
