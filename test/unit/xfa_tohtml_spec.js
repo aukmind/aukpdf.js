@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+import { convertTiffToBmp } from "../../src/core/xfa/tiff.js";
 import { isNodeJS } from "../../src/shared/util.js";
 import { PDFLinkService } from "../../web/pdf_link_service.js";
 import { XFAFactory } from "../../src/core/xfa/factory.js";
@@ -1685,5 +1686,76 @@ describe("XFAFactory", function () {
     );
 
     expect(await getValues(factory)).toEqual("1 2 2");
+  });
+
+  it("should convert the TIFF images", () => {
+    // A little-endian file with one row per strip.
+    const createTiff = (tags, ...strips) => {
+      const start = 200;
+      tags = { ...tags, 257: strips.length, 278: 1 };
+      const entries = Object.entries(tags);
+      const bytes = new Uint8Array(start + strips.flat().length);
+      const view = new DataView(bytes.buffer);
+      view.setUint32(0, 0x49492a00);
+      view.setUint32(4, 8, true);
+      view.setUint16(8, entries.length + 1, true);
+      let pos = 10;
+      const addTag = (tag, type, count, value) => {
+        view.setUint16(pos, tag, true);
+        view.setUint16(pos + 2, type, true);
+        view.setUint32(pos + 4, count, true);
+        view.setUint32(pos + 8, value, true);
+        pos += 12;
+      };
+      for (const [tag, value] of entries) {
+        addTag(+tag, 3, 1, value);
+      }
+      addTag(273, 4, strips.length, strips.length > 1 ? 180 : start);
+      let offset = start;
+      for (const [i, strip] of strips.entries()) {
+        view.setUint32(180 + 4 * i, offset, true);
+        bytes.set(strip, offset);
+        offset += strip.length;
+      }
+      return bytes;
+    };
+    const getRows = tiff => {
+      const bmp = convertTiffToBmp(tiff);
+      const view = new DataView(bmp.buffer);
+      const width = view.getInt32(18, true);
+      return Array.from({ length: -view.getInt32(22, true) }, (_, y) =>
+        Array.from(
+          bmp.subarray(54 + y * ((width * 3 + 3) & ~3)).slice(0, width * 3)
+        )
+      );
+    };
+
+    const [W, B] = [
+      [255, 255, 255],
+      [0, 0, 0],
+    ];
+    // Black and white.
+    expect(
+      getRows(createTiff({ 256: 9, 262: 0 }, [0x40, 0x80], [0, 0]))
+    ).toEqual([
+      [W, B, W, W, W, W, W, W, B].flat(),
+      [W, W, W, W, W, W, W, W, W].flat(),
+    ]);
+    // Gray, PackBits.
+    expect(
+      getRows(createTiff({ 256: 3, 258: 8, 259: 32773, 262: 1 }, [254, 7]))
+    ).toEqual([[7, 7, 7, 7, 7, 7, 7, 7, 7]]);
+    // RGB, LZW with a predictor: 256, 1, 2, 3, 1, 1, 1, 257 on 9 bits each.
+    const codes = [256, 1, 2, 3, 1, 1, 1, 257]
+      .map(code => code.toString(2).padStart(9, "0"))
+      .join("");
+    const lzw = codes.match(/.{8}/g).map(byte => parseInt(byte, 2));
+    expect(
+      getRows(
+        createTiff({ 256: 2, 258: 8, 259: 5, 262: 2, 277: 3, 317: 2 }, lzw)
+      )
+    ).toEqual([[3, 2, 1, 4, 3, 2]]);
+    // JPEG compression.
+    expect(convertTiffToBmp(createTiff({ 256: 1, 259: 7 }, [0]))).toBeNull();
   });
 });

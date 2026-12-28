@@ -104,6 +104,7 @@ import {
   HTMLResult,
 } from "./utils.js";
 import { SVG_NS, Util, warn } from "../../shared/util.js";
+import { convertTiffToBmp } from "./tiff.js";
 import { getMetrics } from "./fonts.js";
 import { recoverJsURL } from "../core_utils.js";
 import { searchNode } from "./som.js";
@@ -3572,8 +3573,19 @@ class Image extends StringObject {
       }
     }
 
-    // TODO: Firefox doesn't support natively tiff (and tif) format.
-    const blob = new Blob([buffer], { type: this.contentType });
+    let type = this.contentType;
+    if (/^image\/tiff?$/i.test(type)) {
+      try {
+        const bmp = convertTiffToBmp(buffer);
+        if (bmp) {
+          buffer = bmp;
+          type = "image/bmp";
+        }
+      } catch (ex) {
+        warn(`XFA - Invalid TIFF image: "${ex}".`);
+      }
+    }
+    const blob = new Blob([buffer], { type });
     let style;
     switch (this.aspect) {
       case "fit":
