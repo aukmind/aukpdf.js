@@ -75,9 +75,9 @@ class CFFFont {
 
       const charCodeToGlyphId = new Map();
       let charCode, glyphId;
-      if (cff.isCIDFont) {
+      if (cff.isCIDFont && !cff.charset.predefined) {
         // If the font is actually a CID font then we should use the charset
-        // to map CIDs to GIDs.
+        // to map CIDs to GIDs. The predefined ones only have glyph names.
         for (glyphId = 0; glyphId < charsets.length; glyphId++) {
           const cid = charsets[glyphId];
           charCode = cMap.charCodeOf(cid);
@@ -95,8 +95,7 @@ class CFFFont {
           charCodeToGlyphId.set(charCode, glyphId);
         }
       } else {
-        // If it is NOT actually a CID font then CIDs should be mapped
-        // directly to GIDs.
+        // Otherwise CIDs should be mapped directly to GIDs.
         for (glyphId = 0; glyphId < cff.charStrings.count; glyphId++) {
           charCode = cMap.charCodeOf(glyphId);
           charCodeToGlyphId.set(charCode, glyphId);

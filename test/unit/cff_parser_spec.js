@@ -24,7 +24,9 @@ import {
   CFFTopDict,
 } from "../../src/core/cff_parser.js";
 import { DefaultFileReaderFactory, TEST_PDFS_PATH } from "./test_utils.js";
+import { CFFFont } from "../../src/core/cff_font.js";
 import { FormatError } from "../../src/shared/util.js";
+import { IdentityCMap } from "../../src/core/cmap.js";
 import { PDFDocument } from "../../src/core/document.js";
 import { Ref } from "../../src/core/primitives.js";
 import { SEAC_ANALYSIS_ENABLED } from "../../src/core/fonts_utils.js";
@@ -899,6 +901,30 @@ describe("CFFParser", function () {
   it("parses predefined charsets", function () {
     const charset = parser.parseCharsets(0, 0, null, true);
     expect(charset.predefined).toBeTrue();
+  });
+
+  it("maps the CIDs to the glyphs of a CID font without a charset", function () {
+    cff.isCIDFont = true;
+    cff.topDict.setByName("ROS", [0, 0, 0]);
+    cff.topDict.setByName("FDSelect", 0);
+    cff.topDict.setByName("FDArray", 0);
+    const fdDict = new CFFTopDict(cff.strings);
+    fdDict.setByName("Private", [0, 0]);
+    fdDict.privateDict = new CFFPrivateDict(cff.strings);
+    cff.fdArray = [fdDict];
+    cff.fdSelect = new CFFFDSelect(0, [0, 0]);
+    const data = new CFFCompiler(cff).compile();
+    // Reset the offset, a 32-bit integer before the charset operator (15).
+    const pos = data.findIndex((v, i) => v === 29 && data[i + 5] === 15);
+    data.fill(0, pos + 1, pos + 5);
+
+    const font = new CFFFont(new Stream(data), {
+      composite: true,
+      cMap: new IdentityCMap(false, 2),
+    });
+    const mapping = font.getGlyphMapping();
+    expect(mapping.get(0)).toEqual(0);
+    expect(mapping.get(1)).toEqual(1);
   });
 
   it("parses charset format 0", function () {
