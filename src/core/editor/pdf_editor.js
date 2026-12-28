@@ -2375,6 +2375,13 @@ class PDFEditor {
     } = this.currentDocument;
     const daToFix = [];
     const drToFix = [];
+    const getParentRef = data => {
+      if (!data.parentRef) {
+        data.parentRef = this.newRef;
+        oldRefMapping.put(data.oldParentRef, data.parentRef);
+      }
+      return data.parentRef;
+    };
 
     while (stack.length > 0) {
       const data = stack.at(-1);
@@ -2397,10 +2404,8 @@ class PDFEditor {
 
         if (stack.length > 0) {
           const lastData = stack.at(-1);
-          if (!lastData.parentRef && lastData.oldParentRef) {
-            const parentRef = (lastData.parentRef = this.newRef);
-            parentDict.set("Parent", parentRef);
-            oldRefMapping.put(lastData.oldParentRef, parentRef);
+          if (lastData.oldParentRef) {
+            parentDict.set("Parent", getParentRef(lastData));
           }
           lastData.newKids.push(data.parentRef);
         }
@@ -2441,13 +2446,9 @@ class PDFEditor {
         continue;
       }
       newKids.push(newRef);
-      if (!data.parentRef && data.oldParentRef) {
-        data.parentRef = this.newRef;
-        oldRefMapping.put(data.oldParentRef, data.parentRef);
-      }
       const newKid = this.xref[newRef.num];
-      if (data.parentRef) {
-        newKid.set("Parent", data.parentRef);
+      if (data.oldParentRef) {
+        newKid.set("Parent", getParentRef(data));
       }
       if (acroFormDefaultAppearance && !newKid.has("DA")) {
         // Fix the DA later since we need to have all the fields tree.

@@ -13821,6 +13821,57 @@ small scripts as well as for`);
   });
 
   describe("PDF page editing", function () {
+    const buildPdf = bodies =>
+      assemblePdf(bodies.map((body, i) => `${i + 1} 0 obj\n${body}\nendobj\n`));
+
+    async function extract(
+      data,
+      pageInfos = [{ document: null }],
+      storageEntries = []
+    ) {
+      const loadingTask = getDocument({ data: data.slice() });
+      const pdfDoc = await loadingTask.promise;
+      for (const [key, value] of storageEntries) {
+        pdfDoc.annotationStorage.setValue(key, value);
+      }
+      const extracted = await pdfDoc.extractPages(pageInfos);
+      await loadingTask.destroy();
+      expect(extracted).not.toBeNull();
+      return extracted;
+    }
+
+    // Object streams are compressed: get the contents of all the streams.
+    async function countInflated(data, marker) {
+      const parts = bytesToString(data).split(">> stream\n");
+      let count = 0;
+      for (let i = 1; i < parts.length; i++) {
+        const dict = parts[i - 1].slice(parts[i - 1].lastIndexOf(" obj\n"));
+        if (dict.includes("/FlateDecode")) {
+          const [stream] = parts[i].split("\nendstream");
+          const inflated = new Blob([stringToBytes(stream)])
+            .stream()
+            .pipeThrough(new DecompressionStream("deflate"));
+          const bytes = await new Response(inflated).bytes();
+          count += countMarker(bytes, marker);
+        }
+      }
+      return count + countMarker(data, marker);
+    }
+
+    async function inspect(data, callback) {
+      const loadingTask = getDocument({ data: data.slice() });
+      try {
+        return await callback(await loadingTask.promise);
+      } finally {
+        await loadingTask.destroy();
+      }
+    }
+
+    const getAnnotationsOf = (data, pageNumber = 1) =>
+      inspect(data, async pdfDoc =>
+        (await pdfDoc.getPage(pageNumber)).getAnnotations()
+      );
+
     const getPageRefs = async pdfDoc => {
       const refs = [];
       for (let i = 1; i <= pdfDoc.numPages; i++) {
@@ -16272,6 +16323,31 @@ small scripts as well as for`);
     });
 
     describe("AcroForm", function () {
+      it("keeps the full name and the type of nested fields", async function () {
+        const data = await extract(
+          buildPdf([
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] " +
+              "/Annots [7 0 R 8 0 R] >>",
+            "<< /FT /Tx /T (root) /Kids [5 0 R 6 0 R] >>",
+            "<< /T (a) /Parent 4 0 R /Kids [7 0 R] >>",
+            "<< /T (b) /Parent 4 0 R /Kids [8 0 R] >>",
+            "<< /Type /Annot /Subtype /Widget /T (x) /Parent 5 0 R " +
+              "/Rect [0 0 20 10] >>",
+            "<< /Type /Annot /Subtype /Widget /T (y) /Parent 6 0 R " +
+              "/Rect [0 20 20 30] >>",
+          ])
+        );
+        const annotations = await getAnnotationsOf(data);
+        expect(
+          annotations.map(({ fieldName, fieldType }) => [fieldName, fieldType])
+        ).toEqual([
+          ["root.a.x", "Tx"],
+          ["root.b.y", "Tx"],
+        ]);
+      });
+
       const buildTextFieldPdf = (
         fieldName,
         fontKey = "Helv",
