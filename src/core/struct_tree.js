@@ -50,6 +50,19 @@ const StructElementType = {
   ELEMENT: 5,
 };
 
+// Ignore the unreadable objects, to keep the rest of the tree.
+function fetchIfReadable(xref, obj) {
+  try {
+    return xref.fetchIfRef(obj);
+  } catch (ex) {
+    if (ex instanceof MissingDataException) {
+      throw ex;
+    }
+    warn(`StructTree: ignoring "${obj}": "${ex}".`);
+    return null;
+  }
+}
+
 class StructTreeRoot {
   kidRefToPosition = undefined;
 
@@ -196,9 +209,9 @@ class StructTreeRoot {
         visited.add(dict);
 
         const elementPageRef = dict.getRaw("Pg");
-        const kids = dict.get("K");
+        const kids = fetchIfReadable(this.xref, dict.getRaw("K"));
         for (let kid of Array.isArray(kids) ? kids : [kids]) {
-          kid = this.xref.fetchIfRef(kid);
+          kid = fetchIfReadable(this.xref, kid);
           let contentPageRef = elementPageRef;
           if (kid instanceof Dict) {
             const type = kid.get("Type");
@@ -228,7 +241,7 @@ class StructTreeRoot {
 
       const kids = this.dict.get("K");
       for (const kid of Array.isArray(kids) ? kids : [kids]) {
-        walk(this.xref.fetchIfRef(kid), 0);
+        walk(fetchIfReadable(this.xref, kid), 0);
       }
       this.#elementsByPage = elementsByPage;
     }
@@ -907,10 +920,13 @@ class StructElementNode {
     if (objRef instanceof Ref) {
       pageObjId = objRef.toString();
     }
-    const kids = this.dict.get("K");
+    const kids = fetchIfReadable(this.xref, this.dict.getRaw("K"));
     if (Array.isArray(kids)) {
       for (const kid of kids) {
-        const element = this.parseKid(pageObjId, this.xref.fetchIfRef(kid));
+        const element = this.parseKid(
+          pageObjId,
+          fetchIfReadable(this.xref, kid)
+        );
         if (element) {
           this.kids.push(element);
         }
@@ -1082,7 +1098,7 @@ class StructTreePage {
         for (const ref of parentArray) {
           if (ref instanceof Ref) {
             this.addNode(
-              this.xref.fetch(ref),
+              fetchIfReadable(this.xref, ref),
               map,
               0,
               /* mustHavePageContent = */ contentId !== id
@@ -1097,11 +1113,8 @@ class StructTreePage {
       return;
     }
     for (const [elemId, type, objId] of ids) {
-      const obj = parentTree.get(elemId);
-      if (!obj) {
-        continue;
-      }
-      const elem = this.addNode(this.xref.fetchIfRef(obj), map);
+      const obj = fetchIfReadable(this.xref, parentTree.getRaw(elemId));
+      const elem = this.addNode(obj, map);
       if (!elem || !objId) {
         continue;
       }
@@ -1161,7 +1174,7 @@ class StructTreePage {
       }
     }
 
-    const parent = dict.get("P");
+    const parent = fetchIfReadable(this.xref, dict.getRaw("P"));
 
     if (
       !(parent instanceof Dict) ||

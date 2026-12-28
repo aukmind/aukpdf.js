@@ -17,6 +17,7 @@ import { AnnotationEditorType, bytesToString } from "../../src/shared/util.js";
 import {
   assemblePdf,
   buildGetDocumentParams,
+  buildSinglePagePdf,
   streamObject,
 } from "./test_utils.js";
 import { getDocument } from "../../src/display/api.js";
@@ -615,6 +616,43 @@ describe("struct tree", function () {
     );
     expect(bytesToString(data)).toMatch(/\n\[\d+ 0 R\]\nendobj/);
     expect(await getAlts(data)).toEqual([["Note", "A note"]]);
+  });
+
+  it("ignores the unreadable elements of the structure tree", async function () {
+    // 11 1 R has the wrong generation, so fetching it throws.
+    const parentTrees = {
+      "ParentTree entry": "/ParentTree << /Nums [0 [8 0 R 11 1 R] 1 9 0 R] >>",
+      "annotation entry": "/ParentTree << /Nums [0 [8 0 R 9 0 R] 1 11 1 R] >>",
+      "no ParentTree": "",
+    };
+    for (const [name, parentTree] of Object.entries(parentTrees)) {
+      const tree = await getTree(
+        buildSinglePagePdf(
+          "/MediaBox [0 0 200 200] /StructParents 0 /Annots [6 0 R]",
+          [
+            "<< >>",
+            "<< >>",
+            "<< /Type /Annot /Subtype /Stamp /Rect [10 10 20 20] " +
+              "/StructParent 1 >>",
+            `<< /Type /StructTreeRoot /K [11 1 R 8 0 R 9 0 R] ${parentTree} >>`,
+            "<< /Type /StructElem /S /P /P 7 0 R /Pg 3 0 R /K [11 1 R 0] >>",
+            "<< /Type /StructElem /S /P /P 7 0 R /Pg 3 0 R /K 1 >>",
+            "<< >>",
+            "<< >>",
+          ],
+          "/StructTreeRoot 7 0 R"
+        )
+      );
+      expect(tree)
+        .withContext(name)
+        .toEqual({
+          role: "Root",
+          children: [
+            { role: "P", children: [{ type: "content", id: "p3R_mc0" }] },
+            { role: "P", children: [{ type: "content", id: "p3R_mc1" }] },
+          ],
+        });
+    }
   });
 
   it("parses form-local MCIDs with shared resources", async function () {
