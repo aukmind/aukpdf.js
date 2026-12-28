@@ -28,11 +28,10 @@ class SingleIntersector {
 
   #text = [];
 
-  #extraChars = [];
+  // The space or line break since the last glyph.
+  #extraChar = "";
 
   #lastIntersectingQuadIndex = -1;
-
-  #canTakeExtraChars = false;
 
   constructor(annotation) {
     this.#annotation = annotation;
@@ -103,34 +102,20 @@ class SingleIntersector {
 
   addGlyph(x, y, glyph) {
     if (!this.#intersects(x, y)) {
-      this.disableExtraChars();
       return false;
     }
 
-    if (this.#extraChars.length > 0) {
-      for (const char of this.#extraChars) {
-        this.#text.push(char);
-      }
-      this.#extraChars.length = 0;
-    }
-    this.#text.push(glyph);
-    this.#canTakeExtraChars = true;
+    this.#text.push(this.#extraChar, glyph);
+    this.#extraChar = "";
 
     return true;
   }
 
   addExtraChar(char) {
-    if (this.#canTakeExtraChars) {
-      this.#extraChars.push(char);
+    // A line break wins over a space.
+    if (this.#text.length > 0 && this.#extraChar !== "\n") {
+      this.#extraChar = char;
     }
-  }
-
-  disableExtraChars() {
-    if (!this.#canTakeExtraChars) {
-      return;
-    }
-    this.#canTakeExtraChars = false;
-    this.#extraChars.length = 0;
   }
 
   setText() {

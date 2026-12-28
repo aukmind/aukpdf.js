@@ -14986,6 +14986,29 @@ small scripts as well as for`);
       await loadingTask.destroy();
     });
 
+    it("should not collect the spaces of the text outside of a highlight", async function () {
+      const loadingTask = getDocument({
+        data: buildTextPdf(
+          `BT /F1 10 Tf 50 150 Td (in the box) Tj
+            80 0 Td (one two three four) Tj -80 -20 Td (next line) Tj ET`,
+          {
+            pageEntries: "/Annots [6 0 R 7 0 R]",
+            objects: [
+              buildHighlightAnnotation([45, 120, 115, 165]),
+              // Whether another one covers the text outside doesn't matter.
+              buildHighlightAnnotation([45, 120, 125, 165]),
+              buildHighlightAnnotation([125, 140, 220, 165]),
+            ],
+          }
+        ),
+      });
+      const page = await (await loadingTask.promise).getPage(1);
+      for (const { overlaidText } of await page.getAnnotations()) {
+        expect(overlaidText).toEqual("in the box\nnext line");
+      }
+      await loadingTask.destroy();
+    });
+
     async function expectHighlightedActualText(
       text,
       operators,
