@@ -659,19 +659,40 @@ class PDFViewer {
    */
   set pageColors(pageColors) {
     this.#pageColors = pageColors;
-    if (!this.pdfDocument) {
-      return;
-    }
-    const { style } = this.viewer;
-    if (pageColors?.background) {
-      style.setProperty("--page-bg-color", pageColors.background);
-    } else {
-      style.removeProperty("--page-bg-color");
-    }
+    this.#updateColorProperties();
     for (const pageView of this._pages) {
       pageView.pageColors = pageColors;
     }
     this.refresh();
+  }
+
+  #updateColorProperties() {
+    const { background, foreground } = this.#pageColors || {};
+    const filterFactory =
+      foreground === "CanvasText" || background === "Canvas"
+        ? this.pdfDocument?.filterFactory
+        : null;
+    const properties = {
+      "--page-bg-color": background,
+      "--hcm-highlight-filter": filterFactory?.addHighlightHCMFilter(
+        "highlight",
+        "CanvasText",
+        "Canvas",
+        "HighlightText",
+        "Highlight"
+      ),
+      "--hcm-highlight-selected-filter": filterFactory?.addHighlightHCMFilter(
+        "highlight_selected",
+        "CanvasText",
+        "Canvas",
+        "HighlightText",
+        "ButtonText"
+      ),
+    };
+    for (const [name, value] of Object.entries(properties)) {
+      // An empty value removes the property.
+      this.viewer.style.setProperty(name, value || "");
+    }
   }
 
   /**
@@ -1116,33 +1137,8 @@ class PDFViewer {
         viewer.style.setProperty("--scale-factor", viewport.scale);
 
         const { pageColors } = this;
-        if (pageColors?.background) {
-          viewer.style.setProperty("--page-bg-color", pageColors.background);
-        }
-        if (
-          pageColors?.foreground === "CanvasText" ||
-          pageColors?.background === "Canvas"
-        ) {
-          viewer.style.setProperty(
-            "--hcm-highlight-filter",
-            pdfDocument.filterFactory.addHighlightHCMFilter(
-              "highlight",
-              "CanvasText",
-              "Canvas",
-              "HighlightText",
-              "Highlight"
-            )
-          );
-          viewer.style.setProperty(
-            "--hcm-highlight-selected-filter",
-            pdfDocument.filterFactory.addHighlightHCMFilter(
-              "highlight_selected",
-              "CanvasText",
-              "Canvas",
-              "HighlightText",
-              "ButtonText"
-            )
-          );
+        if (pageColors) {
+          this.#updateColorProperties();
         }
 
         for (let pageNum = 1; pageNum <= pagesCount; ++pageNum) {

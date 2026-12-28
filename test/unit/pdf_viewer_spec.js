@@ -335,6 +335,42 @@ describe("PDFViewer", function () {
       expect(viewer.pagesCount).toEqual(0);
     });
 
+    it("redraws a page with a limited canvas when its colors change", async function () {
+      const { eventBus } = await openViewer({
+        options: { maxCanvasPixels: 10000 },
+        scale: 4,
+      });
+      await viewer.onePageRendered;
+      const pageView = viewer.getPageView(0);
+
+      const rendered = [];
+      const waitForPage = () =>
+        new Promise(resolve => {
+          const listener = evt => {
+            if (evt.source === pageView) {
+              eventBus.off("pagerendered", listener);
+              rendered.push(evt.cssTransform);
+              resolve();
+            }
+          };
+          eventBus.on("pagerendered", listener);
+        });
+
+      let promise = waitForPage();
+      viewer.currentScale = 5;
+      await promise;
+
+      promise = waitForPage();
+      viewer.pageColors = DARK;
+      await promise;
+
+      promise = waitForPage();
+      viewer.optionalContentConfigPromise =
+        viewer.pdfDocument.getOptionalContentConfig();
+      await promise;
+      expect(rendered).toEqual([true, false, false]);
+    });
+
     it("renumbers the detail view of a page", async function () {
       await openViewer({ options: { maxCanvasPixels: 10000 }, scale: 4 });
       const pageView = viewer.getPageView(2);
@@ -343,6 +379,25 @@ describe("PDFViewer", function () {
       edit("delete", [1]);
       expect(detailView.id).toEqual(2);
       expect(detailView.renderingId).toEqual("detail2");
+    });
+
+    it("updates the color properties with the page colors", async function () {
+      await openViewer({ options: { pageColors: DARK } });
+      const { style } = viewer.viewer;
+      const filter = "--hcm-highlight-filter";
+      const background = "--page-bg-color";
+      await viewer.onePageRendered;
+      expect(style.getPropertyValue(background)).toEqual(DARK.background);
+
+      viewer.pageColors = { background: "Canvas", foreground: "CanvasText" };
+      expect(style.getPropertyValue(filter)).toContain("url");
+      viewer.pageColors = null;
+      expect(style.getPropertyValue(filter)).toEqual("");
+
+      viewer.pageColors = DARK;
+      viewer.setDocument(null);
+      viewer.pageColors = null;
+      expect(style.getPropertyValue(background)).toEqual("");
     });
   });
 

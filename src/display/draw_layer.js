@@ -204,7 +204,8 @@ class DrawLayer {
   #filterFactory = null;
 
   /** @type {object | null} */
-  #pageColors = null;
+  /** @private */
+  _pageColors = null;
 
   /** @type {MutationObserver | null} */
   #textLayerObserver = null;
@@ -245,7 +246,7 @@ class DrawLayer {
   }) {
     this.pageIndex = pageIndex;
     this.#filterFactory = filterFactory;
-    this.#pageColors = pageColors;
+    this._pageColors = pageColors;
     if (textLayer) {
       const previous = DrawLayer.#textLayers.get(textLayer);
       if (previous) {
@@ -623,7 +624,7 @@ class DrawLayer {
         // Filtered copies of the page canvases, so that changing the clip path
         // only repaints the selection (bug 2051662).
         const filter =
-          drawLayer.#filterFactory?.getSelectionFilter(drawLayer.#pageColors) ??
+          drawLayer.#filterFactory?.getSelectionFilter(drawLayer._pageColors) ??
           "none";
         const copies = filter === "none" ? null : new Map();
         // Until the observer reports it, guess the visibility from the window.

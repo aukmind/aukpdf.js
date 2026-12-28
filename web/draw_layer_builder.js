@@ -74,6 +74,14 @@ class DrawLayerBuilder {
     this.#drawLayer?.setParent(parent);
   }
 
+  /** @private */
+  _updatePageColors(pageColors) {
+    this.pageColors = pageColors;
+    if (this.#drawLayer) {
+      this.#drawLayer._pageColors = pageColors;
+    }
+  }
+
   /**
    * @param {HTMLCanvasElement | null} [updatedCanvas]
    *   Canvas whose pixels have changed.

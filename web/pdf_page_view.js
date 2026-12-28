@@ -133,6 +133,10 @@ class PDFPageView extends BasePDFPageView {
 
   #commentManager = null;
 
+  #drawnColors = null;
+
+  #drawnOptionalContent = null;
+
   #enableAutoLinking = true;
 
   #hasRestrictedScaling = false;
@@ -785,7 +789,10 @@ class PDFPageView extends BasePDFPageView {
 
     if (this.canvas) {
       const onlyCssZoom =
-        this.#hasRestrictedScaling && this.#needsRestrictedScaling;
+        this.#hasRestrictedScaling &&
+        this.#needsRestrictedScaling &&
+        this.#drawnColors === this.pageColors &&
+        this.#drawnOptionalContent === this._optionalContentConfigPromise;
       const postponeDrawing = drawingDelay >= 0 && drawingDelay < 1000;
 
       if (postponeDrawing || onlyCssZoom) {
@@ -1128,6 +1135,8 @@ class PDFPageView extends BasePDFPageView {
     canvas.setAttribute("role", "presentation");
 
     this.#hasRestrictedScaling = this.#needsRestrictedScaling;
+    this.#drawnColors = this.pageColors;
+    this.#drawnOptionalContent = this._optionalContentConfigPromise;
     canvas.width = floorToDivide(
       calcRound(width * outputScale.sx),
       this.#sfx[0]
@@ -1200,6 +1209,7 @@ class PDFPageView extends BasePDFPageView {
         pageColors: this.pageColors,
       });
       const { drawLayer } = this;
+      drawLayer._updatePageColors(this.pageColors);
       await this.#renderDrawLayer();
 
       if (
