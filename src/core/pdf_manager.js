@@ -135,6 +135,13 @@ class BasePdfManager {
     return this.pdfDocument.cleanup(manuallyTriggered);
   }
 
+  /**
+   * The number of failed requests. When it changed, a result can be incomplete.
+   */
+  get numLoadingErrors() {
+    return 0;
+  }
+
   async ensure(obj, prop, args) {
     unreachable("Abstract method `ensure` called");
   }
@@ -209,6 +216,10 @@ class NetworkPdfManager extends BasePdfManager {
       await this.requestRange(ex.begin, ex.end);
       return this.ensure(obj, prop, args);
     }
+  }
+
+  get numLoadingErrors() {
+    return this.streamManager.numErrors;
   }
 
   requestRange(begin, end) {

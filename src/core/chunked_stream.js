@@ -265,6 +265,7 @@ class ChunkedStreamManager {
   constructor(pdfStream, args) {
     this.length = args.length;
     this.chunkSize = args.rangeChunkSize;
+    this.numErrors = 0;
     this.stream = new ChunkedStream(this.length, this.chunkSize, this);
     this.pdfStream = pdfStream;
     this.disableAutoFetch = args.disableAutoFetch;
@@ -367,6 +368,7 @@ class ChunkedStreamManager {
           this.length
         );
         this.sendRequest(begin, end).catch(reason => {
+          this.numErrors++;
           capability.reject(reason);
           if (!this.#isStreaming) {
             this.#onRequestError(groupedChunk, reason);

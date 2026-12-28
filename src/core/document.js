@@ -937,6 +937,7 @@ class Page {
   }
 
   get _parsedAnnotations() {
+    const { numLoadingErrors } = this.pdfManager;
     const promise = this.pdfManager
       .ensure(this, "annotations")
       .then(async annots => {
@@ -945,8 +946,9 @@ class Page {
         }
 
         const [annotationGlobals, fieldObjects] = await Promise.all([
-          this.pdfManager.ensureDoc("annotationGlobals"),
-          this.pdfManager.ensureDoc("fieldObjects"),
+          // Still draw the page when they can't be loaded.
+          this.pdfManager.ensureDoc("annotationGlobals").catch(noopFn),
+          this.pdfManager.ensureDoc("fieldObjects").catch(noopFn),
         ]);
         if (!annotationGlobals) {
           return [];
@@ -1004,6 +1006,11 @@ class Page {
         }
 
         return sortedAnnotations;
+      })
+      .finally(() => {
+        if (this.pdfManager.numLoadingErrors !== numLoadingErrors) {
+          delete this._parsedAnnotations; // Allow another try.
+        }
       });
 
     return shadow(this, "_parsedAnnotations", promise);
@@ -2153,6 +2160,18 @@ class PDFDocument {
     }
   }
 
+  // Like `shadow`, but allow another try after a failure.
+  #shadowPromise(prop, promise) {
+    return shadow(
+      this,
+      prop,
+      promise.catch(reason => {
+        delete this[prop];
+        throw reason;
+      })
+    );
+  }
+
   get fieldObjects() {
     const promise = this.pdfManager
       .ensureDoc("formInfo")
@@ -2160,16 +2179,15 @@ class PDFDocument {
         formInfo.hasFields
           ? this.#getFieldObjects(this.catalog.acroForm.get("Fields"))
           : null
-      )
-      .catch(reason => {
-        delete this.fieldObjects; // Allow another try.
-        throw reason;
-      });
+      );
 
-    return shadow(this, "fieldObjects", promise);
+    return this.#shadowPromise("fieldObjects", promise);
   }
 
-  async #getFieldObjects(fieldRefs) {
+  async #getFieldObjects(
+    fieldRefs,
+    numLoadingErrors = this.pdfManager.numLoadingErrors
+  ) {
     const annotationGlobals = await this.annotationGlobals;
     if (!annotationGlobals) {
       return null;
@@ -2201,6 +2219,9 @@ class PDFDocument {
     }
     await Promise.all(allPromises);
 
+    if (this.pdfManager.numLoadingErrors !== numLoadingErrors) {
+      throw new Error("Unable to load all the fields.");
+    }
     return {
       allFields: allFields.size ? allFields : null,
       orphanFields,
@@ -2213,6 +2234,7 @@ class PDFDocument {
    */
   get pagesFieldObjects() {
     const collect = async () => {
+      const { numLoadingErrors } = this.pdfManager;
       const fieldRefs = [];
       const collectPage = async pageIndex => {
         const page = await this.getPage(pageIndex);
@@ -2244,9 +2266,9 @@ class PDFDocument {
           warn(`pagesFieldObjects - ignoring page ${i}: "${reason}".`);
         }
       }
-      return this.#getFieldObjects(fieldRefs);
+      return this.#getFieldObjects(fieldRefs, numLoadingErrors);
     };
-    return shadow(this, "pagesFieldObjects", collect());
+    return this.#shadowPromise("pagesFieldObjects", collect());
   }
 
   async #collectSignatureFields(fields, out, visitedRefs) {
@@ -2482,7 +2504,7 @@ class PDFDocument {
         return metadata.length ? metadata : null;
       });
 
-    return shadow(this, "signatures", promise);
+    return this.#shadowPromise("signatures", promise);
   }
 
   async getSignatureData(id) {
@@ -2517,7 +2539,7 @@ class PDFDocument {
       return false;
     });
 
-    return shadow(this, "hasJSActions", promise);
+    return this.#shadowPromise("hasJSActions", promise);
   }
 
   // Whether something can change the fields: JavaScript or a /Hide action.
@@ -2534,7 +2556,7 @@ class PDFDocument {
           ?.values()
           .some(fieldObj => fieldObj.some(obj => obj._actions))
     );
-    return shadow(this, "hasScripts", promise);
+    return this.#shadowPromise("hasScripts", promise);
   }
 
   get calculationOrderIds() {
@@ -2552,11 +2574,16 @@ class PDFDocument {
   }
 
   get annotationGlobals() {
-    return shadow(
-      this,
-      "annotationGlobals",
-      AnnotationFactory.createGlobals(this.pdfManager)
+    const { numLoadingErrors } = this.pdfManager;
+    const promise = AnnotationFactory.createGlobals(this.pdfManager).then(
+      globals => {
+        if (!globals && this.pdfManager.numLoadingErrors !== numLoadingErrors) {
+          throw new Error("Unable to load the data of the annotations.");
+        }
+        return globals;
+      }
     );
+    return this.#shadowPromise("annotationGlobals", promise);
   }
 
   async toJSObject(value, firstCall = true) {

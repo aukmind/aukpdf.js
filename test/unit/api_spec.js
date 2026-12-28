@@ -349,6 +349,55 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    it("doesn't keep the incomplete fields and annotations after a network error", async function () {
+      if (isNodeJS) {
+        pending("The Fetch API isn't used in Node.js.");
+      }
+      const originalFetch = globalThis.fetch;
+      let numAllowed;
+      spyOn(globalThis, "fetch").and.callFake((...args) =>
+        numAllowed-- > 0
+          ? originalFetch(...args)
+          : Promise.reject(new TypeError("Simulated network error"))
+      );
+      const getFields = async pdfDoc => (await pdfDoc.getFieldObjects()).size;
+      const getAnnotations = async pdfDoc =>
+        (await (await pdfDoc.getPage(1)).getAnnotations()).length;
+
+      for (const [getCount, expected] of [
+        [getFields, 9],
+        [getAnnotations, 9],
+      ]) {
+        let numFailures = 0;
+        for (let i = 0; ; i++) {
+          numAllowed = Infinity;
+          const loadingTask = getDocument({
+            url: TestPdfsServer.resolveURL("textfields.pdf"),
+            rangeChunkSize: 512,
+            disableStream: true,
+            disableAutoFetch: true,
+            useWorkerFetch: false,
+          });
+          const pdfDoc = await loadingTask.promise;
+          await pdfDoc.getPage(1);
+
+          numAllowed = i;
+          await getCount(pdfDoc).catch(() => {});
+          const hasFailed = numAllowed < 0;
+          numAllowed = Infinity;
+          expect(await getCount(pdfDoc))
+            .withContext(`${getCount.name}, ${i} requests`)
+            .toEqual(expected);
+          await loadingTask.destroy();
+          if (!hasFailed) {
+            break;
+          }
+          numFailures++;
+        }
+        expect(numFailures).toBeGreaterThan(1);
+      }
+    });
+
     it("creates pdf doc from URL", async function () {
       const loadingTask = getDocument(basicApiGetDocumentParams);
       expect(loadingTask).toBeInstanceOf(PDFDocumentLoadingTask);
