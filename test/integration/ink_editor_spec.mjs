@@ -2988,6 +2988,30 @@ describe("Settings of the tools (issue 20025)", () => {
     );
   });
 
+  it("must not change a drawing in progress when they are for another tool", async () => {
+    await withPages(
+      "empty.pdf",
+      ".annotationEditorLayer",
+      async (browserName, page) => {
+        await switchToEditor("Ink", page);
+        const { x, y } = await getRect(page, ".annotationEditorLayer");
+        await page.mouse.move(x + 100, y + 100);
+        await page.mouse.down();
+        await page.mouse.move(x + 200, y + 200);
+        await page.evaluate(type => {
+          window.PDFViewerApplication.eventBus.dispatch(
+            "switchannotationeditorparams",
+            { source: null, type, value: 12 }
+          );
+        }, AnnotationEditorParamsType.FREETEXT_SIZE);
+        expect(await page.$(".canvasWrapper svg.draw[undefined]"))
+          .withContext(`In ${browserName}`)
+          .toBeNull();
+        await page.mouse.up();
+      }
+    );
+  });
+
   it("must be kept after a reload", async () => {
     await withPages(
       "empty.pdf",

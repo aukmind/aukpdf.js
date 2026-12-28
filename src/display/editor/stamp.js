@@ -58,11 +58,6 @@ class StampEditor extends AnnotationEditor {
   }
 
   /** @inheritdoc */
-  static initialize(l10n, uiManager) {
-    AnnotationEditor.initialize(l10n, uiManager);
-  }
-
-  /** @inheritdoc */
   static isHandlingMimeForPasting(mime) {
     return SupportedImageMimeTypes.has(mime);
   }

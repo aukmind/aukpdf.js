@@ -319,9 +319,10 @@ class DrawingEditor extends AnnotationEditor {
   /** @inheritdoc */
   static updateDefaultParams(type, value) {
     const propertyName = this.typesMap.get(type);
-    if (propertyName) {
-      this._defaultDrawingOptions.updateProperty(propertyName, value);
+    if (!propertyName) {
+      return;
     }
+    this._defaultDrawingOptions.updateProperty(propertyName, value);
     if (this._currentParent) {
       DrawingEditor.#currentDraw.updateProperty(propertyName, value);
       this._updateDrawingOptions({ [propertyName]: value });
