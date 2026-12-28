@@ -290,9 +290,13 @@ class MessageHandler {
 
         cancel: reason => {
           assert(reason instanceof Error, "cancel must have a valid reason");
+          const streamController = this.#streamControllers.get(streamId);
+          if (!streamController || streamController.isClosed) {
+            return undefined; // The other side is already done.
+          }
           const cancelCapability = createPromiseCapability();
-          this.#streamControllers.get(streamId).cancelCall = cancelCapability;
-          this.#streamControllers.get(streamId).isClosed = true;
+          streamController.cancelCall = cancelCapability;
+          streamController.isClosed = true;
           comObj.postMessage({
             sourceName,
             targetName,
@@ -368,6 +372,7 @@ class MessageHandler {
           streamId,
           reason: wrapReason(reason),
         });
+        streamSinks.delete(streamId);
       },
 
       sinkCapability: createPromiseCapability(),
@@ -498,7 +503,15 @@ class MessageHandler {
         this.#deleteStreamController(streamController, streamId);
         break;
       case StreamKind.CANCEL:
+        // Nothing to cancel after close or error is called.
         if (!streamSink) {
+          comObj.postMessage({
+            sourceName,
+            targetName,
+            stream: StreamKind.CANCEL_COMPLETE,
+            streamId,
+            success: true,
+          });
           break;
         }
         const dataReason = wrapReason(data.reason);

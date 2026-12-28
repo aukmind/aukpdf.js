@@ -373,6 +373,58 @@ describe("message_handler", function () {
       expect(result.done).toBeTrue();
     });
 
+    describe("cancelling", function () {
+      const queueingStrategy = { highWaterMark: 10, size: () => 1 };
+
+      it("should cancel when all the data arrived", async function () {
+        const port = new LoopbackPort();
+        const messageHandler2 = new MessageHandler("worker", "main", port);
+        messageHandler2.on("fakeHandler", (data, sink) => {
+          sink.enqueue("hi");
+          sink.close();
+        });
+        const messageHandler1 = new MessageHandler("main", "worker", port);
+        const reader = messageHandler1
+          .sendWithStream("fakeHandler", {}, queueingStrategy)
+          .getReader();
+        await sleep(50);
+
+        await expectAsync(
+          reader.cancel(new AbortException("reader cancelled."))
+        ).toBeResolved();
+      });
+
+      for (const method of ["close", "error"]) {
+        it(`should cancel when the ${method} message is on the way`, async function () {
+          const port = new LoopbackPort();
+          const messageHandler2 = new MessageHandler("worker", "main", port);
+          const { promise, resolve } = Promise.withResolvers();
+          const onCancel = jasmine.createSpy("onCancel");
+          messageHandler2.on("fakeHandler", (data, sink) => {
+            sink.onCancel = onCancel;
+            resolve(sink);
+          });
+          const messageHandler1 = new MessageHandler("main", "worker", port);
+          const reader = messageHandler1
+            .sendWithStream("fakeHandler", {}, queueingStrategy)
+            .getReader();
+          const sink = await promise;
+          await sleep(50);
+
+          sink[method](new Error("failed"));
+          let settled = false;
+          reader.cancel(new AbortException("reader cancelled.")).then(() => {
+            settled = true;
+          });
+          await sleep(50);
+
+          expect(settled).toBeTrue();
+          // The sink is gone.
+          expect(onCancel).not.toHaveBeenCalled();
+        });
+      }
+    });
+
     it("should error with a non-object reason", async function () {
       const port = new LoopbackPort();
       const messageHandler2 = new MessageHandler("worker", "main", port);
