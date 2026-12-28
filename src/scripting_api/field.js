@@ -862,7 +862,13 @@ class Field {
     if (typeof cTrigger !== "string" || typeof cScript !== "string") {
       return;
     }
-    for (const actions of this.#widgetActions) {
+    let widgetActions = this.#widgetActions;
+    if (!this.#radioIds && FIELD_EVENTS.has(cTrigger)) {
+      // The other widgets use the actions of these ones, see #getActions.
+      const owners = widgetActions.filter(actions => actions.has(cTrigger));
+      widgetActions = owners.length > 0 ? owners : [widgetActions[0]];
+    }
+    for (const actions of widgetActions) {
       actions.getOrInsertComputed(cTrigger, makeArr).push(cScript);
     }
   }

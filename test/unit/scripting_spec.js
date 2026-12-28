@@ -2403,6 +2403,29 @@ describe("Scripting", function () {
       expect(send_queue.get(texts[0].id).formattedValue).toEqual("[abc]");
     });
 
+    it("should keep the script of another widget with setAction", async () => {
+      const texts = [
+        createText({ actions: { Format: [`event.value += "a";`] } }),
+        createText(),
+      ];
+      createSandbox({ text: texts });
+      await myeval(
+        `(getField("text").setAction("Format", 'event.value += "b";'), 0)`
+      );
+      for (const { id } of texts) {
+        await sandbox.dispatchEventInSandbox({
+          id,
+          name: "Keystroke",
+          value: "x",
+          willCommit: true,
+        });
+        expect(send_queue.get(texts[0].id).formattedValue)
+          .withContext(id)
+          .toEqual("xab");
+        send_queue.delete(texts[0].id);
+      }
+    });
+
     it("should give its event back to a script which calculates or resets", async () => {
       for (const code of ["calculateNow()", "resetForm()"]) {
         const total = createText({
