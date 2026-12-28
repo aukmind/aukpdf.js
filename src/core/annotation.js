@@ -2724,14 +2724,14 @@ class WidgetAnnotation extends Annotation {
       return `/Tx BMC q ${colors}Q EMC`;
     }
 
+    const { defaultAppearanceData } = this.data;
     let font = await WidgetAnnotation._getFontData(
       evaluator,
       task,
-      this.data.defaultAppearanceData,
+      defaultAppearanceData,
       this._fieldResources.mergedResources
     );
 
-    let defaultAppearance, fontSize, lineHeight;
     const encodedLines = [];
     let encodingError = false;
     for (const line of lines) {
@@ -2771,39 +2771,26 @@ class WidgetAnnotation extends Annotation {
         encodedLines[i] = stringToUTF16String(lines[i]);
       }
 
-      const savedDefaultAppearance = Object.assign(
-        Object.create(null),
-        this.data.defaultAppearanceData
-      );
-      this.data.defaultAppearanceData.fontSize = 0;
-      this.data.defaultAppearanceData.fontName = fontName;
-
-      [defaultAppearance, fontSize, lineHeight] = this._computeFontSize(
-        totalHeight - 2 * defaultPadding,
-        totalWidth - 2 * defaultHPadding,
-        value,
-        font,
-        lineCount,
-        totalWidth - defaultHPadding
-      );
-
-      this.data.defaultAppearanceData = savedDefaultAppearance;
-    } else {
-      if (!this._isOffscreenCanvasSupported) {
-        warn(
-          "_getAppearance: OffscreenCanvas is not supported, annotation may not render correctly."
-        );
-      }
-
-      [defaultAppearance, fontSize, lineHeight] = this._computeFontSize(
-        totalHeight - 2 * defaultPadding,
-        totalWidth - 2 * defaultHPadding,
-        value,
-        font,
-        lineCount,
-        totalWidth - defaultHPadding
+      this.data.defaultAppearanceData = {
+        ...defaultAppearanceData,
+        fontSize: 0,
+        fontName,
+      };
+    } else if (!this._isOffscreenCanvasSupported) {
+      warn(
+        "_getAppearance: OffscreenCanvas is not supported, annotation may not render correctly."
       );
     }
+
+    const [defaultAppearance, fontSize, lineHeight] = this._computeFontSize(
+      totalHeight - 2 * defaultPadding,
+      totalWidth - 2 * defaultHPadding,
+      this.data.multiLine ? value : encodedLines[0],
+      font,
+      lineCount,
+      totalWidth - defaultHPadding
+    );
+    this.data.defaultAppearanceData = defaultAppearanceData;
 
     let descent = font.descent;
     if (isNaN(descent)) {
@@ -2964,6 +2951,7 @@ class WidgetAnnotation extends Annotation {
 
   _computeFontSize(height, width, text, font, lineCount, maxWidth) {
     let { fontSize } = this.data.defaultAppearanceData;
+    let defaultAppearance = this._defaultAppearance;
     const lineHeight = (fontSize || 12) * LINE_FACTOR;
     let numberOfLines = Math.round(height / lineHeight);
 
@@ -3055,14 +3043,14 @@ class WidgetAnnotation extends Annotation {
       }
 
       const { fontName, fontColor } = this.data.defaultAppearanceData;
-      this._defaultAppearance = createDefaultAppearance({
+      defaultAppearance = createDefaultAppearance({
         fontSize,
         fontName,
         fontColor,
       });
     }
 
-    return [this._defaultAppearance, fontSize, height / numberOfLines];
+    return [defaultAppearance, fontSize, height / numberOfLines];
   }
 
   _renderText(

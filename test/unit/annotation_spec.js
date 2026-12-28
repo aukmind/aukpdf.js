@@ -2245,6 +2245,28 @@ describe("annotation", function () {
       );
     });
 
+    it("should not keep the fallback font of a printed text", async function () {
+      if (typeof OffscreenCanvas === "undefined") {
+        pending("OffscreenCanvas is not supported in Node.js.");
+      }
+      const { annotation, getAppearance } = await createWidget(textWidgetDict, [
+        helvRefObj,
+      ]);
+      annotation._isOffscreenCanvasSupported = true;
+
+      const text = "привет".repeat(5);
+      const printed = await getAppearance({ value: text });
+      const [, fontSize] = printed.match(/\/InvalidPDFjsFont\S+ (\S+) Tf/);
+      // The text has the width of the field.
+      const ctx = new OffscreenCanvas(1, 1).getContext("2d");
+      ctx.font = "1000px sans-serif";
+      expect(
+        Math.abs((fontSize * ctx.measureText(text).width) / 1000 - 28)
+      ).toBeLessThan(1);
+
+      expect(await getAppearance({ value: "abc" })).toContain("/Helv 5 Tf");
+    });
+
     it("should render auto-sized text for printing", async function () {
       textWidgetDict.set("DA", "/Helv 0 Tf");
 
