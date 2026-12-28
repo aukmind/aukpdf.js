@@ -3195,13 +3195,21 @@ describe("Interaction", () => {
         "tracemonkey.pdf",
         ".textLayer .endOfContent",
         async (browserName, page) => {
-          expect(
-            await page.evaluate(
-              () => window.PDFViewerApplication.scriptingReady
-            )
-          )
-            .withContext(`In ${browserName}`)
-            .toBeFalse();
+          const hasSandbox = await page.evaluate(async () => {
+            const { pdfDocument, pdfScriptingManager } =
+              window.PDFViewerApplication;
+            // The sandbox is created once these are known.
+            await Promise.all([
+              pdfDocument.getFieldObjects(),
+              pdfDocument.getCalculationOrderIds(),
+              pdfDocument.getJSActions(),
+            ]);
+            await new Promise(resolve => {
+              setTimeout(resolve, 0);
+            });
+            return pdfScriptingManager.destroyPromise !== null;
+          });
+          expect(hasSandbox).withContext(`In ${browserName}`).toBeFalse();
         }
       );
     });
