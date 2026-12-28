@@ -143,6 +143,9 @@ function watchObjectOrEmbed(elem) {
       return;
     }
     const enabled = await isAutomaticPdfOpeningEnabled();
+    if (hasViewer && tagName === "OBJECT") {
+      requestAsEmbed(elem);
+    }
     // Chrome loads a new URL when it renders the next frame. The
     // "securitypolicyviolation" event comes before the frame after that.
     await new Promise(resolve => {
@@ -179,6 +182,20 @@ function watchObjectOrEmbed(elem) {
     childList: false,
     characterData: false,
     attributeFilter: [srcAttribute],
+  });
+}
+
+// Chrome doesn't request the new URL of an <object> which shows its fallback
+// content, but the Referer for the viewer is taken from that request.
+function requestAsEmbed(elem) {
+  const embed = document.createElement("embed");
+  embed.__I_saw_this_element = true;
+  embed.style.cssText = "position: absolute; width: 1px; height: 1px;";
+  embed.type = "application/pdf";
+  embed.src = elem.data;
+  elem.append(embed);
+  elem.firstElementChild.addEventListener("load", () => embed.remove(), {
+    once: true,
   });
 }
 

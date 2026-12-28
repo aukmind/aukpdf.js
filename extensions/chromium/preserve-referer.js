@@ -49,7 +49,8 @@ chrome.webRequest.onSendHeaders.addListener(
   function saveReferer(details) {
     const { tabId, frameId, requestHeaders, method, url } = details;
     g_referrers[tabId] ??= {};
-    g_referrers[tabId][url] = requestHeaders.find(h =>
+    // The viewer asks for the URL without its fragment.
+    g_referrers[tabId][url.split("#", 1)[0]] = requestHeaders.find(h =>
       rIsReferer.test(h.name)
     )?.value;
     setCanRequestBody(tabId, frameId, method !== "GET");
