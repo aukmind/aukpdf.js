@@ -354,10 +354,8 @@ class WebServer {
 
     // Serve the file normally
     const stream = fs.createReadStream(fileURL, { flags: "rs" });
-    stream.on("error", error => {
-      response.writeHead(500);
-      response.end();
-    });
+    // The headers are already sent, the only way to report it is to hang up.
+    stream.on("error", () => response.destroy());
 
     if (!this.disableRangeRequests) {
       response.setHeader("Accept-Ranges", "bytes");
@@ -374,7 +372,7 @@ class WebServer {
   }
 
   #serveFileRange(response, fileURL, searchParams, fileSize, start, end) {
-    if (end > fileSize || start > end) {
+    if (end > fileSize || start >= end) {
       response.writeHead(416);
       response.end();
       return;
@@ -384,10 +382,8 @@ class WebServer {
       start,
       end: end - 1,
     });
-    stream.on("error", error => {
-      response.writeHead(500);
-      response.end();
-    });
+    // The headers are already sent, the only way to report it is to hang up.
+    stream.on("error", () => response.destroy());
 
     response.setHeader("Accept-Ranges", "bytes");
     response.setHeader("Content-Type", this.#getContentType(fileURL));
