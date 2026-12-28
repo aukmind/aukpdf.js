@@ -97,6 +97,24 @@ describe("autolinker", function () {
     ]);
   });
 
+  it("should keep the start of the emails", function () {
+    testLinks([
+      ["123john@example.com", "mailto:123john@example.com"],
+      ["123.john@example.com", "mailto:123.john@example.com"],
+      ["_john@example.com", "mailto:_john@example.com"],
+      ["-john@example.com", "mailto:john@example.com"],
+      ["(7up@example.com)", "mailto:7up@example.com"],
+    ]);
+  });
+
+  it("should ignore the case of the prefixes", function () {
+    testLinks([
+      ["WWW.example.com/Path", "http://www.example.com/Path"],
+      ["HTTPS://Example.com", "https://example.com/"],
+      ["Mailto:john@example.com", "mailto:john@example.com"],
+    ]);
+  });
+
   it("should correctly handle complex or edge cases", function () {
     testLinks([
       [
@@ -150,6 +168,7 @@ describe("autolinker", function () {
         "JD?M$0QP)lKn06l1apKDC@\\qJ4B!!(5m+j.7F790m", // Not a valid email.
         "262@0.302304", // Invalid domain.
         "foo@123.456", // Invalid domain.
+        "3@2.5kg", // Invalid top-level domain.
       ].join("\n")
     );
     expect(matches.length).toEqual(0);
@@ -230,6 +249,9 @@ describe("autolinker", function () {
   it("shouldn't find emails with parts longer than allowed by the RFCs", function () {
     expect(
       Autolinker.findLinks(`${"a".repeat(107)}@${"a".repeat(80)}.com`)
+    ).toEqual([]);
+    expect(
+      Autolinker.findLinks(`${"a".repeat(60)}.${"b".repeat(9)}@example.com`)
     ).toEqual([]);
   });
 

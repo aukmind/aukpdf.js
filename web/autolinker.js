@@ -74,7 +74,7 @@ class Autolinker {
     // can't exceed 63 (RFC 1035, section 2.3.4).
     this.#regex ??=
       // eslint-disable-next-line regexp/no-super-linear-backtracking
-      /\b(?:https?:\/\/|mailto:|www\.)(?:[\S--[\p{P}<>]]|\/|[\S--[\[\]]]+[\S--[\p{P}<>]])+|(?=\p{L})[\S--[@\p{Ps}\p{Pe}<>]]{1,64}@([\S--[[\p{P}--\-]<>]]{1,63}(?:\.[\S--[[\p{P}--\-]<>]]{1,63})+)/gv;
+      /\b(?:https?:\/\/|mailto:|www\.)(?:[\S--[\p{P}<>]]|\/|[\S--[\[\]]]+[\S--[\p{P}<>]])+|(?<![\p{L}\p{M}\p{N}_][.+\-]?)(?=[\p{L}\p{N}_])[\S--[@\p{Ps}\p{Pe}<>]]{1,64}@([\S--[[\p{P}--\-]<>]]{1,63}(?:\.[\S--[[\p{P}--\-]<>]]{1,63})+)/giv;
 
     const [normalizedText, diffs] = normalize(text, { ignoreDashEOL: true });
     const matches = normalizedText.matchAll(this.#regex);
@@ -82,24 +82,20 @@ class Autolinker {
     for (const match of matches) {
       const [url, emailDomain] = match;
       let raw;
-      if (
-        url.startsWith("www.") ||
-        url.startsWith("http://") ||
-        url.startsWith("https://")
-      ) {
-        raw = url;
+      if (/^(?:www\.|https?:\/\/)/i.test(url)) {
+        raw = url.replace(/^www/i, "www");
       } else if (emailDomain) {
         const hostname = URL.parse(`http://${emailDomain}`)?.hostname;
         if (!hostname) {
           continue;
         }
-        this.#numericTLDRegex ??= /\.\d+$/;
+        this.#numericTLDRegex ??= /\.\d[^.]*$/;
         if (this.#numericTLDRegex.test(hostname)) {
-          // Skip emails with a numeric TLD as domain.
+          // Skip emails with a TLD which starts with a digit.
           continue;
         }
       }
-      raw ??= url.startsWith("mailto:") ? url : `mailto:${url}`;
+      raw ??= /^mailto:/i.test(url) ? url : `mailto:${url}`;
 
       const absoluteURL = createValidAbsoluteUrl(raw, null, {
         addDefaultProtocol: true,
