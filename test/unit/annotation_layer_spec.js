@@ -329,5 +329,23 @@ describe("AnnotationLayer", function () {
         "200%"
       );
     });
+
+    it("uses the time zone of the date when focusing a date field", async function () {
+      const data = await openPage([getWidget("/FT /Tx /T (a)")]);
+      data.annotations[0].datetimeType = "date";
+      await renderLayer(data, scripting);
+      const input = getElement("4R");
+
+      // In Brussels.
+      spyOn(Date.prototype, "getTimezoneOffset").and.callFake(function () {
+        return this.getUTCMonth() === 6 ? -120 : -60;
+      });
+      updateFromSandbox(input, {
+        value: Date.UTC(2026, 6, 13, 22),
+        formattedValue: "07/14/2026",
+      });
+      input.dispatchEvent(new Event("focus"));
+      expect(input.value).toEqual("2026-07-14");
+    });
   });
 });

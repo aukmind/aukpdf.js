@@ -69,7 +69,6 @@ import { MathClamp } from "../shared/proposals.js";
 
 const DEFAULT_FONT_SIZE = 9;
 const GetElementsByNameSet = new WeakSet();
-const TIMEZONE_OFFSET = new Date().getTimezoneOffset() * 60 * 1000;
 
 // Properties which can't change what is under the pointer: applying any other
 // one is reported as a possible layout change.
@@ -1937,8 +1936,8 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
           if (elementData.userValue) {
             const value = elementData.userValue;
             if (hasDateOrTime) {
+              const date = new Date(value);
               if (datetimeType === "time") {
-                const date = new Date(value);
                 const parts = [
                   date.getHours(),
                   date.getMinutes(),
@@ -1948,7 +1947,8 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
                   .map(v => v.toString().padStart(2, "0"))
                   .join(":");
               } else {
-                target.value = new Date(value - TIMEZONE_OFFSET)
+                const offset = date.getTimezoneOffset() * 60 * 1000;
+                target.value = new Date(value - offset)
                   .toISOString()
                   .split(datetimeType === "date" ? "T" : ".", 1)[0];
               }
