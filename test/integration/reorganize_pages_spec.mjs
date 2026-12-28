@@ -684,6 +684,47 @@ describe("Reorganize Pages View", () => {
       );
     });
 
+    it("must not highlight the matches again when the find bar is closed", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await waitAndClick(page, "#viewFindButton");
+          await waitAndClick(page, ":has(> #findHighlightAll)");
+          await page.waitForSelector("#findInput", { visible: true });
+          await page.type("#findInput", "1");
+          await page.keyboard.press("Enter");
+          const waitForHighlights = count =>
+            page.waitForFunction(
+              n => document.querySelectorAll("span.highlight").length === n,
+              {},
+              count
+            );
+          await waitForHighlights(10);
+          await page.keyboard.press("Escape");
+          await waitForHighlights(0);
+
+          await movePages(page, [11, 2], 3);
+          await page.evaluate(() =>
+            Promise.all(
+              window.PDFViewerApplication.findController._extractTextPromises
+            )
+          );
+          await waitForBrowserTrip(page);
+          expect(await page.$$eval("span.highlight", els => els.length))
+            .withContext(`In ${browserName}`)
+            .toEqual(0);
+
+          await waitAndClick(page, "#viewFindButton");
+          await page.waitForSelector("#findInput", { visible: true });
+          await page.focus("#findInput");
+          await page.keyboard.press("Enter");
+          await waitForHighlights(10);
+          expect(await getSearchResults(page))
+            .withContext(`In ${browserName}`)
+            .toContain([4, ["1", "1"]]);
+        })
+      );
+    });
+
     it("should check that find navigation is not blocked after moving pages (bug 2023150)", async () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {

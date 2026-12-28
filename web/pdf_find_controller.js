@@ -1281,6 +1281,9 @@ class PDFFindController {
       return; // The pages are still the same.
     }
 
+    // Don't search again when the findbar is closed.
+    const isSearching = this._highlightMatches || !!this._findTimeout;
+
     // Cancel any pending find timeout and clear a pending resume page index
     // synchronously. Calling #onFindBarClose() here would schedule its cleanup
     // asynchronously.
@@ -1291,7 +1294,7 @@ class PDFFindController {
     this._resumePageIdx = null;
     this._dirtyMatch = true;
     this.#resetText();
-    if (this.#state) {
+    if (this.#state && isSearching) {
       this.#extractText();
       this.#nextMatch();
     }
