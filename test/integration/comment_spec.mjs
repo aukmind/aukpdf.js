@@ -870,6 +870,39 @@ describe("Comment", () => {
         }
       );
     });
+
+    it("must draw the popup above the next page", async () => {
+      await withComments(
+        [[{ text: "A", y: 5 }], [{ type: "Square", text: "B", y: 370 }]],
+        async (browserName, page) => {
+          await page.waitForSelector(
+            `.page[data-page-number="2"] .squareAnnotation`
+          );
+          await switchToComment(page);
+          await waitForList(page, ["A", "B"]);
+          await waitAndClick(page, item(1));
+          await page.waitForSelector(popupSelector, { visible: true });
+          // Cover the next page.
+          const isAbove = await page.evaluate(sel => {
+            const section = document.querySelector(
+              `.page[data-page-number="2"] .squareAnnotation`
+            );
+            section.style.cssText =
+              "inset: 0; width: 100%; height: 100%; pointer-events: auto";
+            const popup = document.querySelector(sel);
+            const { x, width, bottom } = popup.getBoundingClientRect();
+            const { top } = section.getBoundingClientRect();
+            return (
+              top < bottom - 5 &&
+              popup.contains(
+                document.elementFromPoint(x + width / 2, bottom - 5)
+              )
+            );
+          }, popupSelector);
+          expect(isAbove).withContext(`In ${browserName}`).toBeTrue();
+        }
+      );
+    });
   });
 
   describe("Comment sidebar with non-editable annotations", () => {

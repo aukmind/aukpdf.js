@@ -70,6 +70,11 @@
   visibility: hidden;
 }
 
+/* The popup must be above the editors and the next page. */
+.annotationLayer:has(> .commentPopup:not(.hidden)) {
+  z-index: 100001;
+}
+
 :is(.annotationLayer, .annotationEditorLayer) {
   .annotationCommentButton {
     color-scheme: light dark;
