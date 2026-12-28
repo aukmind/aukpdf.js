@@ -13,9 +13,9 @@
  * limitations under the License.
  */
 
+import { InkDrawOutline, pointsToLine } from "./inkdraw.js";
 import { noopFn, Util, warn } from "../../../shared/util.js";
 import { ContourDrawOutline } from "./contour.js";
-import { InkDrawOutline } from "./inkdraw.js";
 import { Outline } from "./outline.js";
 
 const BASE_HEADER_LENGTH = 8;
@@ -635,32 +635,8 @@ class SignatureExtractor {
       }
       newCurves.push(reducedPoints);
 
-      const len = reducedPoints.length;
-      const newPoints = new Float32Array(len);
-      const line = new Float32Array(3 * (len === 2 ? 2 : len - 2));
-      linesAndPoints.push({ line, points: newPoints });
-
-      if (len === 2) {
-        newPoints[0] = reducedPoints[0] * xScale;
-        newPoints[1] = reducedPoints[1] * yScale;
-        line.set([NaN, NaN, NaN, NaN, newPoints[0], newPoints[1]], 0);
-        continue;
-      }
-
-      let [x1, y1, x2, y2] = reducedPoints;
-      x1 *= xScale;
-      y1 *= yScale;
-      x2 *= xScale;
-      y2 *= yScale;
-      newPoints.set([x1, y1, x2, y2], 0);
-
-      line.set([NaN, NaN, NaN, NaN, x1, y1], 0);
-      for (let i = 4; i < len; i += 2) {
-        const x = (newPoints[i] = reducedPoints[i] * xScale);
-        const y = (newPoints[i + 1] = reducedPoints[i + 1] * yScale);
-        line.set(Outline.createBezierPoints(x1, y1, x2, y2, x, y), (i - 2) * 3);
-        [x1, y1, x2, y2] = [x2, y2, x, y];
-      }
+      const newPoints = Outline._rescale(reducedPoints, 0, 0, xScale, yScale);
+      linesAndPoints.push({ line: pointsToLine(newPoints), points: newPoints });
     }
 
     if (linesAndPoints.length === 0) {

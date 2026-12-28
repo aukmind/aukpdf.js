@@ -963,4 +963,4 @@ class InkDrawOutline extends Outline {
   }
 }
 
-export { InkDrawOutline, InkDrawOutliner };
+export { InkDrawOutline, InkDrawOutliner, pointsToLine };

@@ -367,6 +367,30 @@ describe("editor", function () {
     expect(decompressed).toEqual(signature);
   });
 
+  describe("Signature Extractor", function () {
+    it("must draw a line up to its last point", function () {
+      const getPath = points =>
+        SignatureExtractor.processDrawnLines({
+          lines: {
+            curves: [{ points }],
+            thickness: 1,
+            width: 300,
+            height: 300,
+          },
+          pageWidth: 300,
+          pageHeight: 300,
+          rotation: 0,
+          innerMargin: 0,
+          mustSmooth: false,
+          areContours: false,
+        }).outline.toSVGPath();
+
+      expect(getPath([30, 30])).toEqual("M1000 1000Z");
+      expect(getPath([30, 30, 150, 60])).toEqual("M1000 1000L5000 2000");
+      expect(getPath([30, 30, 150, 60, 210, 90])).toMatch(/ 7000 3000$/);
+    });
+  });
+
   describe("Keyboard Manager", function () {
     function makeEvent(props) {
       return {
