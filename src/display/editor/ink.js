@@ -388,62 +388,45 @@ class InkEditor extends DrawingEditor {
     return null;
   }
 
-  /**
-   * Erase everything in a radius of (x,y) position.
-   * @param {number} x
-   * @param {number} y
-   * @param {number} radius
-   */
+  /** @inheritdoc */
   erase(x, y, radius) {
     this.#points ||= this.serializeDraw(/* isForCopying = */ false).points;
+    radius += this._drawingOptions["stroke-width"] / 2;
 
     const newPaths = [];
     let modified = false;
 
     for (const path of this.#points) {
-      let newPath = path.length === 2 ? Array.from(path) : [];
+      const isOutside = Math.hypot(path[0] - x, path[1] - y) >= radius;
+      if (path.length === 2) {
+        if (isOutside) {
+          newPaths.push(path);
+        } else {
+          modified = true;
+        }
+        continue;
+      }
+
+      let newPath = isOutside ? [path[0], path[1]] : [];
       const flush = () => {
-        if (newPath.length >= 2) {
+        if (newPath.length > 0) {
           newPaths.push(new Float32Array(newPath));
         }
         newPath = [];
       };
-      if (path.length === 2) {
-        const [lx, ly] = this.#pagePointToLayer(path[0], path[1]);
-        if (Math.hypot(lx - x, ly - y) < radius) {
-          modified = true;
-          newPath = [];
-        }
-        flush();
-        continue;
-      }
-
-      let [ax, ay] = this.#pagePointToLayer(path[0], path[1]);
-      if (Math.hypot(ax - x, ay - y) >= radius) {
-        newPath.push(path[0], path[1]);
-      }
       for (let i = 2; i < path.length; i += 2) {
-        const [bx, by] = this.#pagePointToLayer(path[i], path[i + 1]);
+        const px = path[i - 2];
+        const py = path[i - 1];
+        const dx = path[i] - px;
+        const dy = path[i + 1] - py;
         // The points can be far from each other, hence the segments must be cut
         // where they cross the eraser.
-        const [t0, t1] = InkEditor.#intersect(
-          ax - x,
-          ay - y,
-          bx - ax,
-          by - ay,
-          radius
-        );
-        ax = bx;
-        ay = by;
+        const [t0, t1] = InkEditor.#intersect(px - x, py - y, dx, dy, radius);
         if (t0 >= t1) {
           newPath.push(path[i], path[i + 1]);
           continue;
         }
         modified = true;
-        const px = path[i - 2];
-        const py = path[i - 1];
-        const dx = path[i] - px;
-        const dy = path[i + 1] - py;
         if (t0 > 0) {
           newPath.push(px + t0 * dx, py + t0 * dy);
         }
@@ -458,12 +441,14 @@ class InkEditor extends DrawingEditor {
     if (modified) {
       this.#points = newPaths;
       this.#erased = true;
-      this.parent.drawLayer.updateProperties(this._drawId, {
-        path: {
-          d: newPaths.length ? this.#deserializePoints().toSVGPath() : "",
-        },
-      });
+      this.#updatePath(newPaths.length ? this.#deserializePoints() : null);
     }
+  }
+
+  #updatePath(drawOutlines) {
+    this.parent?.drawLayer.updateProperties(this._drawId, {
+      path: { d: drawOutlines?.toSVGPath() || "" },
+    });
   }
 
   /**
@@ -486,98 +471,64 @@ class InkEditor extends DrawingEditor {
   }
 
   /** @inheritdoc */
-  endErase() {
+  endErase(isAborted) {
     const points = this.#points;
     const isErased = this.#erased;
+    this.#points = null;
     this.#erased = false;
     if (!isErased) {
-      this.#points = null;
-      return {};
+      return null;
+    }
+    if (isAborted) {
+      this.#updatePath(this._drawOutlines);
+      return null;
     }
 
+    const { _uiManager: uiManager } = this;
     if (points.length === 0) {
-      this.#points = null;
-      const cmd = () => this.remove();
+      const cmd = () => {
+        if (!this.parent && this.annotationElementId) {
+          // Without a layer, nothing else remembers the deletion.
+          uiManager.addDeletedAnnotationElement(this);
+        }
+        this.remove();
+      };
+      const undo = () => {
+        if (uiManager.isDeletedAnnotationElement(this.annotationElementId)) {
+          uiManager.removeDeletedAnnotationElement(this);
+        }
+        uiManager.rebuild(this);
+      };
       cmd();
-      return { cmd, undo: () => this._uiManager.rebuild(this) };
+      return { cmd, undo };
     }
 
     const oldOutlines = this._drawOutlines;
-    const newOutlines = this.#deserializePoints();
-    this.#points = null;
+    const newOutlines = this.#deserializePoints(points);
     const wasErased = this.#hasBeenErased;
-    const setOutlines = (drawOutlines, hasBeenErased) => {
-      this.#hasBeenErased = hasBeenErased;
-      this._addOutlines({
-        drawOutlines,
-        drawId: this._drawId,
-        drawingOptions: this._drawingOptions,
-      });
+    const cmd = () => {
+      this.#hasBeenErased = true;
+      this._replaceOutlines(newOutlines);
     };
-    const cmd = () => setOutlines(newOutlines, true);
+    const undo = () => {
+      this.#hasBeenErased = wasErased;
+      this._replaceOutlines(oldOutlines);
+    };
     cmd();
-
-    return { cmd, undo: () => setOutlines(oldOutlines, wasErased) };
+    return { cmd, undo };
   }
 
-  #deserializePoints() {
-    const {
-      viewport: {
-        rawDims: { pageWidth, pageHeight, pageX, pageY },
-      },
-    } = this.parent;
-
-    const thickness = this._drawingOptions["stroke-width"];
-    const rotation = this.rotation;
-
-    const newOutline = InkEditor.deserializeDraw(
-      pageX,
-      pageY,
-      pageWidth,
-      pageHeight,
+  #deserializePoints(points = this.#points) {
+    return InkEditor.deserializeDraw(
+      ...this.pageTranslation,
+      ...this.pageDimensions,
       InkEditor._INNER_MARGIN,
       {
-        paths: { points: this.#points },
-        rotation,
-        thickness,
+        paths: { points },
+        rotation: this.rotation,
+        thickness: this._drawingOptions["stroke-width"],
       }
     );
-
-    return newOutline;
-  }
-
-  #pagePointToLayer(px, py) {
-    const [pageX, pageY] = this.pageTranslation;
-    const [pageW, pageH] = this.pageDimensions;
-    const { width: layerW, height: layerH } =
-      this.parent.div.getBoundingClientRect();
-
-    const nx = (px - pageX) / pageW;
-    const ny = (py - pageY) / pageH;
-
-    let rx, ry;
-    switch (this.parentRotation) {
-      case 90:
-        rx = ny;
-        ry = 1 - nx;
-        break;
-      case 180:
-        rx = 1 - nx;
-        ry = 1 - ny;
-        break;
-      case 270:
-        rx = 1 - ny;
-        ry = nx;
-        break;
-      default:
-        rx = nx;
-        ry = ny;
-        break;
-    }
-
-    const lx = rx * layerW;
-    const ly = (1 - ry) * layerH;
-    return [lx, ly];
   }
 }
 

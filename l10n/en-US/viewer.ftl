@@ -348,9 +348,6 @@ pdfjs-editor-highlight-editor =
 # “Drawing” is a noun, the string is used on the editor for drawings.
 pdfjs-editor-ink-editor =
     .aria-label = Drawing editor
-# “Eraser” is a noun, the string is used on the area where drawings can be erased.
-pdfjs-editor-eraser-editor =
-    .aria-label = Eraser
 
 # Used when a signature editor is selected/hovered.
 # Variables:

@@ -129,6 +129,15 @@ class DrawingEditor extends AnnotationEditor {
     }
   }
 
+  /**
+   * Replace the drawing, even when its page isn't rendered.
+   */
+  _replaceOutlines(drawOutlines) {
+    this._drawOutlines = drawOutlines;
+    this.#updateScale(/* forceUpdate = */ true);
+    this.rotate();
+  }
+
   #createDrawOutlines({ drawOutlines, drawId, drawingOptions, clipPathId }) {
     this._drawOutlines = drawOutlines;
     this._drawingOptions ||= drawingOptions;

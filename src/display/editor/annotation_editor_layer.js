@@ -75,6 +75,8 @@ class AnnotationEditorLayer {
 
   #editorFocusTimeoutId = null;
 
+  #eraserCursorAC = null;
+
   #editors = new Map();
 
   #hadPointerDown = false;
@@ -171,6 +173,7 @@ class AnnotationEditorLayer {
    */
   updateMode(mode = this.#uiManager.getMode()) {
     this.#cleanup();
+    this.#toggleEraserCursor(mode === ERASER_MODE);
     switch (mode) {
       case AnnotationEditorType.NONE:
         this.div.classList.toggle("nonEditing", true);
@@ -179,17 +182,6 @@ class AnnotationEditorLayer {
         this.toggleAnnotationLayerPointerEvents(true);
         this.disableClick();
         return;
-      case ERASER_MODE:
-        this.disableTextSelection();
-        this.togglePointerEvents(true);
-        this.enableClick();
-        this.addNewEditor({/* eraser */});
-        break;
-      case AnnotationEditorType.INK:
-        this.disableTextSelection();
-        this.togglePointerEvents(true);
-        this.enableClick();
-        break;
       case AnnotationEditorType.HIGHLIGHT:
         this.enableTextSelection();
         this.togglePointerEvents(false);
@@ -216,6 +208,15 @@ class AnnotationEditorLayer {
       }
     }
     this.div.hidden = false;
+  }
+
+  #toggleEraserCursor(enabled) {
+    this.#eraserCursorAC?.abort();
+    this.#eraserCursorAC = null;
+    if (enabled) {
+      this.#eraserCursorAC = new AbortController();
+      EraserEditor.addCursor(this, this.combinedSignal(this.#eraserCursorAC));
+    }
   }
 
   hasTextLayer(textLayer) {
@@ -312,6 +313,7 @@ class AnnotationEditorLayer {
    */
   disable() {
     this.#isDisabling = true;
+    this.#toggleEraserCursor(false);
     this.div.tabIndex = -1;
     this.togglePointerEvents(false);
     this.div.classList.toggle("nonEditing", true);
@@ -1055,6 +1057,7 @@ class AnnotationEditorLayer {
    */
   destroy() {
     this.commitOrRemove();
+    this.#toggleEraserCursor(false);
     if (this.#uiManager.getActive()?.parent === this) {
       // We need to commit the current editor before destroying the layer.
       this.#uiManager.commitOrRemove();

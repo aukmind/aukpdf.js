@@ -14,16 +14,24 @@
  */
 
 import {
+  AnnotationEditorParamsType,
+  AnnotationEditorType,
+} from "../../src/shared/util.js";
+import {
   awaitPromise,
   closePages,
   dragAndDrop,
   getEditorSelector,
   getRect,
   getSerialized,
+  kbDelete,
+  kbRedo,
   kbUndo,
   loadAndWait,
+  scrollIntoView,
   selectEditor,
   switchToEditor,
+  waitForAnnotationModeChanged,
   waitForNoElement,
   waitForPageRendered,
   waitForPointerUp,
@@ -67,6 +75,57 @@ async function cutInTheMiddle(page, selector) {
 async function countLines(page) {
   const [{ paths }] = await getSerialized(page);
   return paths.points.length;
+}
+
+// Send some pointer events to what is under the point, relative to the page.
+function dispatchPointer(page, pointerType, pointerId, events) {
+  return page.evaluate(
+    (type, id, list) => {
+      const rect = document
+        .querySelector(".annotationEditorLayer")
+        .getBoundingClientRect();
+      for (const [name, x, y] of list) {
+        const clientX = rect.x + x;
+        const clientY = rect.y + y;
+        document.elementFromPoint(clientX, clientY).dispatchEvent(
+          new PointerEvent(name, {
+            pointerType: type,
+            pointerId: id,
+            isPrimary: id % 10 === 0,
+            clientX,
+            clientY,
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+      }
+    },
+    pointerType,
+    pointerId,
+    events
+  );
+}
+
+async function rotate(page, angle) {
+  const rendered = await waitForPageRendered(page, 1);
+  await page.evaluate(rotation => {
+    window.PDFViewerApplication.pdfViewer.pagesRotation = rotation;
+  }, angle);
+  await awaitPromise(rendered);
+}
+
+// Go to another page and wait until the layer of the given one is destroyed.
+async function evictPage(page, pageNumber, otherPageNumber) {
+  await scrollIntoView(page, `.page[data-page-number="${otherPageNumber}"]`);
+  // The pages in the cache must be replaced.
+  await page.evaluate(async number => {
+    const { pdfViewer } = window.PDFViewerApplication;
+    pdfViewer.getPageView(number - 1).reset();
+  }, pageNumber);
+  await waitForNoElement(
+    page,
+    `.page[data-page-number="${pageNumber}"] .annotationEditorLayer`
+  );
 }
 
 describe("Eraser", () => {
@@ -201,6 +260,351 @@ describe("Eraser", () => {
             );
             await switchToEraser(page, /* disable = */ true);
           }
+        })
+      );
+    });
+
+    it("must show the circle and what remains at the right place on a rotated page", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await drawLine(page);
+          await rotate(page, 90);
+          await switchToEraser(page);
+
+          const layer = await getRect(page, ".annotationEditorLayer");
+          expect(layer.width)
+            .withContext(`In ${browserName}`)
+            .toBeGreaterThan(layer.height);
+          const x = layer.x + layer.width - 50;
+          const y = layer.y + 200;
+          await page.mouse.move(x, y);
+          await page.waitForSelector(".eraserCursor", { visible: true });
+          const circle = await getRect(page, ".eraserCursor");
+          expect(Math.abs(circle.x + circle.width / 2 - x))
+            .withContext(`In ${browserName}`)
+            .toBeLessThan(2);
+          expect(Math.abs(circle.y + circle.height / 2 - y))
+            .withContext(`In ${browserName}`)
+            .toBeLessThan(2);
+
+          await cutInTheMiddle(page, inkSelector);
+          expect(await countLines(page))
+            .withContext(`In ${browserName}`)
+            .toEqual(2);
+          // The line is vertical now.
+          const path = await page.$eval(".canvasWrapper svg.draw use", el => {
+            const { width, height } = el.getBoundingClientRect();
+            return { width, height };
+          });
+          expect(path.height)
+            .withContext(`In ${browserName}`)
+            .toBeGreaterThan(10 * path.width);
+        })
+      );
+    });
+
+    it("must erase with the first stroke after a zoom", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await drawLine(page);
+          await switchToEraser(page);
+          const rendered = await waitForPageRendered(page, 1);
+          await page.evaluate(() => {
+            window.PDFViewerApplication.pdfViewer.currentScale *= 1.2;
+          });
+          await awaitPromise(rendered);
+          await cutInTheMiddle(page, inkSelector);
+          expect(await countLines(page))
+            .withContext(`In ${browserName}`)
+            .toEqual(2);
+        })
+      );
+    });
+
+    it("must erase again after a stroke which ended outside the page", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await drawLine(page);
+          await switchToEraser(page);
+          const { x, y } = await getRect(page, ".annotationEditorLayer");
+          await drag(page, x + 20, y + 200, x - 20, y + 200);
+          await cutInTheMiddle(page, inkSelector);
+          expect(await countLines(page))
+            .withContext(`In ${browserName}`)
+            .toEqual(2);
+        })
+      );
+    });
+
+    it("must not select or announce anything", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await drawLine(page);
+          await switchToEraser(page);
+          await page.evaluate(() => {
+            document
+              .getElementById("viewer-alert")
+              .removeAttribute("data-l10n-id");
+          });
+          await cutInTheMiddle(page, inkSelector);
+          expect(await page.$(".selectedEditor"))
+            .withContext(`In ${browserName}`)
+            .toBeNull();
+          await kbDelete(page);
+          expect(await countLines(page))
+            .withContext(`In ${browserName}`)
+            .toEqual(2);
+          await kbUndo(page);
+          expect(await countLines(page))
+            .withContext(`In ${browserName}`)
+            .toEqual(1);
+          expect(
+            await page.$eval("#viewer-alert", el =>
+              el.getAttribute("data-l10n-id")
+            )
+          )
+            .withContext(`In ${browserName}`)
+            .toBeNull();
+        })
+      );
+    });
+
+    it("must keep what is erased when the tool changes during a stroke", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await drawLine(page);
+          await switchToEraser(page);
+          const { x, y } = await getRect(page, ".annotationEditorLayer");
+          await page.mouse.move(x + 200, y + 60);
+          await page.mouse.down();
+          await page.mouse.move(x + 200, y + 140, { steps: 10 });
+          const modeChanged = await waitForAnnotationModeChanged(page);
+          await page.evaluate(mode => {
+            window.PDFViewerApplication.eventBus.dispatch(
+              "switchannotationeditormode",
+              { source: null, mode }
+            );
+          }, AnnotationEditorType.INK);
+          await awaitPromise(modeChanged);
+          expect(await countLines(page))
+            .withContext(`In ${browserName}`)
+            .toEqual(2);
+          await page.mouse.up();
+        })
+      );
+    });
+
+    it("must not erase up to the position of a pointercancel", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await drawLine(page);
+          await switchToEraser(page);
+          await dispatchPointer(page, "touch", 10, [
+            ["pointerdown", 200, 150],
+            ["pointermove", 200, 140],
+            ["pointercancel", 200, 60],
+          ]);
+          expect(await countLines(page))
+            .withContext(`In ${browserName}`)
+            .toEqual(1);
+        })
+      );
+    });
+
+    it("must continue to erase with a pen when the palm touches the screen", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await drawLine(page);
+          await switchToEraser(page);
+          await dispatchPointer(page, "pen", 10, [["pointerdown", 200, 150]]);
+          await dispatchPointer(page, "touch", 20, [["pointerdown", 400, 400]]);
+          await dispatchPointer(page, "pen", 10, [
+            ["pointermove", 200, 60],
+            ["pointerup", 200, 60],
+          ]);
+          expect(await countLines(page))
+            .withContext(`In ${browserName}`)
+            .toEqual(2);
+        })
+      );
+    });
+
+    it("must not erase when a pinch starts on a drawing", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await drawLine(page);
+          await switchToEraser(page);
+          const getPath = () =>
+            page.$eval(".canvasWrapper svg.draw path", el =>
+              el.getAttribute("d")
+            );
+          const before = await getPath();
+          await dispatchPointer(page, "touch", 10, [["pointerdown", 200, 100]]);
+          expect(await getPath())
+            .withContext(`In ${browserName}`)
+            .not.toEqual(before);
+          await dispatchPointer(page, "touch", 11, [["pointerdown", 300, 300]]);
+          expect(await getPath())
+            .withContext(`In ${browserName}`)
+            .toEqual(before);
+          expect(await countLines(page))
+            .withContext(`In ${browserName}`)
+            .toEqual(1);
+        })
+      );
+    });
+
+    it("must erase from the edge of a thick line", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await page.evaluate(type => {
+            window.PDFViewerApplication.eventBus.dispatch(
+              "switchannotationeditorparams",
+              { source: null, type, value: 20 }
+            );
+          }, AnnotationEditorParamsType.INK_THICKNESS);
+          await drawLine(page);
+          await switchToEraser(page);
+          const { x, y } = await getRect(page, ".annotationEditorLayer");
+          // The radius of the eraser is 10px.
+          await drag(page, x + 200, y + 116, x + 201, y + 116);
+          expect(await countLines(page))
+            .withContext(`In ${browserName}`)
+            .toEqual(2);
+        })
+      );
+    });
+  });
+
+  describe("Pages which are rendered again", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait("comments.pdf", ".annotationEditorLayer");
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    const page5 = '.page[data-page-number="5"]';
+
+    // Follow the strokes of the only drawing of the page 5.
+    async function eraseStrokes(page, strokes) {
+      const paths = await page.evaluate(async () => {
+        const { pdfDocument, pdfViewer } = window.PDFViewerApplication;
+        const { viewport, div } = pdfViewer.getPageView(4);
+        const { x, y } = div
+          .querySelector(".annotationEditorLayer")
+          .getBoundingClientRect();
+        const annotations = await (
+          await pdfDocument.getPage(5)
+        ).getAnnotations();
+        return annotations
+          .find(a => a.inkLists)
+          .inkLists.map(points => {
+            const path = [];
+            for (let i = 0; i < points.length; i += 2) {
+              const [px, py] = viewport.convertToViewportPoint(
+                points[i],
+                points[i + 1]
+              );
+              path.push([x + px, y + py]);
+            }
+            return path;
+          });
+      });
+      for (const path of paths.slice(0, strokes)) {
+        await page.mouse.move(...path[0]);
+        await page.mouse.down();
+        for (const point of path) {
+          await page.mouse.move(...point);
+        }
+        const clickHandle = await waitForPointerUp(page);
+        await page.mouse.up();
+        await awaitPromise(clickHandle);
+      }
+    }
+
+    async function showPage5(page) {
+      await scrollIntoView(page, page5);
+      await page.waitForSelector(`${page5} .inkEditor`);
+    }
+
+    it("must undo a cut on an evicted page, then create the editors of the page", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await switchToEraser(page);
+          await showPage5(page);
+          await cutInTheMiddle(page, `${page5} .inkEditor`);
+          await waitForSerialized(page, 1);
+
+          await evictPage(page, 5, 12);
+          await kbUndo(page);
+          await waitForSerialized(page, 0);
+
+          const rendered = await page.evaluateHandle(() => [
+            new Promise(resolve => {
+              window.PDFViewerApplication.eventBus.on(
+                "editorsrendered",
+                function handler({ pageNumber, source }) {
+                  if (pageNumber === 5) {
+                    resolve();
+                  }
+                }
+              );
+            }),
+          ]);
+          await showPage5(page);
+          await awaitPromise(rendered);
+
+          await kbRedo(page);
+          await waitForSerialized(page, 1);
+        })
+      );
+    });
+
+    it("must restore and erase again a whole annotation on an evicted page", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await switchToEraser(page);
+          await showPage5(page);
+          await eraseStrokes(page, 2);
+          await waitForNoElement(page, `${page5} .inkEditor`);
+          const isDeleted = async () =>
+            (await getSerialized(page)).some(({ deleted }) => deleted);
+          expect(await isDeleted())
+            .withContext(`In ${browserName}`)
+            .toBeTrue();
+
+          await evictPage(page, 5, 12);
+          await kbUndo(page);
+          expect(await isDeleted())
+            .withContext(`In ${browserName}`)
+            .toBeFalse();
+          await kbRedo(page);
+          expect(await isDeleted())
+            .withContext(`In ${browserName}`)
+            .toBeTrue();
+        })
+      );
+    });
+
+    it("must leave the tool after having erased one of the strokes", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await switchToEraser(page);
+          await showPage5(page);
+          await eraseStrokes(page, 1);
+          await waitForSerialized(page, 1);
+          const lines = await countLines(page);
+
+          await switchToEraser(page, /* disable = */ true);
+          const polylines = await page.$$(`${page5} .inkAnnotation polyline`);
+          expect(polylines.length)
+            .withContext(`In ${browserName}`)
+            .toEqual(lines);
+          await switchToInk(page);
         })
       );
     });

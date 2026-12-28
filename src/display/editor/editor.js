@@ -626,7 +626,7 @@ class AnnotationEditor {
 
   /**
    * Erase everything in a radius of (x,y) position.
-   * @param {number} x
+   * @param {number} x - in page coordinates, as the others.
    * @param {number} y
    * @param {number} radius
    */
@@ -634,8 +634,11 @@ class AnnotationEditor {
     unreachable("Not implemented");
   }
 
-  /** call once the erasing operation is done */
-  endErase() {
+  /**
+   * Call once the erasing operation is done.
+   * @param {boolean} isAborted - true to restore what has been erased.
+   */
+  endErase(isAborted) {
     unreachable("Not implemented");
   }
 

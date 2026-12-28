@@ -36,7 +36,6 @@
   --resizer-border-radius: 2px;
   --editorFreeText-editing-cursor: text;
   --editorInk-editing-cursor: url(images/cursor-editorInk.svg) 0 16, pointer;
-  --editorEraser-thickness: 20px;
 
   --new-alt-text-warning-image: url(images/altText_warning.svg);
 }
@@ -117,8 +116,7 @@
   cursor: none;
 
   /* The other editors must never catch the pointer while erasing. */
-  > :not(.eraserEditor),
-  > :not(.eraserEditor) .internal {
+  * {
     pointer-events: none !important;
   }
 
@@ -129,14 +127,10 @@
 
 .eraserCursor {
   position: absolute;
-  display: none;
-  width: var(--editorEraser-thickness);
-  height: var(--editorEraser-thickness);
+  z-index: 100001; /* above selected annotation editor */
   background-color: transparent;
   border: 1px solid black;
   border-radius: 50%;
-  pointer-events: none;
-  transition: transform 0.05s ease-out;
 }
 
 .annotationEditorLayer

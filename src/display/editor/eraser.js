@@ -22,246 +22,147 @@ import { AnnotationEditor } from "./editor.js";
 import { CurrentPointers } from "./tools.js";
 import { MathClamp } from "../../shared/proposals.js";
 
+/**
+ * Tool to erase some parts of the drawings. It has no instance: as for the
+ * drawings, a layer starts a session on pointerdown and ends it.
+ */
 class EraserEditor extends AnnotationEditor {
-  static #currentCursorAC = null;
+  static #currentAC = null;
 
-  static #currentEraserAC = null;
+  static #currentLayer = null;
 
-  #erasableEditors = [];
+  static #editors = null;
 
-  static _defaultThickness = 20;
+  // The last position of the eraser, in page coordinates.
+  static #lastPoint = null;
 
-  static _thickness;
+  static #pointsCount = 0;
+
+  static #thickness = 20;
 
   static _type = "eraser";
 
   static _editorType = ERASER_MODE;
 
-  #cursor = null;
+  /** @inheritdoc */
+  static get isDrawer() {
+    return true;
+  }
 
-  #isErasing = false;
-
-  #lastX = null;
-
-  #lastY = null;
-
-  constructor(params) {
-    super({ ...params, name: "eraserEditor" });
-    this.defaultL10nId = "pdfjs-editor-eraser-editor";
-    EraserEditor._thickness =
-      params.thickness ||
-      EraserEditor._thickness ||
-      EraserEditor._defaultThickness;
+  static get supportMultipleDrawings() {
+    return true;
   }
 
   /** @inheritdoc */
-  static initialize(l10n, uiManager) {
-    AnnotationEditor.initialize(l10n, uiManager);
+  static canCreateNewEmptyEditor() {
+    return false;
   }
 
   /** @inheritdoc */
   static updateDefaultParams(type, value) {
-    switch (type) {
-      case InternalParamsType.ERASER_THICKNESS:
-        EraserEditor._defaultThickness = value;
-        EraserEditor._thickness = value;
-        break;
+    if (type === InternalParamsType.ERASER_THICKNESS) {
+      this.#thickness = value;
     }
   }
 
   /** @inheritdoc */
-  updateParams(type, value) {
-    switch (type) {
-      case InternalParamsType.ERASER_THICKNESS:
-        this.updateThickness(value);
-        break;
-    }
-  }
-
   static get defaultPropertiesToUpdate() {
-    return [
-      [InternalParamsType.ERASER_THICKNESS, EraserEditor._defaultThickness],
-    ];
+    return [[InternalParamsType.ERASER_THICKNESS, this.#thickness]];
   }
 
-  /** @inheritdoc */
-  get propertiesToUpdate() {
-    return [
-      [
-        InternalParamsType.ERASER_THICKNESS,
-        EraserEditor._thickness || EraserEditor._defaultThickness,
-      ],
-    ];
-  }
+  static onScaleChangingWhenDrawing() {}
 
-  /** @inheritdoc */
-  render() {
-    if (this.div) {
-      return this.div;
-    }
+  /**
+   * Show a circle around the pointer when it's over the layer.
+   * @param {AnnotationEditorLayer} layer
+   * @param {AbortSignal} signal - Removes the circle.
+   */
+  static addCursor({ div }, signal) {
+    const cursor = document.createElement("div");
+    cursor.className = "eraserCursor";
+    cursor.hidden = true;
+    div.append(cursor);
+    signal.addEventListener("abort", () => cursor.remove(), { once: true });
 
-    const div = super.render();
-    this.fixAndSetPosition();
-    this.enableEditing();
-    return div;
-  }
-
-  /** Ensures EraserEditor spans the entire AnnotationEditorLayer */
-  fixAndSetPosition() {
-    this.x = 0;
-    this.y = 0;
-    this.width = 1;
-    this.height = 1;
-
-    const [parentWidth, parentHeight] = this.parentDimensions;
-    this.setDims(parentWidth, parentHeight);
-
-    return super.fixAndSetPosition(0);
-  }
-
-  /** @inheritdoc */
-  enableEditing() {
-    super.enableEditing();
-    this.div?.classList.toggle("disabled", false);
-
-    if (this.#cursor) {
-      this.#cursor.remove();
-      this.#cursor = null;
-    }
-
-    if (this.div) {
-      this.div.style.pointerEvents = "auto";
-      this.div.style.zIndex = "1000";
-
-      this.#cursor = document.createElement("div");
-      this.#cursor.className = "eraserCursor";
-      this.#updateCursor();
-      this.#cursor.style.display = "none";
-      this.#cursor.style.pointerEvents = "none";
-      this.div.append(this.#cursor);
-
-      const ac = (EraserEditor.#currentCursorAC = new AbortController());
-      const signal = this.parent.combinedSignal(ac);
-
-      this.div.addEventListener("pointermove", this.#moveCursor.bind(this), {
-        signal,
-      });
-      this.div.addEventListener(
-        "pointerenter",
-        this.#displayCursor.bind(this),
-        { signal }
-      );
-      this.div.addEventListener("pointerleave", this.#hideCursor.bind(this), {
-        signal,
-      });
-      this.div.addEventListener(
-        "pointerdown",
-        this.#startEraseSession.bind(this),
-        { signal }
-      );
-    }
-  }
-
-  /** @inheritdoc */
-  disableEditing() {
-    super.disableEditing();
-    this.div?.classList.toggle("disabled", true);
-
-    this.#abortEraseSession();
-    this.#abortCursor();
-  }
-
-  /** @inheritdoc */
-  remove() {
-    super.remove();
-
-    this.#abortEraseSession();
-    this.#abortCursor();
-  }
-
-  updateThickness(thickness) {
-    const setThickness = th => {
-      EraserEditor._thickness = th;
-      this.#updateCursor();
+    const move = ({ pointerType, offsetX, offsetY }) => {
+      cursor.hidden =
+        CurrentPointers.isInitializedAndDifferentPointerType(pointerType);
+      const { style } = cursor;
+      style.width = style.height = `${this.#thickness}px`;
+      style.left = `${offsetX - this.#thickness / 2}px`;
+      style.top = `${offsetY - this.#thickness / 2}px`;
     };
-
-    const savedThickness = EraserEditor._thickness;
-
-    this.addCommands({
-      cmd: setThickness.bind(this, thickness),
-      undo: setThickness.bind(this, savedThickness),
-      post: this._uiManager.updateUI.bind(this._uiManager, this),
-      mustExec: true,
-      type: InternalParamsType.ERASER_THICKNESS,
-      overwriteIfSameType: true,
-      keepUndo: true,
+    div.addEventListener("pointerenter", move, { signal });
+    div.addEventListener("pointermove", move, { signal });
+    div.addEventListener("pointerleave", () => (cursor.hidden = true), {
+      signal,
     });
   }
 
-  isEmpty() {
-    return true;
-  }
-
-  #startEraseSession(event) {
-    if (event.button && event.button !== 0) {
-      return;
-    }
-
-    this.#moveCursor(event);
-
-    const { pointerId, pointerType, target } = event;
+  static startDrawing(layer, uiManager, _isLTR, event) {
+    const { pointerId, pointerType } = event;
     if (CurrentPointers.isInitializedAndDifferentPointerType(pointerType)) {
       return;
     }
     CurrentPointers.setPointer(pointerType, pointerId);
 
-    const ac = (EraserEditor.#currentEraserAC = new AbortController());
-    const signal = this.parent.combinedSignal(ac);
+    this.#currentLayer = layer;
+    this.#editors = Array.from(uiManager.getEditors(layer.pageIndex)).filter(
+      editor => editor.erasable && editor.parent
+    );
+    this.#lastPoint = null;
+    this.#pointsCount = 0;
+    uiManager._editorUndoBar?.hide();
 
+    const ac = (this.#currentAC = new AbortController());
+    const signal = layer.combinedSignal(ac);
     window.addEventListener(
       "pointerup",
       e => {
         if (CurrentPointers.isSamePointerIdOrRemove(e.pointerId)) {
-          this.#endErase(e);
+          this.#erase(e);
+          layer.endDrawingSession();
         }
       },
       { signal }
     );
-
     window.addEventListener(
       "pointercancel",
       e => {
+        // The coordinates of this event can be wrong.
         if (CurrentPointers.isSamePointerIdOrRemove(e.pointerId)) {
-          this.#endErase(e);
+          layer.endDrawingSession();
         }
       },
       { signal }
     );
-
     window.addEventListener(
       "pointerdown",
       e => {
-        if (!CurrentPointers.isSamePointerType(pointerType)) {
-          return;
-        }
-
-        // Multi-pointer of same type (e.g., two fingers) -> stop erasing
-        CurrentPointers.initializeAndAddPointerId(e.pointerId);
-        if (this.#isErasing) {
-          this.#endErase(null);
+        if (CurrentPointers.isSamePointerType(e.pointerType)) {
+          // A second finger just after the first one starts a pinch, see
+          // InkDrawOutliner.isCancellable.
+          layer.endDrawingSession(/* isAborted = */ this.#pointsCount <= 5);
         }
       },
-      { capture: true, passive: false, signal }
+      { capture: true, signal }
     );
-
     window.addEventListener("contextmenu", noContextMenu, { signal });
-
-    target.addEventListener("pointermove", this.#onPointerMove.bind(this), {
-      signal,
-    });
-
-    // Prevent touch scroll when the move is used for erasing
-    target.addEventListener(
+    layer.div.addEventListener(
+      "pointermove",
+      e => {
+        if (!CurrentPointers.isSamePointerId(e.pointerId)) {
+          return;
+        }
+        this.#erase(e);
+        // We track the timestamp to know if the touchmove event is used to
+        // erase.
+        CurrentPointers.setTimeStamp(e.timeStamp);
+        stopEvent(e);
+      },
+      { signal }
+    );
+    layer.div.addEventListener(
       "touchmove",
       e => {
         if (CurrentPointers.isSameTimeStamp(e.timeStamp)) {
@@ -271,191 +172,69 @@ class EraserEditor extends AnnotationEditor {
       { signal }
     );
 
-    this.#isErasing = true;
-    this.#erasableEditors = this.#getErasableEditors();
-    this.#lastX = this.#lastY = null;
-    this.#erase(event.clientX, event.clientY);
-    stopEvent(event);
+    this.#erase(event);
   }
 
-  #onPointerMove(event) {
-    CurrentPointers.clearTimeStamp();
-
-    if (!this.#isErasing) {
-      return;
+  static endDrawing(isAborted) {
+    const layer = this.#currentLayer;
+    if (!layer) {
+      return null;
     }
-
-    const { pointerId } = event;
-
-    if (!CurrentPointers.isSamePointerId(pointerId)) {
-      return;
-    }
-    if (CurrentPointers.isUsingMultiplePointers()) {
-      // The user is using multiple fingers and the first one is moving.
-      this.#endErase(event);
-      return;
-    }
-
-    this.#erase(event.clientX, event.clientY);
-
-    // We track the timestamp to know if the touchmove event is used to draw.
-    CurrentPointers.setTimeStamp(event.timeStamp);
-
-    stopEvent(event);
-  }
-
-  #endErase(event) {
-    if (event) {
-      this.#erase(event.clientX, event.clientY);
-    }
-    this.#commit();
-    this.#abortEraseSession();
-  }
-
-  #commit() {
-    const cmds = [],
-      undos = [];
-    for (const editor of this.#erasableEditors) {
-      const { cmd, undo } = editor.endErase();
-      if (cmd && undo) {
-        cmds.push(cmd);
-        undos.push(undo);
-      }
-    }
-
-    if (cmds.length === 0) {
-      return;
-    }
-
-    this.parent.addCommands({
-      cmd: () => cmds.forEach(f => f()),
-      undo: () => undos.forEach(f => f()),
-      mustExec: false,
-    });
-  }
-
-  #abortEraseSession() {
-    if (EraserEditor.#currentEraserAC) {
-      EraserEditor.#currentEraserAC.abort();
-      EraserEditor.#currentEraserAC = null;
-    }
+    this.#currentAC.abort();
     CurrentPointers.clearPointerIds();
     CurrentPointers.clearTimeStamp();
-    this.#isErasing = false;
-  }
 
-  #abortCursor() {
-    if (EraserEditor.#currentCursorAC) {
-      EraserEditor.#currentCursorAC.abort();
-      EraserEditor.#currentCursorAC = null;
+    const commands = this.#editors
+      .map(editor => editor.endErase(isAborted))
+      .filter(command => !!command);
+    this.#currentAC = this.#currentLayer = this.#editors = null;
+
+    if (commands.length > 0) {
+      layer.addCommands({
+        cmd: () => commands.forEach(({ cmd }) => cmd()),
+        undo: () => commands.forEach(({ undo }) => undo()),
+        mustExec: false,
+      });
     }
-
-    if (this.#cursor) {
-      this.#cursor.remove();
-      this.#cursor = null;
-    }
-
-    if (this.div) {
-      this.div.style.pointerEvents = "";
-      this.div.style.zIndex = "";
-    }
+    return null;
   }
 
-  #updateCursor() {
-    if (this.#cursor) {
-      this.#cursor.style.width = `${EraserEditor._thickness}px`;
-      this.#cursor.style.height = `${EraserEditor._thickness}px`;
-    }
-  }
-
-  #displayCursor(event) {
-    this.#updateCursor();
-    this.#moveCursor(event);
-  }
-
-  #moveCursor(event) {
-    if (!this.#cursor) {
-      return;
-    }
-
-    if (
-      CurrentPointers.isInitializedAndDifferentPointerType(event.pointerType)
-    ) {
-      this.#hideCursor();
-      return;
-    }
-
-    const rect = this.parent.div.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-
-    this.#cursor.style.left = `${x - EraserEditor._thickness / 2}px`;
-    this.#cursor.style.top = `${y - EraserEditor._thickness / 2}px`;
-
-    this.#showCursor();
-  }
-
-  #showCursor() {
-    this.#cursor.style.display = "block";
-  }
-
-  #hideCursor() {
-    this.#cursor.style.display = "none";
-  }
-
-  #getErasableEditors() {
-    const editors =
-      Array.from(this._uiManager.getEditors(this.pageIndex)) || [];
-    return editors.filter(ed => ed.erasable && ed?.parent?.div && ed?.div);
-  }
-
-  #erase(clientX, clientY) {
-    const layerRect = this.parent.div.getBoundingClientRect();
-    const x = clientX - layerRect.left;
-    const y = clientY - layerRect.top;
-    const radius = EraserEditor._thickness / 2;
+  static #erase({ clientX, clientY }) {
+    const { boundingClientRect: rect } = this.#currentLayer;
+    // The viewport of the layer isn't flipped.
+    const viewport = this.#currentLayer.viewport.clone();
+    const ratio = viewport.width / rect.width;
+    const [x, y] = viewport.convertToPdfPoint(
+      (clientX - rect.x) * ratio,
+      (clientY - rect.y) * ratio
+    );
+    const radius =
+      ((this.#thickness / 2) * ratio) / (viewport.scale * viewport.userUnit);
 
     // Fill the gaps between the pointer events when the pointer moves quickly.
-    const fromX = this.#lastX ?? x;
-    const fromY = this.#lastY ?? y;
-    const steps = Math.ceil(Math.hypot(x - fromX, y - fromY) / (radius / 2));
-    for (let i = 1; i < steps; i++) {
+    const [fromX, fromY] = this.#lastPoint || [x, y];
+    const steps =
+      Math.ceil(Math.hypot(x - fromX, y - fromY) / (radius / 2)) || 1;
+    for (let i = 1; i <= steps; i++) {
       this.#eraseAt(
         fromX + (i * (x - fromX)) / steps,
         fromY + (i * (y - fromY)) / steps,
         radius
       );
     }
-    this.#eraseAt(x, y, radius);
-    this.#lastX = x;
-    this.#lastY = y;
+    this.#lastPoint = [x, y];
+    this.#pointsCount++;
   }
 
-  #eraseAt(x, y, radius) {
-    const layerRect = this.parent.div.getBoundingClientRect();
-    for (const editor of this.#erasableEditors) {
-      if (!editor?.parent?.div || !editor?.div) {
-        continue;
-      }
-
-      const editorRect = editor.div.getBoundingClientRect();
-      const left = editorRect.left - layerRect.left;
-      const top = editorRect.top - layerRect.top;
-      const right = left + editorRect.width;
-      const bottom = top + editorRect.height;
-      if (this.#hitBBox(x, y, radius, [left, top, right, bottom])) {
+  static #eraseAt(x, y, radius) {
+    for (const editor of this.#editors) {
+      const [x1, y1, x2, y2] = editor.getPDFRect();
+      const dx = x - MathClamp(x, x1, x2);
+      const dy = y - MathClamp(y, y1, y2);
+      if (Math.hypot(dx, dy) <= radius) {
         editor.erase(x, y, radius);
       }
     }
-  }
-
-  #hitBBox(x, y, r, rect) {
-    const [left, top, right, bottom] = rect;
-    const cx = MathClamp(x, left, right);
-    const cy = MathClamp(y, top, bottom);
-    const dx = x - cx;
-    const dy = y - cy;
-    return dx * dx + dy * dy <= r * r;
   }
 }
 
