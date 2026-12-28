@@ -3150,27 +3150,34 @@ describe("PDF viewer", () => {
         "tracemonkey.pdf",
         ".textLayer .endOfContent",
         async (browserName, page) => {
-          const { height, position, moved, windowHeight } = await page.evaluate(
-            () => {
+          // The icon is above the layers, hence it hides them from the mouse.
+          const isIconVisible = scrollTop =>
+            page.evaluate(top => {
+              const container = document.getElementById("viewerContainer");
+              container.scrollTop = top;
               const div = document.querySelector(".page");
               const child = div.querySelector(".canvasWrapper");
               const before = child.getBoundingClientRect().top;
               div.classList.add("loadingIcon", "loading");
               div.style.setProperty("--loading-icon-delay", "0ms");
-              const style = getComputedStyle(div, "::before");
-              return {
-                height: parseFloat(style.height),
-                position: style.position,
-                moved: child.getBoundingClientRect().top - before,
-                windowHeight: window.innerHeight,
-              };
-            }
-          );
-          expect(position).withContext(`In ${browserName}`).toEqual("sticky");
-          expect(height)
-            .withContext(`In ${browserName}`)
-            .toBeLessThanOrEqual(windowHeight);
-          expect(moved).withContext(`In ${browserName}`).toEqual(0);
+              const { height } = getComputedStyle(div, "::after");
+              const rect = container.getBoundingClientRect();
+              const element = document.elementFromPoint(
+                rect.x + rect.width / 2,
+                rect.y + rect.height / 2
+              );
+              return (
+                element === div &&
+                parseFloat(height) <= window.innerHeight &&
+                child.getBoundingClientRect().top === before
+              );
+            }, scrollTop);
+
+          for (const scrollTop of [0, 1500]) {
+            expect(await isIconVisible(scrollTop))
+              .withContext(`In ${browserName}, at ${scrollTop}`)
+              .toBeTrue();
+          }
         },
         { zoom: "400" }
       );

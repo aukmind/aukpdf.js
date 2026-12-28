@@ -253,8 +253,9 @@
 }
 
 /* The "highlight" parameter of the URL. */
-.pdfViewer .page.highlightedArea::after {
+.pdfViewer .page.highlightedArea::before {
   position: absolute;
+  z-index: 1;
   inset: 0;
   content: "";
   clip-path: var(--highlighted-area);
@@ -263,15 +264,13 @@
 }
 
 /* Sticky, to center the icon in the visible part of large pages. */
-.pdfViewer .page.loadingIcon::before {
+.pdfViewer .page.loadingIcon::after {
   position: sticky;
   top: 0;
   left: 0;
-  float: left;
   content: "";
   width: min(100%, 100vw);
   height: min(100%, 100vh);
-  margin-right: -100%;
   background: url("images/loading-icon.gif") center no-repeat;
   display: none;
   /* Using a delay with background-image doesn't work,
@@ -282,11 +281,16 @@
   contain: strict;
 }
 
-.pdfViewer .page.loading::before {
+.pdfViewer .page.loading::after {
   display: block;
 }
 
-.pdfViewer .page:not(.loading)::before {
+/* Out of the flow, else the icon is below it. */
+.pdfViewer .page.loading > .canvasWrapper {
+  position: absolute;
+}
+
+.pdfViewer .page:not(.loading)::after {
   transition-property: none;
   display: none;
 }
