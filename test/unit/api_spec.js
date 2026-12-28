@@ -16434,6 +16434,24 @@ small scripts as well as for`);
     });
 
     describe("AcroForm", function () {
+      it("saves a field when a page that isn't extracted is broken", async function () {
+        const data = await extract(
+          buildPdf([
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] >> >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] " +
+              "/Annots [6 0 R] >>",
+            "42",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (field) " +
+              "/Rect [0 0 20 10] /V (old) >>",
+          ]),
+          [{ document: null, includePages: [0] }],
+          [["6R", { value: "new" }]]
+        );
+        expect((await getAnnotationsOf(data))[0].fieldValue).toEqual("new");
+      });
+
       it("keeps the full name and the type of nested fields", async function () {
         const data = await extract(
           buildPdf([

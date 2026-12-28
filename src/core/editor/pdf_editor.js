@@ -26,6 +26,7 @@ import {
   makeArr,
   stringToBytes,
   utf8StringToString,
+  warn,
 } from "../../shared/util.js";
 import {
   deepCompare,
@@ -1227,13 +1228,25 @@ class PDFEditor {
         .some(key => !key.startsWith(AnnotationEditorPrefix))
     ) {
       const changes = (this.#annotationChanges = new RefMap());
+      const extractedPages = new Set(this.oldPages.map(data => data?.page));
       // A widget can share its value with one on an excluded page: save all the
       // fields, without changing the source XRef or its cached dictionaries.
       for (let i = 0; i < primaryDocument.numPages; i++) {
         promises.push(
-          primaryDocument
-            .getPage(i)
-            .then(page => page.save(handler, task, annotationStorage, changes))
+          primaryDocument.getPage(i).then(
+            page =>
+              page
+                .save(handler, task, annotationStorage, changes)
+                .catch(reason => {
+                  if (extractedPages.has(page)) {
+                    throw reason;
+                  }
+                  warn(`extractPages - unable to save page ${i}: "${reason}".`);
+                }),
+            // The extracted pages are already loaded.
+            reason =>
+              warn(`extractPages - unable to load page ${i}: "${reason}".`)
+          )
         );
       }
       await Promise.all(promises);
