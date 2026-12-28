@@ -21,6 +21,7 @@ import {
 } from "../../src/core/image_utils.js";
 import { ImageResizer } from "../../src/core/image_resizer.js";
 import { isNodeJS } from "../../src/shared/util.js";
+import { JpxImage } from "../../src/core/jpx.js";
 import { JpxStream } from "../../src/core/jpx_stream.js";
 import { PDFFunctionFactory } from "../../src/core/function.js";
 import { PDFImage } from "../../src/core/image.js";
@@ -224,6 +225,26 @@ describe("image", function () {
         expect(length).toEqual(width * height);
         stream.stream.reset();
       }
+    });
+
+    it("should ignore a size marker before the codestream", function () {
+      const data = new Uint8Array([
+        ...new Uint8Array(20),
+        0xff,
+        0x51,
+        0xff,
+        0x99,
+        ...new Uint8Array(50),
+        ...Uint8Array.fromBase64(GRAY_JPX),
+      ]);
+      expect(JpxImage.parseImageProperties(new Stream(data))).toEqual(
+        jasmine.objectContaining({
+          width: 8,
+          height: 4,
+          componentsCount: 1,
+          decompositionLevels: 1,
+        })
+      );
     });
 
     it("should not average palette indices or non-premultiplied colors", async function () {

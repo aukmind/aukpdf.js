@@ -100,8 +100,8 @@ class JpxImage extends WasmImage {
       hasPalette ||= lastBytes === 0x70636c72; // "pclr" box
       newByte = stream.getByte();
       const code = (oldByte << 8) | newByte;
-      // Image and tile size (SIZ)
-      if (code === 0xff51) {
+      // Image and tile size (SIZ), it always follows the start marker (SOC).
+      if (code === 0xff51 && (lastBytes & 0xffffff) === 0xff4fff) {
         stream.skip(4);
         const Xsiz = stream.getInt32() >>> 0; // Byte 4
         const Ysiz = stream.getInt32() >>> 0; // Byte 8
