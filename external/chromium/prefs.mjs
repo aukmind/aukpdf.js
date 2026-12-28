@@ -154,6 +154,11 @@ const prefsMetadata = {
   },
 };
 
+// Only used by the extension itself, hence not among the viewer options.
+const extensionPrefs = {
+  openPdfAutomatically: true,
+};
+
 // Deprecated keys are allowed in the managed preferences file.
 // The code maintainer is responsible for adding migration logic to
 // extensions/chromium/options/migration.js and web/chromecom.js .
@@ -183,7 +188,8 @@ const deprecatedPrefs = {
   },
 };
 
-function buildPrefsSchema(prefs) {
+function buildPrefsSchema(viewerPrefs) {
+  const prefs = { ...viewerPrefs, ...extensionPrefs };
   const properties = Object.create(null);
 
   for (const name in prefs) {

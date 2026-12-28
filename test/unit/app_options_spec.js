@@ -47,9 +47,11 @@ describe("AppOptions", function () {
     );
   });
 
-  it("checks that the print resolution can be stored (issue 12278)", function () {
-    const { printResolution } = AppOptions.getAll(OptionKind.PREFERENCE);
-    expect(printResolution).toEqual(150);
+  it("checks that the print resolution is only stored by the Chrome extension", function () {
+    expect(AppOptions.get("printResolution")).toEqual(150);
+    expect(
+      "printResolution" in AppOptions.getAll(OptionKind.PREFERENCE)
+    ).toBeFalse();
   });
 
   it("checks that optimized partial rendering is off by default", function () {

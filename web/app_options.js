@@ -612,18 +612,6 @@ const defaultOptions = new Map([
       kind: OptionKind.VIEWER + OptionKind.PREFERENCE,
     },
   ],
-  ...(typeof PDFJSDev !== "undefined" && PDFJSDev.test("CHROME")
-    ? [
-        [
-          "openPdfAutomatically",
-          {
-            /** @type {boolean} */
-            value: true,
-            kind: OptionKind.VIEWER + OptionKind.PREFERENCE,
-          },
-        ],
-      ]
-    : []),
   [
     "pageColorsBackground",
     {
@@ -661,7 +649,10 @@ const defaultOptions = new Map([
     {
       /** @type {number} */
       value: 150,
-      kind: OptionKind.VIEWER + OptionKind.PREFERENCE,
+      kind:
+        typeof PDFJSDev !== "undefined" && PDFJSDev.test("CHROME")
+          ? OptionKind.VIEWER + OptionKind.PREFERENCE
+          : OptionKind.VIEWER,
     },
   ],
   ...(typeof PDFJSDev !== "undefined" && PDFJSDev.test("MOZCENTRAL")
