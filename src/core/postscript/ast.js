@@ -349,6 +349,14 @@ function parsePostScriptFunction(source) {
 
 // Stack-to-tree transformation
 
+// The operators of JavaScript only use the low 5 bits of the amount.
+function bitshift(v, amount) {
+  if (amount > 31) {
+    return 0;
+  }
+  return amount >= 0 ? v << amount : v >> Math.min(-amount, 31);
+}
+
 /**
  * Evaluate a binary PostScript operator on two compile-time-known values.
  * `a` is the second operand (was below top); `b` is the first (was on top).
@@ -399,7 +407,7 @@ function _evalBinaryConst(op, a, b) {
     case TOKEN.xor:
       return typeof a === "boolean" ? a !== b : (a ^ b) | 0;
     case TOKEN.bitshift:
-      return b >= 0 ? (a << b) | 0 : (a >> -b) | 0;
+      return bitshift(a, b);
     case TOKEN.min:
       return Math.min(a, b);
     case TOKEN.max:
@@ -1143,6 +1151,14 @@ class PSStackToTree {
             return second; // x / 1 → x
           }
           break;
+        case TOKEN.bitshift:
+          if (b > 31) {
+            return new PsConstNode(0);
+          }
+          if (b < -31) {
+            return this._makeBinary(op, new PsConstNode(-31), second);
+          }
+          break;
         case TOKEN.idiv:
           if (b === 1) {
             // x idiv 1 → truncate(x): x isn't necessarily an integer.
@@ -1422,6 +1438,7 @@ class PSStackToTree {
 }
 
 export {
+  bitshift,
   parsePostScriptFunction,
   Parser,
   PS_NODE,

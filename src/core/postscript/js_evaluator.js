@@ -14,6 +14,7 @@
  */
 
 import {
+  bitshift,
   parsePostScriptFunction,
   PS_NODE,
   PS_VALUE_TYPE,
@@ -762,8 +763,7 @@ class PSStackBasedInterpreter {
       }
       case TOKEN.bitshift: {
         const amt = stack[--this.#sp] | 0;
-        const v = stack[this.#sp - 1] | 0;
-        stack[this.#sp - 1] = amt > 0 ? v << amt : v >> -amt;
+        stack[this.#sp - 1] = bitshift(stack[this.#sp - 1], amt);
         break;
       }
       case TOKEN.min: {

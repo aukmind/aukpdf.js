@@ -865,18 +865,17 @@ describe("PostScript Type 4 lexer, parser, and Wasm compiler", function () {
       expect(r).toBeCloseTo(2, 9); // 8 >> 2
     });
 
-    it("compiles large shift amount (exercises multi-byte LEB128 in _emitULEB128)", async function () {
-      // Shift amount 128 encodes as two LEB128 bytes — exercises the
-      // b |= 0x80 branch in _emitULEB128.
-      // Wasm i32.shl uses shift % 32, so 128 % 32 = 0 →
-      // left-shift by 0 = identity.
-      const r = compileAndRun(
-        "{ 128 bitshift }",
-        [-1000, 1000],
-        [-1000, 1000],
-        [1]
-      );
-      expect(r).toBeCloseTo(1, 9);
+    it("shifts out all the bits with a large amount", async function () {
+      const limits = [-1000, 1000];
+      for (const [src, arg, expected] of [
+        ["{ 128 bitshift }", 1, 0],
+        ["{ 32 bitshift }", 1, 0],
+        ["{ -32 bitshift }", 8, 0],
+        ["{ -32 bitshift }", -8, -1],
+        ["{ pop 1 32 bitshift }", 0, 0],
+      ]) {
+        expect(compileAndRun(src, limits, limits, [arg])).toBe(expected);
+      }
     });
 
     it("compiles long function body (exercises multi-byte LEB128 in unsignedLEB128)", async function () {
