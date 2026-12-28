@@ -60,10 +60,11 @@ describe("XFAFactory", function () {
     return factory;
   }
 
-  function createPageArea(name) {
+  function createPageArea(name, heights = [100], extra = "", attributes = "") {
     return `
-      <pageArea name="${name}">
-        <contentArea w="456pt" h="100pt"/>
+      <pageArea name="${name}" ${attributes}>
+        ${extra}
+        ${heights.map((h, i) => `<contentArea name="c${i}" w="456pt" h="${h}pt"/>`).join("")}
         <medium stock="default" short="456pt" long="100pt"/>
       </pageArea>`;
   }
@@ -1295,6 +1296,34 @@ describe("XFAFactory", function () {
       </subform>`);
 
     expect(await factory.getNumPages()).toEqual(2);
+  });
+
+  it("should go to the next content area without an overflow target", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a", [50, 50])}</pageSet>
+      <subform layout="tb">
+        <overflow leader="head"/>
+        <subform name="head" layout="tb">${createDraw("head", 5)}</subform>
+        ${["1", "2", "3", "4"].map(text => createDraw(text)).join("")}
+      </subform>`);
+
+    expect(await getLayout(factory)).toEqual(["a{head 1 2 | head 3 4}"]);
+  });
+
+  it("should start at the first content area when the target is used up", async () => {
+    const getSubform = text => `
+      <subform layout="tb">
+        <breakBefore targetType="contentArea" target="a.c1" startNew="1"/>
+        ${createDraw(text)}
+      </subform>`;
+    const factory = createFactory(`
+      <pageSet>
+        ${createPageArea("a", [50, 50], '<occur max="1"/>')}
+        ${createPageArea("b")}
+      </pageSet>
+      ${createDraw("1")}${getSubform("2")}${getSubform("3")}`);
+
+    expect(await getLayout(factory)).toEqual(["a{1 | 2}", "b{3}"]);
   });
 
   it("should fill rectangles and ellipses with a gradient", async () => {

@@ -5779,27 +5779,22 @@ class Template extends XFAObject {
 
           flush(i);
 
-          const currentIndex = i;
-
-          i = Infinity;
           if (target instanceof PageArea) {
             // We must stop the contentAreas filling and go to the next page.
             targetPageArea = target;
+            i = Infinity;
           } else if (target instanceof ContentArea) {
             const index = contentAreas.indexOf(target);
-            if (index !== -1) {
-              if (index > currentIndex) {
-                // In the next loop iteration `i` will be incremented, note the
-                // `continue` just below, hence we need to subtract one here.
-                i = index - 1;
-              } else {
-                // The targetted contentArea has already been filled
-                // so create a new page.
-                startIndex = index;
-              }
+            if (index > i) {
+              // In the next loop iteration `i` will be incremented, note the
+              // `continue` just below, hence we need to subtract one here.
+              i = index - 1;
             } else {
+              // It's in another page area or has already been filled, so create
+              // a new page.
               targetPageArea = target[$getParent]();
               startIndex = targetPageArea.contentArea.children.indexOf(target);
+              i = Infinity;
             }
           }
           continue;
@@ -5814,6 +5809,7 @@ class Template extends XFAObject {
           targetPageArea[$extra].numberOfUse += 1;
         } else {
           targetPageArea = null;
+          startIndex = 0;
         }
       }
       pageArea = targetPageArea || pageArea[$getNextPage]();
