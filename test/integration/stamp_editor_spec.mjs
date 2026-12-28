@@ -1802,6 +1802,70 @@ describe("Stamp Editor", () => {
     });
   });
 
+  describe("Drop an image", () => {
+    const drop = (page, selector) =>
+      page.evaluate(sel => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(
+          new File([new Uint8Array(1)], "a.png", { type: "image/png" })
+        );
+        const event = new DragEvent("drop", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer,
+        });
+        document.querySelector(sel).dispatchEvent(event);
+        return event.defaultPrevented;
+      }, selector);
+
+    it("must ignore what is outside of the viewer", async () => {
+      await withPages(
+        "empty.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          expect(await drop(page, "#toolbarContainer"))
+            .withContext(`In ${browserName}`)
+            .toBeFalse();
+          expect(await drop(page, ".annotationEditorLayer"))
+            .withContext(`In ${browserName}`)
+            .toBeTrue();
+        }
+      );
+    });
+
+    it("must do nothing before a page is rendered", async () => {
+      const pages = await loadAndWait(
+        "empty.pdf",
+        ".annotationEditorLayer",
+        null,
+        {
+          eventBusSetup: eventBus => {
+            eventBus.on("annotationeditoruimanager", ({ uiManager }) => {
+              const event = {
+                target: document.getElementById("viewer"),
+                dataTransfer: { items: [{ type: "image/png" }] },
+                preventDefault() {},
+              };
+              try {
+                uiManager.dragOver(event);
+                uiManager.drop(event);
+                uiManager.addNewEditorFromKeyboard();
+                window.earlyResult = "ok";
+              } catch (ex) {
+                window.earlyResult = ex.message;
+              }
+            });
+          },
+        }
+      );
+      for (const [browserName, page] of pages) {
+        expect(await page.evaluate(() => window.earlyResult))
+          .withContext(`In ${browserName}`)
+          .toEqual("ok");
+      }
+      await closePages(pages);
+    });
+  });
   describe("Undo deletion popup has the expected behaviour", () => {
     let pages;
 

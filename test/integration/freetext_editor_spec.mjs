@@ -3658,6 +3658,41 @@ describe("FreeText Editor", () => {
     });
   });
 
+  describe("Clipboard events outside of the PDF", () => {
+    const isPasteHandled = (page, selector) =>
+      page.evaluate(sel => {
+        const event = new ClipboardEvent("paste", {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: new DataTransfer(),
+        });
+        document.querySelector(sel).dispatchEvent(event);
+        return event.defaultPrevented;
+      }, selector);
+
+    it("must let the text fields and the other modes use them", async () => {
+      await withPages(
+        "freetexts.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await switchToEditor("Ink", page);
+          await page.waitForSelector(".freeTextEditor");
+          expect(await isPasteHandled(page, "#viewerContainer"))
+            .withContext(`In ${browserName}`)
+            .toBeTrue();
+          expect(await isPasteHandled(page, "#findInput"))
+            .withContext(`In ${browserName}, find bar`)
+            .toBeFalse();
+
+          await switchToEditor("Ink", page, /* disable = */ true);
+          expect(await isPasteHandled(page, "#viewerContainer"))
+            .withContext(`In ${browserName}, no tool`)
+            .toBeFalse();
+        }
+      );
+    });
+  });
+
   describe("Undo deletion popup has the expected behaviour", () => {
     let pages;
 

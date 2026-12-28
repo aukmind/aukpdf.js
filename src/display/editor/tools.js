@@ -1458,7 +1458,7 @@ class AnnotationEditorUIManager {
 
   #getLayerForTextLayer(textLayer) {
     const { currentLayer } = this;
-    if (currentLayer.hasTextLayer(textLayer)) {
+    if (currentLayer?.hasTextLayer(textLayer)) {
       return currentLayer;
     }
     for (const layer of this.#allLayers.values()) {
@@ -1844,8 +1844,11 @@ class AnnotationEditorUIManager {
   }
 
   dragOver(event) {
+    if (!this.#container.contains(event.target)) {
+      return;
+    }
     for (const { type } of event.dataTransfer.items) {
-      for (const editorType of this.#editorTypes) {
+      for (const editorType of this.#editorTypes || []) {
         if (editorType.isHandlingMimeForPasting(type)) {
           event.dataTransfer.dropEffect = "copy";
           event.preventDefault();
@@ -1860,10 +1863,15 @@ class AnnotationEditorUIManager {
    * @param {DragEvent} event
    */
   drop(event) {
+    if (!this.#container.contains(event.target)) {
+      return;
+    }
     for (const item of event.dataTransfer.items) {
-      for (const editorType of this.#editorTypes) {
+      for (const editorType of this.#editorTypes || []) {
         if (editorType.isHandlingMimeForPasting(item.type)) {
-          editorType.paste(item, this.currentLayer);
+          if (this.currentLayer) {
+            editorType.paste(item, this.currentLayer);
+          }
           event.preventDefault();
           return;
         }
@@ -1876,6 +1884,9 @@ class AnnotationEditorUIManager {
    * @param {ClipboardEvent} event
    */
   copy(event) {
+    if (!textInputChecker(this, event)) {
+      return;
+    }
     event.preventDefault();
 
     // An editor is being edited so just commit it.
@@ -1904,6 +1915,9 @@ class AnnotationEditorUIManager {
    * @param {ClipboardEvent} event
    */
   cut(event) {
+    if (!textInputChecker(this, event)) {
+      return;
+    }
     this.copy(event);
     this.delete();
   }
@@ -1913,12 +1927,19 @@ class AnnotationEditorUIManager {
    * @param {ClipboardEvent} event
    */
   async paste(event) {
+    if (!textInputChecker(this, event)) {
+      return;
+    }
     event.preventDefault();
     const { clipboardData } = event;
+    const layer = this.currentLayer;
+    if (!layer) {
+      return;
+    }
     for (const item of clipboardData.items) {
       for (const editorType of this.#editorTypes) {
         if (editorType.isHandlingMimeForPasting(item.type)) {
-          editorType.paste(item, this.currentLayer);
+          editorType.paste(item, layer);
           return;
         }
       }
@@ -1941,7 +1962,6 @@ class AnnotationEditorUIManager {
     }
 
     this.unselectAll();
-    const layer = this.currentLayer;
 
     try {
       const newEditors = [];
@@ -2301,8 +2321,9 @@ class AnnotationEditorUIManager {
 
     this.#mode = mode;
     if (mode === AnnotationEditorType.NONE) {
-      this.setEditingState(false);
       this.#disableAll();
+      // After the removal of the unchanged FreeText editors, which turns it on.
+      this.setEditingState(false);
       for (const editor of this.#allEditors.values()) {
         editor.hideStandaloneCommentButton();
       }
@@ -2428,7 +2449,7 @@ class AnnotationEditorUIManager {
   }
 
   addNewEditorFromKeyboard() {
-    if (this.currentLayer.canCreateNewEmptyEditor()) {
+    if (this.currentLayer?.canCreateNewEmptyEditor()) {
       this.currentLayer.addNewEditor();
     }
   }
@@ -2480,7 +2501,7 @@ class AnnotationEditorUIManager {
 
     switch (type) {
       case AnnotationEditorParamsType.CREATE:
-        this.currentLayer.addNewEditor(value);
+        this.currentLayer?.addNewEditor(value);
         return;
       case AnnotationEditorParamsType.HIGHLIGHT_SHOW_ALL:
         this._eventBus.dispatch("reporttelemetry", {
