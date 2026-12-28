@@ -309,14 +309,12 @@ class PDFPageView extends BasePDFPageView {
       if (this.pdfPage) {
         this.pdfPage.pageNumber = newPageNumber;
       }
-      // TODO: do we set the page label ?
+      if (this.detailView) {
+        this.detailView.id = newPageNumber;
+        this.detailView.renderingId = `detail${newPageNumber}`;
+      }
       this.setPageLabel(this.pageLabel);
-      const { div } = this;
-      div.setAttribute("data-page-number", newPageNumber);
-      div.setAttribute(
-        "data-l10n-args",
-        JSON.stringify({ page: newPageNumber })
-      );
+      this.div.setAttribute("data-page-number", newPageNumber);
       this._textHighlighter.pageIdx = newPageNumber - 1;
     }
     // Don't update the page index for the draw layer, since it's just used as
@@ -635,8 +633,8 @@ class PDFPageView extends BasePDFPageView {
       if (keepPdfBugGroups && node.classList.contains("pdfBugGroupsLayer")) {
         continue;
       }
-
-      if (node.classList?.contains("editToolbar")) {
+      // The floating toolbar must survive a redraw.
+      if (node.classList.contains("editToolbar")) {
         continue;
       }
       node.remove();

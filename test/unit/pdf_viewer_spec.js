@@ -334,6 +334,16 @@ describe("PDFViewer", function () {
       });
       expect(viewer.pagesCount).toEqual(0);
     });
+
+    it("renumbers the detail view of a page", async function () {
+      await openViewer({ options: { maxCanvasPixels: 10000 }, scale: 4 });
+      const pageView = viewer.getPageView(2);
+      pageView.updateVisibleArea({ minX: 0, minY: 0, maxX: 50, maxY: 50 });
+      const { detailView } = pageView;
+      edit("delete", [1]);
+      expect(detailView.id).toEqual(2);
+      expect(detailView.renderingId).toEqual("detail2");
+    });
   });
 
   describe("PDFPageViewBuffer", function () {
