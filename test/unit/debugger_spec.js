@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-import { isNodeJS } from "../../src/shared/util.js";
+import { isNodeJS, OPS } from "../../src/shared/util.js";
 
 describe("Debugging tools", function () {
   let container;
@@ -40,6 +40,102 @@ describe("Debugging tools", function () {
     }
     return value;
   }
+
+  describe("StepperManager", function () {
+    let manager, pageDiv;
+
+    beforeEach(async function () {
+      await import("../../web/debugger.mjs");
+      manager = globalThis.StepperManager;
+
+      const viewer = document.createElement("div");
+      viewer.id = "viewer";
+      pageDiv = document.createElement("div");
+      pageDiv.setAttribute("data-page-number", 1);
+      viewer.append(pageDiv);
+      manager.panel = document.createElement("div");
+      container.append(viewer, manager.panel);
+      manager.init();
+      spyOn(Element.prototype, "scrollIntoView");
+    });
+
+    afterEach(function () {
+      manager?.cleanup();
+      for (const name of ["FontInspector", "StepperManager", "Stats"]) {
+        globalThis[name] &&= { enabled: false };
+      }
+      globalThis.StepperManager = manager;
+    });
+
+    function render(operatorList) {
+      const stepper = manager.create(0);
+      stepper.init(operatorList);
+      const { length } = operatorList.fnArray;
+      stepper.setOperatorBBoxes(
+        {
+          length,
+          isEmpty: i => i !== 0 && i !== length - 1,
+          minX: () => 0,
+          minY: () => 0,
+          maxX: () => 1,
+          maxY: () => 1,
+        },
+        new Map()
+      );
+      return stepper;
+    }
+
+    function clickBox(idx) {
+      pageDiv
+        .querySelector(`.pdfBugGroupsLayer [data-idx="${idx}"]`)
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      return Element.prototype.scrollIntoView.calls
+        .all()
+        .map(({ object }) => object.dataset.idx);
+    }
+
+    it("replaces the panel of a page which is rendered again", function () {
+      const operatorList = { fnArray: [OPS.save], argsArray: [null] };
+      render(operatorList);
+      const showBoxes = manager.panel.querySelector("label input");
+      showBoxes.click();
+      const { panel } = render(operatorList);
+
+      expect(manager.panel.querySelectorAll(".stepper")).toHaveSize(1);
+      expect(manager.panel.querySelectorAll("option")).toHaveSize(1);
+      expect(panel.isConnected).toBeTrue();
+      expect(panel.hidden).toBeFalse();
+      expect(panel.querySelector("label input").checked).toBeTrue();
+      expect(clickBox(0)).toEqual(["0"]);
+    });
+
+    it("limits the number of rows", function () {
+      const length = 15001;
+      const { table } = render({
+        fnArray: new Array(length).fill(OPS.save),
+        argsArray: new Array(length).fill(null),
+      });
+
+      expect(table.lastChild.nodeName).toEqual("TR");
+      expect(table.lastChild.firstChild.colSpan).toEqual(4);
+      expect(clickBox(length - 1)).toEqual([]);
+    });
+
+    it("shows a character code and a spacing of zero", function () {
+      const glyph = { originalCharCode: 0, fontChar: "a", unicode: "a" };
+      const { table } = render({
+        fnArray: [OPS.showText],
+        argsArray: [[[glyph, 0]]],
+      });
+
+      expect(
+        Array.from(
+          table.querySelectorAll(".showText tr:first-child td"),
+          td => td.textContent
+        )
+      ).toEqual(["0", "0"]);
+    });
+  });
 
   describe("Internal viewer", function () {
     let frame;

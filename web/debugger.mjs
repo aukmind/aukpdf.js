@@ -208,11 +208,6 @@ const StepperManager = (function StepperManagerClosure() {
       debug.id = "stepper" + pageIndex;
       debug.hidden = true;
       debug.className = "stepper";
-      stepperDiv.append(debug);
-      const b = document.createElement("option");
-      b.textContent = "Page " + (pageIndex + 1);
-      b.value = pageIndex;
-      stepperChooser.append(b);
       const initBreakPoints = breakPoints[pageIndex] || [];
       const stepper = new Stepper(
         debug,
@@ -220,6 +215,20 @@ const StepperManager = (function StepperManagerClosure() {
         initBreakPoints,
         pageContainer
       );
+      const oldIndex = steppers.findIndex(s => s.pageIndex === pageIndex);
+      if (oldIndex !== -1) {
+        // The page is rendered again.
+        const { panel } = steppers[oldIndex];
+        debug.hidden = panel.hidden;
+        panel.replaceWith(debug);
+        steppers[oldIndex] = stepper;
+        return stepper;
+      }
+      stepperDiv.append(debug);
+      const b = document.createElement("option");
+      b.textContent = "Page " + (pageIndex + 1);
+      b.value = pageIndex;
+      stepperChooser.append(b);
       steppers.push(stepper);
       if (steppers.length === 1) {
         this.selectStepper(pageIndex, false);
@@ -250,7 +259,7 @@ class Stepper {
   // Shorter way to create element and optionally set textContent.
   #c(tag, textContent) {
     const d = document.createElement(tag);
-    if (textContent) {
+    if (textContent !== undefined) {
       d.textContent = textContent;
     }
     return d;
@@ -306,6 +315,8 @@ class Stepper {
     const showBoxesToggle = this.#c("label", "Show bounding boxes");
     const showBoxesCheckbox = this.#c("input");
     showBoxesCheckbox.type = "checkbox";
+    showBoxesCheckbox.checked =
+      this.pageContainer?.classList.contains("showDebugBoxes");
     showBoxesToggle.prepend(showBoxesCheckbox);
     content.append(this.#c("br"), showBoxesToggle);
 
@@ -430,31 +441,31 @@ class Stepper {
       }
     }
     if (operatorsToDisplay < operatorList.fnArray.length) {
+      const lastRow = this.#c("tr");
       const lastCell = this.#c("td", "...");
-      lastCell.colspan = 4;
-      chunk.append(lastCell);
+      lastCell.colSpan = 4;
+      lastRow.append(lastCell);
+      chunk.append(lastRow);
     }
     this.operatorListIdx = operatorList.fnArray.length;
     this.table.append(chunk);
   }
 
   setOperatorBBoxes(bboxes, metadata) {
-    let boxesContainer = this.pageContainer.querySelector(".pdfBugGroupsLayer");
-    if (!boxesContainer) {
-      boxesContainer = this.#c("div");
-      boxesContainer.classList.add("pdfBugGroupsLayer");
-      this.pageContainer.append(boxesContainer);
+    // The layer of the previous render belongs to another stepper.
+    this.pageContainer.querySelector(".pdfBugGroupsLayer")?.remove();
+    const boxesContainer = this.#c("div");
+    boxesContainer.classList.add("pdfBugGroupsLayer");
+    this.pageContainer.append(boxesContainer);
 
-      boxesContainer.addEventListener(
-        "click",
-        this.#handleDebugBoxClick.bind(this)
-      );
-      boxesContainer.addEventListener(
-        "mouseover",
-        this.#handleDebugBoxHover.bind(this)
-      );
-    }
-    boxesContainer.innerHTML = "";
+    boxesContainer.addEventListener(
+      "click",
+      this.#handleDebugBoxClick.bind(this)
+    );
+    boxesContainer.addEventListener(
+      "mouseover",
+      this.#handleDebugBoxHover.bind(this)
+    );
 
     const dependents = new Map();
     for (const [dependentIdx, { dependencies: ownDependencies }] of metadata) {
@@ -556,7 +567,7 @@ class Stepper {
 
     const idx = Number(e.target.dataset.idx);
 
-    this.table.childNodes[idx].scrollIntoView();
+    this.table.querySelector(`tr[data-idx="${idx}"]`)?.scrollIntoView();
   }
 
   #highlightStepsGroup(index) {
