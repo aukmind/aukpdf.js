@@ -57,7 +57,7 @@ const INFO_CONFORMANCE_KEYS = [
 
 // The same kind of claims, as XMP attributes or elements.
 const XMP_CONFORMANCE_PATTERN =
-  /\s(?:pdfaid|pdfuaid|pdfxid|pdfe):\w+\s*=\s*(?:"[^"]*"|'[^']*')|<((?:pdfaid|pdfuaid|pdfxid|pdfe):\w+)>[^<]*<\/\1>/g;
+  /\s(?:pdfaid:|pdfuaid:|pdfxid:|pdfe:|pdfx:GTS_)\w+\s*=\s*(?:"[^"]*"|'[^']*')|<((?:pdfaid:|pdfuaid:|pdfxid:|pdfe:|pdfx:GTS_)\w+)>[^<]*<\/\1>/g;
 
 function isSignatureField(dict) {
   return isName(getInheritableProperty({ dict, key: "FT" }), "Sig");
@@ -3383,6 +3383,16 @@ class PDFEditor {
       this.rootDict.setIfDefined(key, value);
     }
     this.currentDocument = null;
+    if (!this.rootDict.has("StructTreeRoot")) {
+      this.rootDict.delete("MarkInfo");
+    }
+    const preferences = this.xrefWrapper.fetchIfRef(
+      this.rootDict.getRaw("ViewerPreferences")
+    );
+    if (preferences instanceof Dict) {
+      // The page numbers are the ones of the original document.
+      preferences.delete("PrintPageRange");
+    }
 
     const { metadata } = documentData.document.catalog;
     if (metadata && xref.encrypt?.encryptMetadata !== false) {

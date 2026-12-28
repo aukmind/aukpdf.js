@@ -14369,15 +14369,22 @@ small scripts as well as for`);
           'xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
           '<rdf:Description xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" ' +
           'pdfaid:part="2"><pdfaid:conformance>B</pdfaid:conformance>' +
+          "<pdfx:GTS_PDFXVersion>PDF/X-3:2002</pdfx:GTS_PDFXVersion>" +
+          "<pdfx:Company>Acme</pdfx:Company>" +
           "<dc:format>Caf\xc3\xa9</dc:format></rdf:Description></rdf:RDF>" +
           "</x:xmpmeta>";
         const loadingTask = getDocument({
           data: buildSinglePagePdf(
             "/MediaBox [0 0 100 100]",
-            [streamObject(xmp, "/Type /Metadata /Subtype /XML")],
+            [
+              streamObject(xmp, "/Type /Metadata /Subtype /XML"),
+              "<< /Type /StructElem /S /Document /K [] >>",
+            ],
             "/Lang (fr) /MarkInfo << /Marked true >> /PageMode /UseOC " +
               "/PageLayout /TwoColumnLeft /Metadata 4 0 R " +
-              "/ViewerPreferences << /HideToolbar true >>"
+              "/StructTreeRoot << /Type /StructTreeRoot /K [5 0 R] >> " +
+              "/ViewerPreferences << /HideToolbar true " +
+              "/PrintPageRange [1 1] >>"
           ),
         });
         const pdfDoc = await loadingTask.promise;
@@ -14390,13 +14397,26 @@ small scripts as well as for`);
         expect(info.Language).toEqual("fr");
         expect(metadata.get("dc:format")).toEqual("Caf\u00e9");
         expect(metadata.getRaw()).not.toMatch(/pdfaid:(part|conformance)/);
+        expect(metadata.getRaw()).not.toContain("GTS_PDFXVersion");
+        expect(metadata.getRaw()).toContain("Acme");
         expect((await newPdfDoc.getMarkInfo()).get("Marked")).toBeTrue();
         expect(await newPdfDoc.getPageMode()).toEqual("UseOC");
         expect(await newPdfDoc.getPageLayout()).toEqual("TwoColumnLeft");
-        expect(
-          (await newPdfDoc.getViewerPreferences()).get("HideToolbar")
-        ).toBeTrue();
+        expect(await newPdfDoc.getViewerPreferences()).toEqual(
+          new Map([["HideToolbar", true]])
+        );
         await newLoadingTask.destroy();
+      });
+
+      it("isn't marked as tagged without a structure tree", async function () {
+        const data = await extract(
+          buildSinglePagePdf(
+            undefined,
+            undefined,
+            "/MarkInfo << /Marked true >>"
+          )
+        );
+        expect(await inspect(data, doc => doc.getMarkInfo())).toBeNull();
       });
 
       it("should merge two PDFs with page included ranges", async function () {
