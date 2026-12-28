@@ -507,6 +507,41 @@ describe("XFAParser", function () {
     });
   });
 
+  describe("Unusual documents", function () {
+    const parse = (template, packets = "") =>
+      new XFAParser().parse(`<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">
+  <template xmlns="http://www.xfa.org/schema/xfa-template/3.3">${template}</template>
+  ${packets}
+</xdp:xdp>`);
+    const getDatasets = data =>
+      `<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"><xfa:data>${data}</xfa:data></xfa:datasets>`;
+    const getValue = (field, data) => {
+      const form = new Binder(
+        parse(`<subform name="r">${field}</subform>`, getDatasets(data))
+      ).bind();
+      return searchNode(form, form, "r.a")[0][$text]();
+    };
+
+    it("should bind the data with a mixed content", function () {
+      const field = '<field name="a"><value><text/></value></field>';
+      expect(
+        getValue(
+          '<field name="a"><bind match="global"/><value><text/></value></field>',
+          "<r>t<b>1</b></r>"
+        )
+      ).toEqual("");
+      expect(
+        getValue(field, '<r><a xfa:dataNode="dataValue">t<b>x</b>u</a></r>')
+      ).toEqual("txu");
+      expect(
+        getValue(
+          field,
+          '<r><a xfa:dataNode="dataValue"><body xmlns="http://www.w3.org/1999/xhtml"><p>Hi</p></body></a></r>'
+        )
+      ).toEqual("Hi");
+    });
+  });
+
   describe("Search in XFA", function () {
     it("should search some nodes in a template object", function () {
       const xml = `

@@ -21,8 +21,8 @@ import {
   $onChild,
 } from "./symbol_utils.js";
 import { makeArr, warn } from "../../shared/util.js";
+import { XFAObject, XmlObject } from "./xfa_object.js";
 import { UnknownNamespace } from "./unknown.js";
-import { XFAObject } from "./xfa_object.js";
 
 class Empty extends XFAObject {
   constructor() {
@@ -50,7 +50,7 @@ class Builder {
       rootNamespace || new UnknownNamespace(++this._nextNsId);
   }
 
-  build({ nsPrefix, name, attributes, namespace, prefixes }) {
+  build({ nsPrefix, name, attributes, namespace, prefixes, isData }) {
     const hasNamespaceDef = namespace !== null;
     if (hasNamespaceDef) {
       // Define the current namespace to use.
@@ -84,7 +84,9 @@ class Builder {
 
     const namespaceToUse = this._getNamespaceToUse(nsPrefix);
     const node =
-      namespaceToUse?.[$buildXFAObject](name, attributes) || new Empty();
+      namespaceToUse?.[$buildXFAObject](name, attributes) ||
+      // Everything in the datasets must be written back when saving.
+      (isData ? new XmlObject(-1, name, attributes) : new Empty());
 
     if (node[$isNsAgnostic]()) {
       this._nsAgnosticLevel++;

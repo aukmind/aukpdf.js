@@ -69,6 +69,7 @@ import {
   $setId,
   $setSetAttributes,
   $setValue,
+  $source,
   $text,
   $toHTML,
   $toString,
@@ -103,6 +104,14 @@ const _validator = Symbol();
 let uid = 0;
 
 const NS_DATASETS = NamespaceIds.datasets.id;
+
+/**
+ * Normally by definition a &nbsp is unbreakable
+ * but in real life Acrobat can break strings on &nbsp.
+ */
+function replaceNbsps(str) {
+  return str.replaceAll(/\xa0+/g, match => match.slice(1) + " ");
+}
 
 class XFAObject {
   constructor(nsId, name, hasChildren = false) {
@@ -848,8 +857,7 @@ class XFAAttribute {
   }
 
   [$setValue](value) {
-    value = value.value || "";
-    this[$content] = value.toString();
+    this[$content] = (value.value ?? "").toString();
   }
 
   [$text]() {
@@ -866,22 +874,18 @@ class XmlObject extends XFAObject {
     super(nsId, name);
     this[$content] = "";
     this[_dataValue] = null;
-    if (name !== "#text") {
-      const map = new Map();
-      this[_attributes] = map;
-      for (const [attrName, value] of Object.entries(attributes)) {
-        map.set(attrName, new XFAAttribute(this, attrName, value));
-      }
-      if (Object.hasOwn(attributes, $nsAttributes)) {
-        // XFA attributes.
-        const dataNode = attributes[$nsAttributes].xfa.dataNode;
-        if (dataNode !== undefined) {
-          if (dataNode === "dataGroup") {
-            this[_dataValue] = false;
-          } else if (dataNode === "dataValue") {
-            this[_dataValue] = true;
-          }
-        }
+    const map = new Map();
+    this[_attributes] = map;
+    for (const [attrName, value] of Object.entries(attributes)) {
+      map.set(attrName, new XFAAttribute(this, attrName, value));
+    }
+    if (Object.hasOwn(attributes, $nsAttributes)) {
+      // XFA attributes.
+      const dataNode = attributes[$nsAttributes].xfa.dataNode;
+      if (dataNode === "dataGroup") {
+        this[_dataValue] = false;
+      } else if (dataNode === "dataValue") {
+        this[_dataValue] = true;
       }
     }
     this[$consumed] = false;
@@ -898,19 +902,21 @@ class XmlObject extends XFAObject {
   }
 
   [$toString](buf) {
-    const tagName = this[$nodeName];
-    if (tagName === "#text") {
+    if (this[$nodeName] === "#text") {
       buf.push(encodeToXmlString(this[$content]));
       return;
     }
-    const utf8TagName = utf8StringToString(tagName);
+    const source = this[$source];
     const prefix = this[$namespaceId] === NS_DATASETS ? "xfa:" : "";
-    buf.push(`<${prefix}${utf8TagName}`);
-    for (const [name, value] of this[_attributes]) {
-      const utf8Name = utf8StringToString(name);
-      buf.push(` ${utf8Name}="${encodeToXmlString(value[$content])}"`);
+    const tagName = utf8StringToString(
+      source?.tagName ?? prefix + this[$nodeName]
+    );
+    buf.push(`<${tagName}`);
+    for (const { name, value } of source?.attributes ?? []) {
+      const newValue = this[_attributes].get(name)?.[$content] ?? value;
+      buf.push(` ${utf8StringToString(name)}="${encodeToXmlString(newValue)}"`);
     }
-    if (this[_dataValue] !== null) {
+    if (!source && this[_dataValue] !== null) {
       if (this[_dataValue]) {
         buf.push(` xfa:dataNode="dataValue"`);
       } else {
@@ -934,7 +940,7 @@ class XmlObject extends XFAObject {
         child[$toString](buf);
       }
     }
-    buf.push(`</${prefix}${utf8TagName}>`);
+    buf.push(`</${tagName}>`);
   }
 
   [$onChild](child) {
@@ -1034,21 +1040,31 @@ class XmlObject extends XFAObject {
     return this[_dataValue];
   }
 
+  [$text]() {
+    const text = super[$text]();
+    // The datasets keep their original spaces, in order to save them.
+    return this[$source] && this[_children].length === 0
+      ? replaceNbsps(text)
+      : text;
+  }
+
   [$getDataValue]() {
-    if (this[_dataValue] === null) {
-      if (this[_children].length === 0) {
-        return this[$content].trim();
-      }
-      return this[_children][0][$namespaceId] === NamespaceIds.xhtml.id
-        ? this[_children][0][$text]().trim()
-        : null;
-    }
-    return this[$content].trim();
+    return this[$isDataValue]() ? this[$text]().trim() : null;
   }
 
   [$setValue](value) {
-    value = value.value || "";
-    this[$content] = value.toString();
+    this[$content] = (value.value ?? "").toString();
+    this[_children] = [];
+    if (this[$source]) {
+      // The new value is some plain text.
+      const { tagName, attributes } = this[$source];
+      this[$source] = {
+        tagName,
+        attributes: attributes.filter(
+          ({ name }) => !/:(?:contentType|nil)$/.test(name)
+        ),
+      };
+    }
   }
 
   [$dump](hasNS = false) {
@@ -1154,6 +1170,7 @@ export {
   Option01,
   Option10,
   OptionObject,
+  replaceNbsps,
   StringObject,
   XFAAttribute,
   XFAObject,

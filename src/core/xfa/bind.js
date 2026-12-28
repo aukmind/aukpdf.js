@@ -186,7 +186,7 @@ class Binder {
         formNode.ui?.choiceList?.open === "multiSelect"
       ) {
         const value = data[$getChildren]()
-          .map(child => child[$content].trim())
+          .map(child => child[$text]().trim())
           .join("\n");
         formNode[$setValue](createText(value));
       } else if (this._isConsumeData()) {

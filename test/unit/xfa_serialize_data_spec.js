@@ -75,6 +75,103 @@ describe("Data serializer", function () {
     expect(serialized).toEqual(expected);
   });
 
+  describe("data written back", function () {
+    const XFA_NS = "http://www.xfa.org/schema/xfa-data/1.0/";
+    const XHTML_NS = "http://www.w3.org/1999/xhtml";
+    const getDatasets = content =>
+      `<xfa:datasets xmlns:xfa="${XFA_NS}">${content}</xfa:datasets>`;
+    const getData = content => getDatasets(`<xfa:data>${content}</xfa:data>`);
+    const save = (datasets, values = {}, xdpAttributes = "") => {
+      const root = new XFAParser().parse(
+        `<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/" ${xdpAttributes}>${datasets}</xdp:xdp>`
+      );
+      const { data } = root.datasets;
+      const storage = new Map(
+        Object.entries(values).map(([path, value]) => [
+          searchNode(root, data, path)[0][$uid],
+          { value },
+        ])
+      );
+      return new DataHandler(root, data).serialize(storage);
+    };
+
+    it("should keep the rich texts", function () {
+      const datasets = getData(
+        `<r><a><body xmlns="${XHTML_NS}"><p style="color:red">Hi&#xA0;<a href="http://a.b/">you</a> <strong>!</strong></p></body></a></r>`
+      );
+      expect(save(datasets)).toEqual(datasets);
+    });
+
+    it("should keep the namespaces, the prefixes and the attributes", function () {
+      for (const datasets of [
+        getData(
+          `<my:r xmlns:my="m" xmlns:xsi="u"><my:c xsi:nil="t" a="1">1</my:c><d xfa:dataNode="dataGroup"/></my:r>`
+        ),
+        getDatasets(
+          `<dd:dataDescription xmlns:dd="d" dd:name="r"><r/></dd:dataDescription><xfa:data><r/></xfa:data>`
+        ),
+        `<xfa:datasets xmlns:xfa="${XFA_NS}" xmlns:my="m"><xfa:data><my:r/></xfa:data></xfa:datasets>`,
+        `<datasets xmlns:xfa="${XFA_NS}" xmlns="${XFA_NS}"><data><r><a>1</a></r></data></datasets>`,
+      ]) {
+        expect(save(datasets)).toEqual(datasets);
+      }
+    });
+
+    it("should keep the elements unknown in the default namespace", function () {
+      const datasets = getDatasets(
+        "<foo>1</foo><xfa:data><r><a>1</a></r></xfa:data>"
+      );
+      expect(save(datasets, {}, 'xmlns="http://ns.adobe.com/xdp/"')).toEqual(
+        datasets
+      );
+    });
+
+    it("should keep a signature", function () {
+      const datasets = getDatasets(
+        `<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo/></Signature><xfa:data><r/></xfa:data>`
+      );
+      expect(save(datasets)).toEqual(datasets);
+    });
+
+    it("should support mixed contents", function () {
+      const datasets = getData("<r>t<a>1</a></r>");
+      expect(save(datasets, { "r.a": "2" })).toEqual(
+        getData("<r>t<a>2</a></r>")
+      );
+    });
+
+    it("should keep the spaces inside a text", function () {
+      expect(
+        save(getData("<r><a> one <![CDATA[two]]> three&#xA0;! </a></r>"))
+      ).toEqual(getData("<r><a>one two three&#xA0;!</a></r>"));
+    });
+
+    it("should replace the children of an edited value", function () {
+      const datasets = getData(
+        `<r><a><value>x</value><value>y</value></a><b xfa:contentType="text/html"><body xmlns="${XHTML_NS}"><p>Hi</p></body></b></r>`
+      );
+      expect(save(datasets, { "r.a": "", "r.b": "z" })).toEqual(
+        getData("<r><a/><b>z</b></r>")
+      );
+    });
+
+    it("should save all the edited attributes of an element", function () {
+      expect(
+        save(getData('<r><d p="1" q="2">3</d></r>'), {
+          "r.d": "c",
+          "r.d.p": "a",
+          "r.d.q": "b",
+        })
+      ).toEqual(getData('<r><d p="a" q="b">c</d></r>'));
+    });
+
+    it("should save a number equal to 0", function () {
+      expect(
+        save(getData('<r><a p="1">1</a></r>'), { "r.a": 0, "r.a.p": 0 })
+      ).toEqual(getData('<r><a p="0">0</a></r>'));
+    });
+  });
+
   it("should find the values again when some groups are empty", function () {
     const parse = data => {
       const root = new XFAParser().parse(`

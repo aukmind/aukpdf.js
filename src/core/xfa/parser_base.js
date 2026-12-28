@@ -21,17 +21,20 @@ import {
   $globalData,
   $ids,
   $isCDATAXml,
+  $namespaceId,
   $nsAttributes,
   $onChild,
   $onText,
   $resolvePrototypes,
   $root,
   $setId,
+  $source,
 } from "./symbol_utils.js";
+import { replaceNbsps, XFAObject } from "./xfa_object.js";
 import { XMLParserBase, XMLParserErrorCode } from "../xml_parser.js";
 import { Builder } from "./builder.js";
+import { NamespaceIds } from "./namespaces.js";
 import { warn } from "../../shared/util.js";
-import { XFAObject } from "./xfa_object.js";
 
 class Root extends XFAObject {
   constructor() {
@@ -57,8 +60,10 @@ class XFAParserBase extends XMLParserBase {
     this._ids = new Map();
     this._current = new Root();
     this._errorCode = XMLParserErrorCode.NoError;
-    this._whiteRegex = /^\s+$/;
-    this._nbsps = /\xa0+/g;
+    // The datasets or form element which is being parsed.
+    this._packet = null;
+    // The spaces at the end of the last text.
+    this._spaces = "";
     this._richText = richText;
   }
 
@@ -80,23 +85,32 @@ class XFAParserBase extends XMLParserBase {
     return root;
   }
 
+  _isIn(packetName) {
+    return this._packet?.[$namespaceId] === NamespaceIds[packetName].id;
+  }
+
   onText(text) {
-    // Normally by definition a &nbsp is unbreakable
-    // but in real life Acrobat can break strings on &nbsp.
-    text = text.replace(this._nbsps, match => match.slice(1) + " ");
-    if (this._richText || this._current[$acceptWhitespace]()) {
-      this._current[$onText](text, this._richText);
+    if (!this._isIn("datasets")) {
+      text = replaceNbsps(text);
+    }
+    const node = this._current;
+    if (this._richText || node[$acceptWhitespace]()) {
+      node[$onText](text, this._richText);
       return;
     }
 
-    if (this._whiteRegex.test(text)) {
-      return;
+    // Only keep the outer spaces which are between two parts of a text.
+    text = node[$content] ? this._spaces + text : text.trimStart();
+    const trimmed = text.trimEnd();
+    this._spaces = text.slice(trimmed.length);
+    if (trimmed) {
+      node[$onText](trimmed);
     }
-    this._current[$onText](text.trim());
   }
 
   onCdata(text) {
-    this._current[$onText](text);
+    this._current[$onText](this._spaces + text);
+    this._spaces = "";
   }
 
   _mkAttributes(attributes, tagName) {
@@ -143,6 +157,7 @@ class XFAParserBase extends XMLParserBase {
   }
 
   onBeginElement(tagName, attributes, isEmpty) {
+    this._spaces = "";
     const [namespace, prefixes, attributesObj] = this._mkAttributes(
       attributes,
       tagName
@@ -157,8 +172,16 @@ class XFAParserBase extends XMLParserBase {
       attributes: attributesObj,
       namespace,
       prefixes,
+      isData: this._isIn("datasets"),
     });
     node[$globalData] = this._globalData;
+    const nsId = node[$namespaceId];
+    if (nsId === NamespaceIds.datasets.id || nsId === NamespaceIds.form.id) {
+      this._packet ||= node;
+    }
+    if (this._isIn("datasets")) {
+      node[$source] = { tagName, attributes };
+    }
 
     if (isEmpty) {
       this.#appendNode(node);
@@ -170,6 +193,7 @@ class XFAParserBase extends XMLParserBase {
   }
 
   onEndElement() {
+    this._spaces = "";
     const node = this._current;
     if (node[$isCDATAXml]() && typeof node[$content] === "string") {
       const parser = new XFAParserBase(this._xfaOptions);
@@ -189,6 +213,9 @@ class XFAParserBase extends XMLParserBase {
       node[$setId](this._ids);
     }
     node[$clean](this._builder);
+    if (node === this._packet) {
+      this._packet = null;
+    }
   }
 
   onError(code) {

@@ -18,7 +18,6 @@ import { ConnectionSetNamespace } from "./connection_set.js";
 import { DatasetsNamespace } from "./datasets.js";
 import { FormNamespace } from "./form.js";
 import { LocaleSetNamespace } from "./locale_set.js";
-import { SignatureNamespace } from "./signature.js";
 import { StylesheetNamespace } from "./stylesheet.js";
 import { TemplateNamespace } from "./template.js";
 import { XdpNamespace } from "./xdp.js";
@@ -30,7 +29,6 @@ const NamespaceSetUp = {
   datasets: DatasetsNamespace,
   form: FormNamespace,
   localeSet: LocaleSetNamespace,
-  signature: SignatureNamespace,
   stylesheet: StylesheetNamespace,
   template: TemplateNamespace,
   xdp: XdpNamespace,

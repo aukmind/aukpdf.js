@@ -18,9 +18,12 @@ import {
   $getChildren,
   $nodeName,
   $setValue,
+  $source,
   $toString,
   $uid,
 } from "./symbol_utils.js";
+import { encodeToXmlString } from "../core_utils.js";
+import { utf8StringToString } from "../../shared/util.js";
 
 class DataHandler {
   constructor(root, data) {
@@ -43,14 +46,11 @@ class DataHandler {
       const storageEntry = storage.get(child[$uid]);
       if (storageEntry) {
         child[$setValue](storageEntry);
-      } else {
-        const attributes = child[$getAttributes]();
-        for (const value of attributes.values()) {
-          const entry = storage.get(value[$uid]);
-          if (entry) {
-            value[$setValue](entry);
-            break;
-          }
+      }
+      for (const value of child[$getAttributes]().values()) {
+        const entry = storage.get(value[$uid]);
+        if (entry) {
+          value[$setValue](entry);
         }
       }
 
@@ -60,9 +60,17 @@ class DataHandler {
       }
     }
 
-    const buf = [
-      `<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/">`,
-    ];
+    const { tagName = "xfa:datasets", attributes = [] } =
+      this.dataset?.[$source] ?? {};
+    const allAttributes = new Map([
+      ["xmlns:xfa", "http://www.xfa.org/schema/xfa-data/1.0/"],
+      ...attributes.map(({ name, value }) => [name, value]),
+    ]);
+    const buf = [`<${tagName}`];
+    for (const [name, value] of allAttributes) {
+      buf.push(` ${utf8StringToString(name)}="${encodeToXmlString(value)}"`);
+    }
+    buf.push(">");
     if (this.dataset) {
       // Dump nodes other than data: they can contains for example
       // some data for choice lists.
@@ -73,7 +81,7 @@ class DataHandler {
       }
     }
     this.data[$toString](buf);
-    buf.push("</xfa:datasets>");
+    buf.push(`</${tagName}>`);
 
     return buf.join("");
   }

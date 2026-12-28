@@ -39,17 +39,11 @@ class Datasets extends XFAObject {
   constructor(attributes) {
     super(DATASETS_NS_ID, "datasets", /* hasChildren = */ true);
     this.data = null;
-    this.Signature = null;
   }
 
   [$onChild](child) {
-    const name = child[$nodeName];
-    if (
-      (name === "data" && child[$namespaceId] === DATASETS_NS_ID) ||
-      (name === "Signature" &&
-        child[$namespaceId] === NamespaceIds.signature.id)
-    ) {
-      this[name] = child;
+    if (child[$nodeName] === "data" && child[$namespaceId] === DATASETS_NS_ID) {
+      this.data = child;
     }
     this[$appendChild](child);
   }

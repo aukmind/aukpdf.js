@@ -77,6 +77,7 @@ const $searchNode = Symbol();
 const $setId = Symbol();
 const $setSetAttributes = Symbol();
 const $setValue = Symbol();
+const $source = Symbol();
 const $tabIndex = Symbol();
 const $text = Symbol();
 const $toPages = Symbol();
@@ -148,6 +149,7 @@ export {
   $setId,
   $setSetAttributes,
   $setValue,
+  $source,
   $tabIndex,
   $text,
   $toHTML,

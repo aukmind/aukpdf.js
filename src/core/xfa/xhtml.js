@@ -26,6 +26,7 @@ import {
   $nsAttributes,
   $onText,
   $pushGlyphs,
+  $source,
   $text,
   $toHTML,
 } from "./symbol_utils.js";
@@ -111,6 +112,7 @@ const StyleMapping = new Map([
 ]);
 
 const spacesRegExp = /\s+/g;
+const spacesButNbspRegExp = /[^\S\xa0]+/g;
 const crlfRegExp = /[\r\n]+/g;
 const crlfForRichTextRegExp = /\r\n?/g;
 
@@ -226,7 +228,11 @@ class XhtmlObject extends XmlObject {
     if (!richText) {
       str = str.replaceAll(crlfRegExp, "");
       if (!this.style.includes("xfa-spacerun:yes")) {
-        str = str.replaceAll(spacesRegExp, " ");
+        // The datasets must be saved with their non-breaking spaces.
+        str = str.replaceAll(
+          this[$source] ? spacesButNbspRegExp : spacesRegExp,
+          " "
+        );
       }
     } else {
       this[$richText] = true;
