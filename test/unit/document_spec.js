@@ -15,6 +15,7 @@
 
 import { BoundedXRefMock, createIdFactory, XRefMock } from "./test_utils.js";
 import { Dict, Name, Ref } from "../../src/core/primitives.js";
+import { MissingDataException } from "../../src/core/core_utils.js";
 import { PDFDocument } from "../../src/core/document.js";
 import { StringStream } from "../../src/core/stream.js";
 import { XRef } from "../../src/core/xref.js";
@@ -182,6 +183,58 @@ describe("document", function () {
           .withContext(trailer)
           .toEqual(Ref.get(1, 0));
       }
+    });
+
+    it("indexes an object at the very start of a file without header", function () {
+      const data =
+        "1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n" +
+        "2 0 obj\n<</Type/Pages/Count 0/Kids[]>>\nendobj\n" +
+        "trailer\n<</Size 3/Root 1 0 R>>\n";
+      const xref = new XRef(new StringStream(data), {});
+
+      expect(xref.indexObjects()).toBeInstanceOf(Dict);
+      expect(xref.getEntry(1).offset).toEqual(0);
+    });
+
+    it("ignores an xref table entry with a zero offset", function () {
+      const stream = new StringStream(
+        "xref\n0 2\n0000000000 65535 f \n0000000000 00000 n \n" +
+          "trailer\n<</Size 2>>\n"
+      );
+      const xref = new XRef(stream, {});
+      xref.setStartXRef(0);
+      xref.readXRef();
+
+      expect(xref.getEntry(1)).toBeNull();
+    });
+
+    it("keeps the object numbers of a table starting at 1 when resuming", function () {
+      const stream = new StringStream(
+        "xref\n1 3\n" +
+          "0000000000 65535 f \n" +
+          "0000000100 00000 n \n" +
+          "0000000200 00000 n \n" +
+          "trailer\n<</Size 3>>\n"
+      );
+      const xref = new XRef(stream, {});
+      xref.setStartXRef(0);
+
+      // Miss the data once, while reading the last entry.
+      const getByte = stream.getByte.bind(stream);
+      let missing = true;
+      spyOn(stream, "getByte").and.callFake(() => {
+        if (missing && stream.pos >= 55) {
+          missing = false;
+          throw new MissingDataException(55, 56);
+        }
+        return getByte();
+      });
+      expect(() => xref.readXRef()).toThrowError(MissingDataException);
+      xref.readXRef();
+
+      expect(xref.getEntry(1).offset).toEqual(100);
+      expect(xref.getEntry(2).offset).toEqual(200);
+      expect(xref.getEntry(3)).toBeNull();
     });
 
     it("fetches a stream whose dictionary references the stream itself", function () {

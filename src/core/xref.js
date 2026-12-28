@@ -309,7 +309,7 @@ class XRef {
         // The first xref table entry, i.e. obj 0, should be free. Attempting
         // to adjust an incorrect first obj # (fixes issue 3248 and 7229).
         if (i === 0 && entry.free && first === 1) {
-          first = 0;
+          first = tableState.firstEntryNum = 0;
         }
         this.#entries[first + i] ??= entry;
       }
@@ -568,6 +568,7 @@ class XRef {
             gen,
             free: false,
             uncompressed: true,
+            indexed: true,
           };
         }
 
@@ -870,7 +871,10 @@ class XRef {
 
   getEntry(i) {
     const entry = this.#entries[i];
-    return entry && !entry.free && entry.offset ? entry : null;
+    // Only an object found by the scan can really be at offset 0.
+    return entry && !entry.free && (entry.offset || entry.indexed)
+      ? entry
+      : null;
   }
 
   fetchIfRef(obj, suppressEncryption = false) {
