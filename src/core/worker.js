@@ -134,12 +134,6 @@ class WorkerMessageHandler {
     const workerHandlerName = docId + "_worker";
     let handler = new MessageHandler(workerHandlerName, docId, port);
 
-    function ensureNotTerminated() {
-      if (terminated) {
-        throw new Error("Worker was terminated");
-      }
-    }
-
     function startWorkerTask(task) {
       WorkerTasks.add(task);
     }
@@ -284,7 +278,9 @@ class WorkerMessageHandler {
 
         while (true) {
           const { value, done } = await fullReader.read();
-          ensureNotTerminated();
+          if (terminated) {
+            throw new Error("Worker was terminated");
+          }
 
           if (done) {
             break;
@@ -351,7 +347,9 @@ class WorkerMessageHandler {
 
     function setupDoc(data) {
       function onSuccess(doc) {
-        ensureNotTerminated();
+        if (terminated) {
+          return;
+        }
         handler.send("GetDoc", { pdfInfo: doc });
       }
 
@@ -367,7 +365,9 @@ class WorkerMessageHandler {
               pdfManagerReady();
             })
             .catch(() => {
-              handler.send("DocException", ex);
+              if (!terminated) {
+                handler.send("DocException", ex);
+              }
             });
         } else {
           // Ensure that we always fallback to `UnknownErrorException`.
@@ -376,10 +376,14 @@ class WorkerMessageHandler {
       }
 
       function pdfManagerReady() {
-        ensureNotTerminated();
+        if (terminated) {
+          return;
+        }
 
         loadDocument(false).then(onSuccess, function (reason) {
-          ensureNotTerminated();
+          if (terminated) {
+            return;
+          }
 
           // Try again with recoveryMode == true
           if (!(reason instanceof XRefParseException)) {
@@ -387,14 +391,18 @@ class WorkerMessageHandler {
             return;
           }
           pdfManager.requestLoadedStream().then(function () {
-            ensureNotTerminated();
+            if (terminated) {
+              return;
+            }
 
             loadDocument(true).then(onSuccess, onFailure);
           }, onFailure);
         });
       }
 
-      ensureNotTerminated();
+      if (terminated) {
+        return;
+      }
 
       getPdfManager(data)
         .then(function (newPdfManager) {

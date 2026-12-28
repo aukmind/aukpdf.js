@@ -80,6 +80,7 @@ import { PageViewport } from "../../src/display/page_viewport.js";
 import { RenderingCancelledException } from "../../src/display/display_utils.js";
 import { StringStream } from "../../src/core/stream.js";
 import { stringToUTF16HexString } from "../../src/core/string_utils.js";
+import { WorkerMessageHandler } from "../../src/core/worker.js";
 
 const RENDERER_SRC = "../../build/generic/build/pdf.renderer.mjs";
 const WORKER_SRC = "../../build/generic/build/pdf.worker.mjs";
@@ -14678,6 +14679,49 @@ have written that much by now. So, here’s to squashing bugs.`);
       );
 
       expect(fetches).toEqual(4);
+    });
+
+    it("destroys a document which is loading without an unhandled rejection", async function () {
+      if (isNodeJS) {
+        pending("Uses the events of a browser.");
+      }
+      const reasons = [];
+      const onRejection = event => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        reasons.push(event.reason);
+      };
+      window.addEventListener("unhandledrejection", onRejection, true);
+
+      // Run the worker here, to get its rejections.
+      const { port1, port2 } = new MessageChannel();
+      WorkerMessageHandler.setup(
+        new MessageHandler("worker", "main", port2),
+        port2
+      );
+      port1.start();
+      port2.start();
+      const worker = new PDFWorker({ port: port1 });
+
+      const data = await dataPromise;
+      const transport = new PDFDataRangeTransport(
+        data.length,
+        new Uint8Array(data.subarray(0, 1024))
+      );
+      const { promise, resolve: rangeRequested } = Promise.withResolvers();
+      transport.requestDataRange = rangeRequested;
+      const loadingTask = getDocument({ range: transport, worker });
+      await promise;
+      await loadingTask.destroy();
+      worker.destroy();
+      port1.close();
+      port2.close();
+
+      await new Promise(resolve => {
+        setTimeout(resolve, 20);
+      });
+      window.removeEventListener("unhandledrejection", onRejection, true);
+      expect(reasons).toEqual([]);
     });
 
     it("ignores the data which arrives after the document is destroyed", async function () {
