@@ -2648,6 +2648,9 @@ class AnnotationEditorUIManager {
     if (layer) {
       layer.addOrRebuild(editor);
     } else {
+      if (this.isDeletedAnnotationElement(editor.annotationElementId)) {
+        this.removeDeletedAnnotationElement(editor);
+      }
       this.addEditor(editor);
       this.addToAnnotationStorage(editor);
     }
@@ -2845,6 +2848,10 @@ class AnnotationEditorUIManager {
         editors.length === 1 ? editors[0].editorType : editors.length
       );
       for (const editor of editors) {
+        if (!editor.parent && editor.annotationElementId) {
+          // Without a layer, nothing else remembers the deletion.
+          this.addDeletedAnnotationElement(editor);
+        }
         editor.remove();
       }
     };

@@ -32,6 +32,7 @@ import {
   kbFocusNext,
   kbFocusPrevious,
   kbSave,
+  kbSelectAll,
   kbUndo,
   loadAndWait,
   PDI,
@@ -3689,6 +3690,56 @@ describe("Highlight Editor", () => {
             .toBeTrue();
         })
       );
+    });
+  });
+
+  describe("Delete the highlights of pages which aren't displayed anymore", () => {
+    it("must delete all of them, and restore them with undo (issue 18915)", async () => {
+      await withHighlight("comments.pdf", async (browserName, page) => {
+        await page.waitForSelector(".highlightEditor");
+        // Free the first page as when many other pages have been displayed.
+        await page.evaluate(() => {
+          const { pdfViewer } = window.PDFViewerApplication;
+          pdfViewer.currentPageNumber = 10;
+        });
+        await page.waitForSelector(
+          `.page[data-page-number = "10"] .annotationEditorLayer`
+        );
+        await page.evaluate(() => {
+          window.PDFViewerApplication.pdfViewer.getPageView(0).reset();
+        });
+        await page.waitForSelector(
+          `.page[data-page-number = "1"]:not(:has(.annotationEditorLayer))`
+        );
+
+        const countSaved = () =>
+          page.evaluate(async () => {
+            const { pdfDocument } = window.PDFViewerApplication;
+            const loadingTask = window.pdfjsLib.getDocument({
+              data: await pdfDocument.saveDocument(),
+            });
+            const pdfPage = await (await loadingTask.promise).getPage(1);
+            const annotations = await pdfPage.getAnnotations();
+            await loadingTask.destroy();
+            return annotations.filter(({ subtype }) => subtype === "Highlight")
+              .length;
+          });
+        const initial = await countSaved();
+        expect(initial).withContext(`In ${browserName}`).toBeGreaterThan(0);
+
+        await page.focus("#viewerContainer");
+        await kbSelectAll(page);
+        await page.keyboard.press("Delete");
+        expect(await countSaved())
+          .withContext(`In ${browserName}`)
+          .toEqual(0);
+
+        await page.focus("#viewerContainer");
+        await kbUndo(page);
+        expect(await countSaved())
+          .withContext(`In ${browserName}`)
+          .toEqual(initial);
+      });
     });
   });
 });
