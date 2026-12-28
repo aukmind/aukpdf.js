@@ -14,11 +14,14 @@
  */
 
 import {
+  clientRectToLayerLeftBottom,
   getFilenameFromUrl,
   getPdfFilenameFromUrl,
   isValidFetchUrl,
+  layerFractionToClientPoint,
   PDFDateString,
   renderRichText,
+  setLayerDimensions,
 } from "../../src/display/dom_utils.js";
 import { isNodeJS } from "../../src/shared/util.js";
 
@@ -256,6 +259,32 @@ describe("dom_utils", function () {
     it("handles supported Fetch protocols", function () {
       expect(isValidFetchUrl("http://www.example.com")).toBeTrue();
       expect(isValidFetchUrl("https://www.example.com")).toBeTrue();
+    });
+  });
+
+  describe("layer rotation", function () {
+    it("supports the same rotations as the viewport", function () {
+      if (isNodeJS) {
+        pending("DOM is not supported in Node.js.");
+      }
+      const layerRect = new DOMRect(10, 20, 200, 100);
+      const rect = new DOMRect(30, 40, 20, 10);
+      for (const [rotation, expected] of [
+        [-90, 270],
+        [-180, 180],
+        [360, 0],
+        [450, 90],
+      ]) {
+        const div = document.createElement("div");
+        setLayerDimensions(div, { rotation });
+        expect(div.dataset.mainRotation).toEqual(`${expected}`);
+        expect(clientRectToLayerLeftBottom(rect, layerRect, rotation)).toEqual(
+          clientRectToLayerLeftBottom(rect, layerRect, expected)
+        );
+        expect(
+          layerFractionToClientPoint(0.1, 0.2, layerRect, rotation)
+        ).toEqual(layerFractionToClientPoint(0.1, 0.2, layerRect, expected));
+      }
     });
   });
 

@@ -644,7 +644,9 @@ class PDFPageView extends BasePDFPageView {
       node &&
       !(
         node.contains(document.activeElement) &&
-        node.getAttribute("data-main-rotation") === `${this.viewport.rotation}`
+        (node.getAttribute("data-main-rotation") - this.viewport.rotation) %
+          360 ===
+          0
       );
     if (canHide(annotationLayerNode)) {
       this.annotationLayer.hide();

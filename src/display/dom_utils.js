@@ -315,6 +315,14 @@ function getColorValues(colors) {
 }
 
 /**
+ * @param {number} rotation - Any multiple of 90.
+ * @returns {number} The same rotation, as 0, 90, 180 or 270.
+ */
+function normalizeRotation(rotation) {
+  return ((rotation % 360) + 360) % 360;
+}
+
+/**
  * Set layer dimensions using CSS scale variables. Set `--layer-zoom` to `1`
  * for unzoomed layers.
  * @param {HTMLDivElement} div
@@ -348,7 +356,10 @@ function setLayerDimensions(
   }
 
   if (mustRotate) {
-    div.setAttribute("data-main-rotation", viewport.rotation);
+    div.setAttribute(
+      "data-main-rotation",
+      normalizeRotation(viewport.rotation)
+    );
   }
 }
 
@@ -368,7 +379,7 @@ function clientRectToLayerLeftBottom(rect, layerRect, rotation) {
   const right = (rect.x + rect.width - layerRect.x) / layerRect.width;
   const top = (rect.y - layerRect.y) / layerRect.height;
   const bottom = (rect.y + rect.height - layerRect.y) / layerRect.height;
-  switch (rotation) {
+  switch (normalizeRotation(rotation)) {
     case 90:
       return [top, 1 - left];
     case 180:
@@ -381,6 +392,26 @@ function clientRectToLayerLeftBottom(rect, layerRect, rotation) {
 }
 
 /**
+ * Rotate a point given as fractions of a page.
+ * @param {number} x
+ * @param {number} y
+ * @param {number} rotation - A multiple of 90.
+ * @returns {Array<number>} The point as fractions of the rotated page.
+ */
+function rotateFraction(x, y, rotation) {
+  switch (normalizeRotation(rotation)) {
+    case 90:
+      return [1 - y, x];
+    case 180:
+      return [1 - x, 1 - y];
+    case 270:
+      return [y, 1 - x];
+    default:
+      return [x, y];
+  }
+}
+
+/**
  * @param {number} x - A fraction of the unrotated width of the layer.
  * @param {number} y - A fraction of the unrotated height of the layer.
  * @param {DOMRect} layerRect - The client rectangle of the layer.
@@ -389,19 +420,7 @@ function clientRectToLayerLeftBottom(rect, layerRect, rotation) {
  */
 function layerFractionToClientPoint(x, y, layerRect, rotation) {
   // The point as fractions of `layerRect`.
-  let rectX = x;
-  let rectY = y;
-  switch (rotation) {
-    case 90:
-      [rectX, rectY] = [1 - y, x];
-      break;
-    case 180:
-      [rectX, rectY] = [1 - x, 1 - y];
-      break;
-    case 270:
-      [rectX, rectY] = [y, 1 - x];
-      break;
-  }
+  const [rectX, rectY] = rotateFraction(x, y, rotation);
   return [
     layerRect.x + rectX * layerRect.width,
     layerRect.y + rectY * layerRect.height,
@@ -497,6 +516,7 @@ export {
   noContextMenu,
   PDFDateString,
   renderRichText,
+  rotateFraction,
   setLayerDimensions,
   stopEvent,
   SupportedImageMimeTypes,
