@@ -3278,6 +3278,9 @@ describe("Scripting", function () {
 
         value = await myeval(`AFExtractNums(",123")`);
         expect(value).toEqual(["0", "123"]);
+
+        value = await myeval(`AFExtractNums("abc")`);
+        expect(value).toBeNull();
       });
     });
 
@@ -3439,6 +3442,26 @@ describe("Scripting", function () {
           value: "(52,345.68€)",
           textColor: ["RGB", 1, 0, 0],
         });
+      });
+
+      it("should format a number with a % in the currency", async () => {
+        const value = await myeval(`(() => {
+          const format = (value, ...args) => {
+            globalThis.event = { value, target: {} };
+            AFNumber_Format(...args);
+            return event.value;
+          };
+          return [
+            format("-1234.5", 2, 0, 0, 0, " % due", false),
+            format("-1234.5", 2, 0, 0, 0, "%d ", true),
+            format("-1234.5", 2, 0, 3, 0, " %s", false),
+          ];
+        })()`);
+        expect(value).toEqual([
+          "-1,234.50 % due",
+          "-%d 1,234.50",
+          "(1,234.50 %s)",
+        ]);
       });
 
       it("should only show negative numbers in red", async () => {
@@ -4729,6 +4752,12 @@ describe("Scripting", function () {
         expect(value).toEqual(2);
 
         value = await myeval(`AFExactMatch([/\\d+/, /[fo]*/], "bar")`);
+        expect(value).toEqual(0);
+
+        value = await myeval(`AFExactMatch("fo+", "foo")`);
+        expect(value).toEqual(1);
+
+        value = await myeval(`AFExactMatch("fo+", "bar")`);
         expect(value).toEqual(0);
       });
     });

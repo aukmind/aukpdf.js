@@ -87,8 +87,7 @@ class AForm {
       str = `0${str}`;
     }
 
-    const numbers = str.match(/(\d+)/g);
-    return numbers.length === 0 ? null : numbers;
+    return str.match(/\d+/g);
   }
 
   AFMakeNumber(str) {
@@ -143,7 +142,10 @@ class AForm {
     // sepStyle is an integer in [0;4]
     sepStyle = MathClamp(Math.floor(sepStyle), 0, 4);
 
-    buf.push("%,", sepStyle, ".", nDec.toString(), "f");
+    if ((negStyle !== 0 || bCurrencyPrepend) && sign === -1) {
+      value = -value;
+    }
+    buf.push(this.#util.printf(`%,${sepStyle}.${nDec.toString()}f`, value));
 
     if (!bCurrencyPrepend) {
       buf.push(strCurrency);
@@ -158,12 +160,7 @@ class AForm {
         sign === -1 ? this.#color.red : this.#color.black;
     }
 
-    if ((negStyle !== 0 || bCurrencyPrepend) && sign === -1) {
-      value = -value;
-    }
-
-    const formatStr = buf.join("");
-    event.value = this.#util.printf(formatStr, value);
+    event.value = buf.join("");
   }
 
   AFNumber_Keystroke(
@@ -605,7 +602,7 @@ class AForm {
   AFExactMatch(rePatterns, str) {
     return rePatterns instanceof RegExp
       ? str.match(rePatterns)?.[0] === str || 0
-      : rePatterns.findIndex(re => str.match(re)?.[0] === str) + 1;
+      : [].concat(rePatterns).findIndex(re => str.match(re)?.[0] === str) + 1;
   }
 }
 
