@@ -18,6 +18,7 @@ import { buildSinglePagePdf } from "./test_utils.js";
 import { EventBus } from "../../web/event_utils.js";
 import { getDocument } from "../../src/display/api.js";
 import { PDFLinkService } from "../../web/pdf_link_service.js";
+import { PdfTextExtractor } from "../../web/pdf_text_extractor.js";
 import { TextAccessibilityManager } from "../../web/text_accessibility.js";
 import { TextHighlighter } from "../../web/text_highlighter.js";
 
@@ -205,5 +206,32 @@ describe("Parts of the viewer", function () {
       expect(layers.length).toEqual(1);
       expect(builder.annotationLayer.viewport.scale).toEqual(2);
     });
+  });
+
+  it("extracts the text again after a failure", async function () {
+    const eventBus = new EventBus();
+    const reportText = jasmine.createSpy("reportText");
+    let count = 0;
+    const extractor = new PdfTextExtractor(
+      { reportText },
+      {
+        async getAllText() {
+          if (count++ === 0) {
+            throw new Error("Broken page.");
+          }
+          return "text";
+        },
+      },
+      eventBus
+    );
+    eventBus.dispatch("pagesinit", {});
+    spyOn(console, "error");
+
+    await extractor.extractTextContent(1);
+    expect(reportText).not.toHaveBeenCalled();
+    await extractor.extractTextContent(2);
+    expect(reportText.calls.allArgs()).toEqual([
+      [{ text: "text", requestId: 2 }],
+    ]);
   });
 });

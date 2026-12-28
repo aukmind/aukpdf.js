@@ -67,19 +67,22 @@ class PdfTextExtractor {
 
       // After the text resolves, cache the text for a little bit in case
       // multiple consumers call it.
-      textPromise.then(() => {
-        setTimeout(() => {
-          if (this.#textPromise === textPromise) {
-            this.#textPromise = null;
-          }
-        }, 5000);
-      });
+      const clear = () => {
+        if (this.#textPromise === textPromise) {
+          this.#textPromise = null;
+        }
+      };
+      textPromise.then(() => setTimeout(clear, 5000), clear);
     }
 
-    this.#externalServices.reportText({
-      text: await this.#textPromise,
-      requestId,
-    });
+    let text;
+    try {
+      text = await this.#textPromise;
+    } catch (ex) {
+      console.error("extractTextContent:", ex);
+      return;
+    }
+    this.#externalServices.reportText({ text, requestId });
   }
 }
 
