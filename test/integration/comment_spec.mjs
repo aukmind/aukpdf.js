@@ -106,6 +106,14 @@ const openAnnotations = async (page, pages) => {
   await awaitPromise(handle);
 };
 
+const catchErrors = page =>
+  page.evaluate(() => {
+    window.caughtErrors = [];
+    window.addEventListener("error", ({ message }) => {
+      window.caughtErrors.push(message);
+    });
+  });
+
 describe("Comment", () => {
   describe("Comment edit dialog must be visible in ltr", () => {
     let pages;
@@ -900,6 +908,53 @@ describe("Comment", () => {
             );
           }, popupSelector);
           expect(isAbove).withContext(`In ${browserName}`).toBeTrue();
+        }
+      );
+    });
+
+    it("must not throw when the sidebar is closed or the dragged popup hidden", async () => {
+      await withComments(
+        [[{ text: "A", y: 300 }]],
+        async (browserName, page) => {
+          await catchErrors(page);
+          await page.focus("#editorCommentButton");
+          for (const key of ["ArrowDown", "ArrowUp", "Home", "End", "F6"]) {
+            await page.keyboard.press(key);
+          }
+
+          await switchToComment(page);
+          await waitAndClick(page, item(1));
+          await page.waitForSelector(popupSelector, { visible: true });
+          const { x, y } = await getRect(page, ".commentPopupTime");
+          await page.mouse.move(x + 5, y + 5);
+          await page.mouse.down();
+          await page.waitForSelector(`${popupSelector}.dragging`);
+          await page.focus(popupSelector);
+          await page.keyboard.press("Escape");
+          await page.waitForSelector(popupSelector, { hidden: true });
+          await page.mouse.move(x + 20, y + 20, { steps: 3 });
+          await page.mouse.up();
+
+          expect(await page.evaluate(() => window.caughtErrors))
+            .withContext(`In ${browserName}`)
+            .toEqual([]);
+        }
+      );
+    });
+
+    it("must go to the close button with Shift+Tab", async () => {
+      await withComments(
+        [[{ text: "A", y: 300 }]],
+        async (browserName, page) => {
+          await switchToComment(page);
+          await page.waitForSelector(item(1), { visible: true });
+          await page.focus(item(1));
+          await page.keyboard.down("Shift");
+          await page.keyboard.press("Tab");
+          await page.keyboard.up("Shift");
+          expect(await page.evaluate(() => document.activeElement.id))
+            .withContext(`In ${browserName}`)
+            .toEqual("editorCommentsSidebarCloseButton");
         }
       );
     });

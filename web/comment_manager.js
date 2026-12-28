@@ -204,8 +204,6 @@ class CommentSidebar extends Sidebar {
 
   #boundCommentKeydown = this.#commentKeydown.bind(this);
 
-  #closeButton;
-
   #commentsList;
 
   #commentCount;
@@ -252,7 +250,6 @@ class CommentSidebar extends Sidebar {
     this.#commentCount = commentCount;
     this.#learnMoreUrl = learnMoreUrl;
     this.#linkService = linkService;
-    this.#closeButton = closeButton;
     this.#popup = popup;
     this.#eventBus = eventBus;
 
@@ -263,6 +260,9 @@ class CommentSidebar extends Sidebar {
       });
     });
     const keyDownCallback = e => {
+      if (!this.#commentsList.firstElementChild) {
+        return; // The sidebar is closed.
+      }
       if (e.key === "ArrowDown" || e.key === "Home" || e.key === "F6") {
         this.#commentsList.firstElementChild.focus();
         stopEvent(e);
@@ -583,10 +583,6 @@ class CommentSidebar extends Sidebar {
       case "Enter":
       case " ":
         this.#commentClick(e);
-        stopEvent(e);
-        break;
-      case "ShiftTab":
-        this.#closeButton.focus();
         stopEvent(e);
         break;
     }
@@ -925,6 +921,10 @@ class CommentPopup {
 
   #previousFocusedElement = null;
 
+  #onFocus = ({ relatedTarget }) => {
+    this.#previousFocusedElement = relatedTarget;
+  };
+
   #selected = false;
 
   #visible = false;
@@ -1065,9 +1065,10 @@ class CommentPopup {
       }
       stopEvent(e);
       // The popup lives in the layer, which can be rotated.
-      const rotation = this.#editor.parentRotation;
+      const editor = this.#editor;
+      const rotation = editor.parentRotation;
       const [parentWidth, parentHeight] = getLayerSize(
-        this.#editor.parentBoundingClientRect,
+        editor.parentBoundingClientRect,
         rotation
       );
       this.#prevDragX = clientX;
@@ -1078,8 +1079,9 @@ class CommentPopup {
       window.addEventListener(
         "pointermove",
         ev => {
-          if (!pointerMoveAC) {
-            return; // Not dragging.
+          if (this.#editor !== editor) {
+            cancelDrag(); // The popup has been closed.
+            return;
           }
           const { clientX: x, clientY: y } = ev;
           const [dx, dy] = toLayerVector(
@@ -1236,13 +1238,7 @@ class CommentPopup {
       /* correctPosition = */ editor.hasDefaultPopupPosition()
     );
     editor.elementBeforePopup.after(container);
-    container.addEventListener(
-      "focus",
-      ({ relatedTarget }) => {
-        this.#previousFocusedElement = relatedTarget;
-      },
-      { once: true }
-    );
+    container.addEventListener("focus", this.#onFocus, { once: true });
     if (isSelected) {
       setTimeout(() => container.focus(), 0);
     }
