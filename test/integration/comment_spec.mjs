@@ -858,6 +858,18 @@ describe("Comment", () => {
         }
       );
     });
+
+    it("must close the dialog with its document", async () => {
+      await withComments(
+        [[{ text: "A", y: 300 }]],
+        async (browserName, page) => {
+          await switchToComment(page);
+          await openDialog(page, 1);
+          await openAnnotations(page, [[{ text: "B", y: 300 }]]);
+          await page.waitForSelector("#commentManagerDialog", { hidden: true });
+        }
+      );
+    });
   });
 
   describe("Comment sidebar with non-editable annotations", () => {

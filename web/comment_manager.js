@@ -889,7 +889,6 @@ class CommentDialog {
 
   destroy() {
     this.#uiManager = null;
-    this.#editor = null;
     this.#finish();
   }
 }
