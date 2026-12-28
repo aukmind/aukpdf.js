@@ -428,6 +428,8 @@ async function startRefTest(masterMode, showRefImages) {
         session.numFBFFailures = 0;
         session.numEqNoSnapshot = 0;
         session.numEqFailures = 0;
+      },
+      onSessionStarted: session => {
         monitorBrowserTimeout(session, handleSessionTimeout);
       },
     });
@@ -1257,7 +1259,12 @@ async function killBrowser(browser) {
   }
 }
 
-async function startBrowsers({ baseUrl, initializeSession, numSessions = 1 }) {
+async function startBrowsers({
+  baseUrl,
+  initializeSession,
+  onSessionStarted = null,
+  numSessions = 1,
+}) {
   const browserNames = ["firefox", "chrome"];
   if (options.noChrome) {
     browserNames.splice(1, 1);
@@ -1312,6 +1319,11 @@ async function startBrowsers({ baseUrl, initializeSession, numSessions = 1 }) {
     }
   }
 
+  // The tests can start, and even finish, before a browser is seen as started.
+  for (const session of newSessions) {
+    initializeSession(session);
+  }
+
   for (const session of newSessions) {
     let startedBrowser;
     for (let attempt = 1; attempt <= maxBrowserStartAttempts; attempt++) {
@@ -1333,21 +1345,14 @@ async function startBrowsers({ baseUrl, initializeSession, numSessions = 1 }) {
       continue;
     }
     if (!startedBrowser) {
-      initializeSession(session);
       monitorBrowserTimeout(session, null);
       session.numErrors = 1;
       closeSession(session.name);
       continue;
     }
-    try {
-      session.browser = startedBrowser.browser;
-      session.page = startedBrowser.page;
-      initializeSession(session);
-    } catch (ex) {
-      console.log(`Error while initializing ${session.name}: ${ex.message}`);
-      session.numErrors = 1;
-      closeSession(session.name);
-    }
+    session.browser = startedBrowser.browser;
+    session.page = startedBrowser.page;
+    onSessionStarted?.(session);
   }
 }
 
