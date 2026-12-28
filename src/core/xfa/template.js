@@ -1008,7 +1008,7 @@ class Border extends XFAObject {
       Object.assign(style, this.margin[$toStyle]());
     }
 
-    if (this.fill?.presence === "visible") {
+    if (this.presence === "visible" && this.fill?.presence === "visible") {
       Object.assign(style, this.fill[$toStyle]());
     }
 
@@ -3176,8 +3176,6 @@ class Fill extends XFAObject {
 
   [$toStyle]() {
     const parent = this[$getParent]();
-    const grandpa = parent[$getParent]();
-    const ggrandpa = grandpa[$getParent]();
     const style = Object.create(null);
 
     // Use for color, i.e. #...
@@ -3189,10 +3187,6 @@ class Fill extends XFAObject {
     if (parent instanceof Border) {
       propName = "background-color";
       altPropName = "background";
-      if (ggrandpa instanceof Ui) {
-        // The default fill color is white.
-        style.backgroundColor = "white";
-      }
     }
     if (parent instanceof Rectangle || parent instanceof Arc) {
       propName = altPropName = "fill";
@@ -3218,6 +3212,8 @@ class Fill extends XFAObject {
     if (this.color?.value) {
       const color = this.color[$toStyle]();
       style[color.startsWith("#") ? propName : altPropName] = color;
+    } else if (parent instanceof Border) {
+      style.backgroundColor = "white";
     }
 
     return style;

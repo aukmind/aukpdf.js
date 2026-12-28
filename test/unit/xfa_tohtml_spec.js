@@ -1462,4 +1462,29 @@ describe("XFAFactory", function () {
 
     expect(await factory.getNumPages()).toEqual(1);
   });
+
+  it("should fill in white when there is no color", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      ${[
+        "<border><fill/>",
+        '<border presence="hidden"><fill/>',
+        "<border><fill><linear/></fill>",
+      ]
+        .map(
+          border => `
+        <subform name="foo" w="50pt" h="20pt">${border}</border>
+          <draw w="1pt" h="1pt"><value><text>bar</text></value></draw>
+        </subform>`
+        )
+        .join("")}`);
+
+    const pages = await factory._createPagesHelper();
+    const colors = [0, 1, 2].map(
+      nth =>
+        searchHtmlNode(pages, "xfaName", "foo", true, [nth]).attributes.style
+          .backgroundColor
+    );
+    expect(colors).toEqual(["white", undefined, undefined]);
+  });
 });
