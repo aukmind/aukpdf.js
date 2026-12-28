@@ -3693,6 +3693,30 @@ describe("Highlight Editor", () => {
     });
   });
 
+  describe("Highlight with a finger", () => {
+    it("must draw a free highlight when swiping over some text (issue 18931)", async () => {
+      await withHighlight("tracemonkey.pdf", async (browserName, page) => {
+        const rect = await getSpanRectFromText(page, 1, "Abstract");
+        const x = rect.x + rect.width / 2;
+        const y = rect.y + rect.height / 2;
+
+        // A tap does nothing.
+        await page.touchscreen.tap(x, y);
+
+        const finger = await page.touchscreen.touchStart(x, y);
+        for (let i = 1; i <= 5; i++) {
+          await finger.move(x, y + 20 * i);
+        }
+        await finger.end();
+
+        await page.waitForSelector(".highlightEditor.free", { timeout: 10000 });
+        expect(await page.$$eval(".highlightEditor", els => els.length))
+          .withContext(`In ${browserName}`)
+          .toEqual(1);
+      });
+    });
+  });
+
   describe("Delete the highlights of pages which aren't displayed anymore", () => {
     it("must delete all of them, and restore them with undo (issue 18915)", async () => {
       await withHighlight("comments.pdf", async (browserName, page) => {

@@ -485,6 +485,11 @@ class AnnotationEditorLayer {
     // Unselect all the editors in order to let the user select some text
     // without being annoyed by an editor toolbar.
     this.#uiManager.unselectAll();
+    const { isMac } = FeatureTest.platform;
+    if (event.button !== 0 || (event.ctrlKey && isMac)) {
+      // Do nothing on right click.
+      return;
+    }
     const { target } = event;
     if (
       target === this.#textLayer.div ||
@@ -494,24 +499,45 @@ class AnnotationEditorLayer {
         target.classList.contains("textLayerImagePlaceholder")) &&
         this.#textLayer.div.contains(target))
     ) {
-      const { isMac } = FeatureTest.platform;
-      if (event.button !== 0 || (event.ctrlKey && isMac)) {
-        // Do nothing on right click.
-        return;
-      }
-      this.#uiManager.showAllEditors(
-        "highlight",
-        true,
-        /* updateButton = */ true
-      );
-      HighlightEditor.startDrawing(
-        this,
-        this.#uiManager,
-        this.#uiManager.direction === "ltr",
-        event
-      );
+      this.#startFreeHighlight(event);
       event.preventDefault();
+    } else if (event.pointerType === "touch") {
+      // Only a long press selects text on a touchscreen, hence draw as soon as
+      // the finger moves.
+      const ac = new AbortController();
+      const signal = this.#uiManager.combinedSignal(ac);
+      const stop = ac.abort.bind(ac);
+      for (const name of [
+        "pointerdown",
+        "pointerup",
+        "pointercancel",
+        "contextmenu",
+      ]) {
+        window.addEventListener(name, stop, { signal, capture: true });
+      }
+      window.addEventListener(
+        "pointermove",
+        () => {
+          stop();
+          this.#startFreeHighlight(event);
+        },
+        { signal, capture: true }
+      );
     }
+  }
+
+  #startFreeHighlight(event) {
+    this.#uiManager.showAllEditors(
+      "highlight",
+      true,
+      /* updateButton = */ true
+    );
+    HighlightEditor.startDrawing(
+      this,
+      this.#uiManager,
+      this.#uiManager.direction === "ltr",
+      event
+    );
   }
 
   enableClick() {
