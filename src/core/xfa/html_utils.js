@@ -206,7 +206,7 @@ function layoutText(text, xfaFont, margin, lineHeight, fontFinder, width) {
   return measure.compute(width);
 }
 
-function layoutNode(node, availableSpace) {
+function layoutNode(node, availableSpace, reservedWidth = 0) {
   let height = null;
   let width = null;
   let isBroken = false;
@@ -247,7 +247,8 @@ function layoutNode(node, availableSpace) {
 
     let maxWidth =
       (node.w || Math.min(node.maxW || Infinity, availableSpace.width)) -
-      marginH;
+      marginH -
+      reservedWidth;
     if (maxWidth <= 0) {
       // There is no place for the text, so don't cut it after each letter.
       maxWidth = Infinity;

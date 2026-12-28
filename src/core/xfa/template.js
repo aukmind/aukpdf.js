@@ -3167,7 +3167,13 @@ class Field extends XFAObject {
       if (this.ui.checkButton) {
         uiW = uiH = this.ui.checkButton.size;
       } else {
-        const { w, h } = layoutNode(this, availableSpace);
+        // The value is next to its caption.
+        const captionWidth =
+          captionNode && !["top", "bottom"].includes(captionNode.placement)
+            ? Math.max(captionNode.reserve, 0) ||
+              captionNode[$getExtra](availableSpace).w
+            : 0;
+        const { w, h } = layoutNode(this, availableSpace, captionWidth);
         if (w !== null) {
           uiW = w;
           uiH = h;

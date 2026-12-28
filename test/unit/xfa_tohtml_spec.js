@@ -1609,6 +1609,22 @@ describe("XFAFactory", function () {
     expect((await getHeights(ui + value))[1]).toEqual("58px");
     expect((await getHeights(ui + caption("left") + value))[1]).toEqual("58px");
     expect((await getHeights(ui + caption("top") + value))[1]).toEqual("68px");
+    // The value only has the place left by its caption.
+    const words = `${ui}<value><text>${"a ".repeat(60)}b</text></value>`;
+    const narrowHeight = (await getHeights(words, 'w="50pt"'))[1];
+    for (const [placement, isNarrow] of [
+      ["left", true],
+      ["right", true],
+      ["top", false],
+    ]) {
+      const [, height] = await getHeights(
+        words + caption(placement),
+        'w="70pt"'
+      );
+      expect(height === narrowHeight)
+        .withContext(placement)
+        .toEqual(isNarrow);
+    }
     // In a cell of 50pt.
     expect(
       await getHeights(`${ui}<value><text>aa bb cc</text></value>`)
