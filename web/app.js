@@ -2672,6 +2672,7 @@ const PDFViewerApplication = {
       onPanning: this.touchPanCallback.bind(this),
       signal,
     });
+    addSwipeListeners(mainContainer, pdfViewer, signal);
 
     function addWindowResolutionChange(evt = null) {
       if (evt) {
@@ -3424,6 +3425,66 @@ function addShortcutsToTooltips() {
     addShortcut(button);
     observer.observe(button, { attributeFilter: ["title"] });
   }
+}
+
+/**
+ * Turn the pages with a horizontal swipe, when the pages are shown one by one
+ * and the current one isn't wider than the window.
+ */
+function addSwipeListeners(container, pdfViewer, signal) {
+  let start = null;
+  const getDelta = ({ clientX, clientY }) => [
+    clientX - start.clientX,
+    clientY - start.clientY,
+  ];
+
+  const onTouchStart = ({ target, touches }) => {
+    start =
+      touches.length === 1 &&
+      pdfViewer.scrollMode === ScrollMode.PAGE &&
+      !pdfViewer.isInPresentationMode &&
+      !pdfViewer.isHorizontalScrollbarEnabled &&
+      pdfViewer.annotationEditorMode <= AnnotationEditorType.NONE &&
+      !target.closest("input, textarea, select, .mediaAnnotation")
+        ? touches[0]
+        : null;
+  };
+  const onTouchMove = evt => {
+    if (!start) {
+      return;
+    }
+    const [dx, dy] = getDelta(evt.touches[0]);
+    if (evt.cancelable && Math.abs(dx) > Math.abs(dy)) {
+      evt.preventDefault(); // Some browsers go back in the history otherwise.
+    }
+  };
+  const onTouchEnd = ({ changedTouches }) => {
+    if (!start || !document.getSelection().isCollapsed) {
+      return;
+    }
+    const [dx, dy] = getDelta(changedTouches[0]);
+    start = null;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < 2 * Math.abs(dy)) {
+      return;
+    }
+    const isRTL = pdfViewer.viewer.classList.contains("rightToLeft");
+    if (dx < 0 === isRTL) {
+      pdfViewer.previousPage();
+    } else {
+      pdfViewer.nextPage();
+    }
+  };
+
+  const opts = { capture: true, signal };
+  container.addEventListener("touchstart", onTouchStart, {
+    passive: true,
+    ...opts,
+  });
+  container.addEventListener("touchmove", onTouchMove, {
+    passive: false,
+    ...opts,
+  });
+  container.addEventListener("touchend", onTouchEnd, opts);
 }
 
 function onKeyDown(evt) {

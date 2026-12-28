@@ -3807,4 +3807,140 @@ describe("PDF viewer", () => {
       });
     }
   });
+
+  describe("Swipe to turn the pages (issue 21805)", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait(
+        "tracemonkey.pdf",
+        ".textLayer .endOfContent",
+        "page-fit"
+      );
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    const setup = (page, options) =>
+      page.evaluate(async opts => {
+        const { pdfViewer } = window.PDFViewerApplication;
+        Object.assign(pdfViewer, opts);
+        await new Promise(resolve => {
+          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        });
+      }, options);
+
+    async function swipe(page, dx, dy = 0) {
+      const { x, y, width, height } = await getRect(page, "#viewerContainer");
+      const startX = x + width / 2 - dx / 2;
+      const startY = y + height / 2 - dy / 2;
+      const finger = await page.touchscreen.touchStart(startX, startY);
+      for (let i = 1; i <= 5; i++) {
+        await finger.move(startX + (dx * i) / 5, startY + (dy * i) / 5);
+      }
+      await finger.end();
+      return page.evaluate(
+        () => window.PDFViewerApplication.pdfViewer.currentPageNumber
+      );
+    }
+
+    it("must go to the next and the previous pages", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          const check = async (expected, dx, dy) =>
+            expect(await swipe(page, dx, dy))
+              .withContext(`In ${browserName}, ${dx}, ${dy}`)
+              .toEqual(expected);
+
+          // Only with page scrolling.
+          await setup(page, { currentPageNumber: 2 });
+          await check(2, -200);
+
+          await setup(page, { scrollMode: 3 /* = ScrollMode.PAGE */ });
+          await page.evaluate(() => {
+            window.addEventListener("touchmove", e => {
+              window.isPrevented = e.defaultPrevented;
+            });
+          });
+          await check(3, -200);
+          expect(await page.evaluate(() => window.isPrevented))
+            .withContext(`In ${browserName}`)
+            .toBeTrue();
+          await check(2, 200);
+          await check(2, -30);
+
+          await page.evaluate(() => {
+            window.PDFViewerApplication.pdfViewer.viewer.classList.add(
+              "rightToLeft"
+            );
+          });
+          await check(3, 200);
+          await check(2, -200);
+
+          // Mostly vertical.
+          await check(2, -100, 150);
+          expect(await page.evaluate(() => window.isPrevented))
+            .withContext(`In ${browserName}`)
+            .toBeFalse();
+        })
+      );
+    });
+
+    it("must not disturb the zoomed pages, the selection, the tools and the pinches", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          const check = async context =>
+            expect(await swipe(page, -200))
+              .withContext(`In ${browserName}, ${context}`)
+              .toEqual(2);
+          await setup(page, { currentPageNumber: 2, scrollMode: 3 });
+
+          await setup(page, { currentScaleValue: "4" });
+          await check("zoomed");
+          await setup(page, { currentScaleValue: "page-fit" });
+
+          await page.waitForSelector(
+            ".page[data-page-number='2'] .textLayer .endOfContent"
+          );
+          await page.evaluate(() => {
+            const span = document.querySelector(
+              ".page[data-page-number='2'] .textLayer span[role='presentation']"
+            );
+            document.getSelection().selectAllChildren(span);
+          });
+          await check("selection");
+          await page.evaluate(() => document.getSelection().empty());
+
+          await switchToEditor("Ink", page);
+          await check("drawing");
+          await switchToEditor("Ink", page, /* disable = */ true);
+
+          const { x, y, width, height } = await getRect(
+            page,
+            "#viewerContainer"
+          );
+          await pinch(page, {
+            centerX: x + width / 2,
+            centerY: y + height / 2,
+            startGap: 150,
+            endGap: 50,
+          });
+          expect(
+            await page.evaluate(
+              () => window.PDFViewerApplication.pdfViewer.currentPageNumber
+            )
+          )
+            .withContext(`In ${browserName}, pinch`)
+            .toEqual(2);
+
+          // It works again once all this is over.
+          expect(await swipe(page, -200))
+            .withContext(`In ${browserName}`)
+            .toEqual(3);
+        })
+      );
+    });
+  });
 });
