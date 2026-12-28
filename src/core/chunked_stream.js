@@ -116,7 +116,7 @@ class ChunkedStream extends Stream {
 
     const chunk = Math.floor(pos / this.chunkSize);
     if (
-      chunk > this.numChunks ||
+      chunk >= this.numChunks ||
       chunk === this._lastSuccessfulEnsureByteChunk
     ) {
       return;
@@ -134,9 +134,6 @@ class ChunkedStream extends Stream {
     }
 
     const beginChunk = Math.floor(begin / this.chunkSize);
-    if (beginChunk > this.numChunks) {
-      return;
-    }
     const endChunk = Math.min(
       Math.floor((end - 1) / this.chunkSize) + 1,
       this.numChunks
