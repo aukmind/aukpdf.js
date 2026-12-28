@@ -4092,22 +4092,37 @@ describe("PDF viewer", () => {
                 Math.round(y + div.clientTop + top * viewport.scale),
               ]);
             }, points);
-          const isYellow = async ([x, y]) => {
-            const base64 = await page.screenshot({
-              encoding: "base64",
-              clip: { x, y, width: 1, height: 1 },
-            });
-            return page.evaluate(async data => {
-              const img = new Image();
-              img.src = `data:image/png;base64,${data}`;
-              await img.decode();
-              const ctx = new OffscreenCanvas(1, 1).getContext("2d");
-              ctx.drawImage(img, 0, 0);
-              const [r, , b] = ctx.getImageData(0, 0, 1, 1).data;
-              return r - b > 50;
-            }, base64);
+          const areYellow = async points => {
+            // Chrome hides the scrollbars in the screenshots with a `clip`,
+            // which moves the page: take the whole viewport.
+            const base64 = await page.screenshot({ encoding: "base64" });
+            return page.evaluate(
+              async (data, pts) => {
+                const img = new Image();
+                img.src = `data:image/png;base64,${data}`;
+                await img.decode();
+                const { width, height } = img;
+                const ctx = new OffscreenCanvas(width, height).getContext("2d");
+                ctx.drawImage(img, 0, 0);
+                const ratio = width / window.innerWidth;
+                return pts.map(([x, y]) => {
+                  const [r, , b] = ctx.getImageData(
+                    Math.floor(x * ratio),
+                    Math.floor(y * ratio),
+                    1,
+                    1
+                  ).data;
+                  return r - b > 50;
+                });
+              },
+              base64,
+              points
+            );
           };
           const check = async () => {
+            await page.waitForSelector(".highlightedArea", { visible: true });
+            // Wait for the page to be at its final place.
+            await waitForBrowserTrip(page);
             // In the margins of the page, where there's no text.
             const points = await getCoordinates([
               [12, 302],
@@ -4117,11 +4132,7 @@ describe("PDF viewer", () => {
               [20, 298],
               [20, 322],
             ]);
-            const result = [];
-            for (const point of points) {
-              result.push(await isYellow(point));
-            }
-            return result;
+            return areYellow(points);
           };
 
           await setHash(page, "page=2&highlight=10,30,300,320");
@@ -4173,9 +4184,10 @@ describe("PDF viewer", () => {
             .withContext(`In ${browserName}`)
             .toBeGreaterThan(pageHeight + height / 2);
           await setHash(page, "toolbar=1");
-          expect(await getPageHeight())
+          // The size of the page is rounded.
+          expect(Math.abs((await getPageHeight()) - pageHeight))
             .withContext(`In ${browserName}`)
-            .toBeCloseTo(pageHeight, 0);
+            .toBeLessThanOrEqual(1);
           await setHash(page, "page=3&toolbar=0");
           expect(await page.evaluate(() => window.PDFViewerApplication.page))
             .withContext(`In ${browserName}`)

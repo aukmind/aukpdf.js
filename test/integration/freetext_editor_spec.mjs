@@ -3660,7 +3660,7 @@ describe("FreeText Editor", () => {
           const width = await getWidth(`${editorSelector} .internal`);
           await switchToFreeText(page, /* disable = */ true);
           const selector = ".freeTextAnnotation .annotationContent";
-          await page.waitForSelector(selector);
+          await page.waitForSelector(selector, { visible: true });
           expect(Math.abs((await getWidth(selector)) - width))
             .withContext(`In ${browserName}`)
             .toBeLessThan(1);
@@ -4441,7 +4441,7 @@ describe("FreeText Editor", () => {
         ".annotationEditorLayer",
         async (browserName, page) => {
           await switchToFreeText(page);
-          const { x, y } = await getRect(page, ".annotationEditorLayer");
+          let { x, y } = await getRect(page, ".annotationEditorLayer");
           await page.mouse.click(x + 100, y + 100);
           await page.waitForSelector(getEditorSelector(0), { visible: true });
           await page.keyboard.type("Hello");
@@ -4470,6 +4470,8 @@ describe("FreeText Editor", () => {
           await kbSelectAll(page);
           await page.keyboard.press("Delete");
           await waitForStorageEntries(page, 0);
+          // Zooming can scroll the page.
+          ({ x, y } = await getRect(page, ".annotationEditorLayer"));
           await createFreeTextEditor({
             page,
             x: x + 100,
