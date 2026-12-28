@@ -607,13 +607,6 @@ const NSS_ERR_CODES = {
     "SEC_ERROR_REVOKED_KEY",
     "MOZILLA_PKIX_ERROR_REVOKED_CERTIFICATE",
   ]),
-  UNTRUSTED: new Set([
-    "SEC_ERROR_UNKNOWN_ISSUER",
-    "SEC_ERROR_UNTRUSTED_CERT",
-    "SEC_ERROR_UNTRUSTED_ISSUER",
-    "MOZILLA_PKIX_ERROR_SELF_SIGNED_CERT",
-    "MOZILLA_PKIX_ERROR_ADDITIONAL_POLICY_CONSTRAINT_FAILED",
-  ]),
   CMS_NOT_YET_ATTEMPTED: "NS_ERROR_CMS_VERIFY_NOT_YET_ATTEMPTED",
 };
 
@@ -633,12 +626,12 @@ function mapVerificationStatus(signatureCode, certificateCode) {
   if (NSS_ERR_CODES.REVOKED.has(certificateCode)) {
     return { status: "revoked", errorCode: certificateCode };
   }
-  if (NSS_ERR_CODES.EXPIRED.has(certificateCode)) {
-    return { status: "expired", errorCode: certificateCode };
-  }
-  return NSS_ERR_CODES.UNTRUSTED.has(certificateCode)
-    ? { status: "untrusted", errorCode: certificateCode }
-    : { status: "untrusted", errorCode: certificateCode };
+  return {
+    status: NSS_ERR_CODES.EXPIRED.has(certificateCode)
+      ? "expired"
+      : "untrusted",
+    errorCode: certificateCode,
+  };
 }
 
 class SignatureVerifier {

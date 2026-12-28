@@ -366,15 +366,19 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
   }
   if (message && message.action === "openExtensionsPageForFileAccess") {
     var url = "chrome://extensions/?id=" + chrome.runtime.id;
-    if (message.data.newTab) {
+    const { tab } = sender;
+    if (!tab) {
+      // The viewer isn't always in a tab, e.g. in a side panel.
+      chrome.tabs.create({ url });
+    } else if (message.data.newTab) {
       chrome.tabs.create({
-        windowId: sender.tab.windowId,
-        index: sender.tab.index + 1,
+        windowId: tab.windowId,
+        index: tab.index + 1,
         url,
-        openerTabId: sender.tab.id,
+        openerTabId: tab.id,
       });
     } else {
-      chrome.tabs.update(sender.tab.id, {
+      chrome.tabs.update(tab.id, {
         url,
       });
     }
