@@ -26,7 +26,7 @@ import {
   Util,
   warn,
 } from "../shared/util.js";
-import { CFFParser } from "./cff_parser.js";
+import { CFFParser, CharstringValidationData12 } from "./cff_parser.js";
 import { compileFontPathInfo } from "./obj_bin_transform_core.js";
 import { getGlyphsUnicode } from "./glyphlist.js";
 import { GlyfTable } from "./glyf.js";
@@ -437,7 +437,16 @@ function compileCharString(charStringCode, cmds, font, glyphId) {
               bezierCurveTo(xa, ya, xb, yb, x, y);
               break;
             default:
-              throw new FormatError(`unknown operator: 12 ${v}`);
+              const operator = CharstringValidationData12[v];
+              if (!operator?.stackFn) {
+                throw new FormatError(`unknown operator: 12 ${v}`);
+              }
+              n = stack.length;
+              if (n < operator.min) {
+                throw new FormatError(`not enough operands: 12 ${v}`);
+              }
+              operator.stackFn(stack, n);
+              stack.length = n + operator.stackDelta;
           }
           break;
         case 14: // endchar

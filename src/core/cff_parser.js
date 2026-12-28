@@ -203,13 +203,41 @@ const CharstringValidationData12 = [
   null,
   null,
   null,
-  { id: "and", min: 2, stackDelta: -1 },
-  { id: "or", min: 2, stackDelta: -1 },
-  { id: "not", min: 1, stackDelta: 0 },
+  {
+    id: "and",
+    min: 2,
+    stackDelta: -1,
+    stackFn(stack, index) {
+      stack[index - 2] = stack[index - 2] && stack[index - 1] ? 1 : 0;
+    },
+  },
+  {
+    id: "or",
+    min: 2,
+    stackDelta: -1,
+    stackFn(stack, index) {
+      stack[index - 2] = stack[index - 2] || stack[index - 1] ? 1 : 0;
+    },
+  },
+  {
+    id: "not",
+    min: 1,
+    stackDelta: 0,
+    stackFn(stack, index) {
+      stack[index - 1] = stack[index - 1] ? 0 : 1;
+    },
+  },
   null,
   null,
   null,
-  { id: "abs", min: 1, stackDelta: 0 },
+  {
+    id: "abs",
+    min: 1,
+    stackDelta: 0,
+    stackFn(stack, index) {
+      stack[index - 1] = Math.abs(stack[index - 1]);
+    },
+  },
   {
     id: "add",
     min: 2,
@@ -243,14 +271,35 @@ const CharstringValidationData12 = [
       stack[index - 1] = -stack[index - 1];
     },
   },
-  { id: "eq", min: 2, stackDelta: -1 },
+  {
+    id: "eq",
+    min: 2,
+    stackDelta: -1,
+    stackFn(stack, index) {
+      stack[index - 2] = stack[index - 2] === stack[index - 1] ? 1 : 0;
+    },
+  },
   null,
   null,
-  { id: "drop", min: 1, stackDelta: -1 },
+  {
+    id: "drop",
+    min: 1,
+    stackDelta: -1,
+    stackFn() {},
+  },
   null,
   { id: "put", min: 2, stackDelta: -2 },
   { id: "get", min: 1, stackDelta: 0 },
-  { id: "ifelse", min: 4, stackDelta: -3 },
+  {
+    id: "ifelse",
+    min: 4,
+    stackDelta: -3,
+    stackFn(stack, index) {
+      if (stack[index - 2] > stack[index - 1]) {
+        stack[index - 4] = stack[index - 3];
+      }
+    },
+  },
   { id: "random", min: 0, stackDelta: 1 },
   {
     id: "mul",
@@ -261,11 +310,57 @@ const CharstringValidationData12 = [
     },
   },
   null,
-  { id: "sqrt", min: 1, stackDelta: 0 },
-  { id: "dup", min: 1, stackDelta: 1 },
-  { id: "exch", min: 2, stackDelta: 0 },
-  { id: "index", min: 2, stackDelta: 0 },
-  { id: "roll", min: 3, stackDelta: -2 },
+  {
+    id: "sqrt",
+    min: 1,
+    stackDelta: 0,
+    stackFn(stack, index) {
+      stack[index - 1] = Math.sqrt(stack[index - 1]);
+    },
+  },
+  {
+    id: "dup",
+    min: 1,
+    stackDelta: 1,
+    stackFn(stack, index) {
+      stack[index] = stack[index - 1];
+    },
+  },
+  {
+    id: "exch",
+    min: 2,
+    stackDelta: 0,
+    stackFn(stack, index) {
+      [stack[index - 2], stack[index - 1]] = [
+        stack[index - 1],
+        stack[index - 2],
+      ];
+    },
+  },
+  {
+    id: "index",
+    min: 2,
+    stackDelta: 0,
+    stackFn(stack, index) {
+      stack[index - 1] = stack[index - 2 - Math.max(stack[index - 1], 0)];
+    },
+  },
+  {
+    id: "roll",
+    min: 3,
+    stackDelta: -2,
+    stackFn(stack, index) {
+      const count = stack[index - 2],
+        shift = stack[index - 1],
+        end = index - 2;
+      if (count > 0 && count <= end) {
+        const items = stack.slice(end - count, end);
+        for (let i = 0; i < count; i++) {
+          stack[end - count + i] = items.at((i - shift) % count);
+        }
+      }
+    },
+  },
   null,
   null,
   null,
@@ -2200,4 +2295,5 @@ export {
   CFFStandardStrings,
   CFFStrings,
   CFFTopDict,
+  CharstringValidationData12,
 };
