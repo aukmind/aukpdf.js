@@ -4515,6 +4515,7 @@ class InkAnnotationElement extends AnnotationElement {
     );
   }
 
+  /** @returns {HTMLElement} */
   getElementsToTriggerPopup() {
     // The polylines can be replaced.
     return this.#polylinesGroupElement;
