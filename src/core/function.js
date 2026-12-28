@@ -155,7 +155,7 @@ class PDFFunction {
     return array;
   }
 
-  static parse(factory, fn, ancestors) {
+  static parse(factory, fn, stitched) {
     const dict = fn.dict || fn;
     const typeNum = dict.get("FunctionType");
 
@@ -165,7 +165,7 @@ class PDFFunction {
       case FunctionType.EXPONENTIAL_INTERPOLATION:
         return this.constructInterpolated(factory, dict);
       case FunctionType.STITCHING:
-        return this.constructStitched(factory, dict, ancestors);
+        return this.constructStitched(factory, dict, stitched);
       case FunctionType.POSTSCRIPT_CALCULATOR:
         return this.constructPostScript(factory, fn, dict);
     }
@@ -378,7 +378,16 @@ class PDFFunction {
     );
   }
 
-  static async constructStitched(factory, dict, ancestors = new Set()) {
+  // `stitched` has the functions already parsed, or null during the parsing.
+  static async constructStitched(factory, dict, stitched = new Map()) {
+    const known = stitched.get(dict);
+    if (known) {
+      return known;
+    }
+    if (known === null) {
+      throw new FormatError("Circular stitched function");
+    }
+    stitched.set(dict, null);
     const domain = toNumberArray(dict.getArray("Domain"));
 
     if (!domain) {
@@ -392,16 +401,8 @@ class PDFFunction {
     const { xref } = factory;
 
     const fns = [];
-    if (ancestors.has(dict)) {
-      throw new FormatError("Circular stitched function");
-    }
-    ancestors.add(dict);
-    try {
-      for (const fn of dict.get("Functions")) {
-        fns.push(await this.parse(factory, xref.fetchIfRef(fn), ancestors));
-      }
-    } finally {
-      ancestors.delete(dict);
+    for (const fn of dict.get("Functions")) {
+      fns.push(await this.parse(factory, xref.fetchIfRef(fn), stitched));
     }
     // Each sub-function takes one input and produces all outputs (Table 41).
     const numOutputs = fns[0]?.numOutputs ?? 0;
@@ -449,7 +450,9 @@ class PDFFunction {
         clip(dest, destOffset, numOutputs, range);
       }
     }
-    return setArity(constructStitchedFn, inputSize, numOutputs);
+    setArity(constructStitchedFn, inputSize, numOutputs);
+    stitched.set(dict, constructStitchedFn);
+    return constructStitchedFn;
   }
 
   static async constructPostScript(factory, fn, dict) {

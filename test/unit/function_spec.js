@@ -282,6 +282,25 @@ describe("function", function () {
       );
     });
 
+    it("must parse a nested sub-function once", async function () {
+      const leaf = createExponentialFunction([0], [1]);
+      const getSpy = spyOn(leaf, "get").and.callThrough();
+      let dict = leaf;
+      for (let i = 0; i < 12; i++) {
+        const parent = new Dict();
+        parent.set("FunctionType", FunctionType.STITCHING);
+        parent.set("Domain", [0, 1]);
+        parent.set("Functions", [dict, dict]);
+        parent.set("Bounds", [0.5]);
+        parent.set("Encode", [0, 1, 0, 1]);
+        dict = parent;
+      }
+      const fn = await factory.create(dict);
+
+      expect(evaluate(fn, 0)).toEqual([0]);
+      expect(getSpy.calls.count()).toBeLessThan(10);
+    });
+
     it("must have the outputs of its sub-functions", async function () {
       const fn = await createStitchedFunction([
         createExponentialFunction([0, 0, 0], [1, 1, 1]),
