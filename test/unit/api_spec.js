@@ -11815,6 +11815,26 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(canvases.filter(({ width }) => width > 0)).toEqual([]);
     });
 
+    it("draws filled lines with a width of one pixel in all directions", async function () {
+      const getPixel = await renderContent(
+        "q 20 0 0 1 10.5 0 cm 0 10 m 0 50 l f Q " +
+          "2 J 40 60.5 m 60 60.5 l f 0 J " +
+          "/Pattern cs /P scn q 1 0 0 20 0 0 cm 40 1.525 m 60 1.525 l f Q",
+        "/Pattern << /P 5 0 R >>",
+        [`<< /PatternType 2 /Shading << ${RED_THEN_BLUE} >> >>`]
+      );
+      const white = [255, 255, 255];
+      expect(getPixel(10, 70)).toEqual([0, 0, 0]);
+      expect(getPixel(9, 70)).toEqual(white);
+      expect(getPixel(11, 70)).toEqual(white);
+      expect(getPixel(50, 39)).toEqual([0, 0, 0]);
+      expect(getPixel(39, 39)).withContext("cap").toEqual(white);
+      expect(getPixel(60, 39)).withContext("cap").toEqual(white);
+      expect(getPixel(45, 69)).withContext("pattern").toEqual([255, 0, 0]);
+      expect(getPixel(55, 69)).withContext("pattern").toEqual([0, 0, 255]);
+      expect(getPixel(45, 67)).withContext("pattern").toEqual(white);
+    });
+
     it("doesn't stretch the gradient of a thin line", async function () {
       const getPixel = await renderContent(
         "/Pattern CS /P SCN 0.1 w 1 0 0 20 0 0 cm 0 2.5 m 100 2.5 l S",

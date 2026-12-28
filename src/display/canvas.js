@@ -2558,16 +2558,14 @@ class CanvasGraphics {
     const ctx = this.ctx;
     const fillColor = this.current.fillColor;
     const isPatternFill = this.current.patternFill;
-    let needRestore = false;
     const { isLine } = path;
-    const intersect = this.current.getClippedPathBoundingBox(
-      isLine ? PathType.STROKE : PathType.FILL,
-      ctx
-    );
+    const needRestore = isLine || isPatternFill;
+    const pathType = isLine ? PathType.STROKE : PathType.FILL;
+    const intersect = this.current.getClippedPathBoundingBox(pathType, ctx);
 
     if (isPatternFill) {
       const dims = this.current.tilingPatternDims;
-      const tileIdx = dims && fillColor.canSkipPatternCanvas(dims);
+      const tileIdx = !isLine && dims && fillColor.canSkipPatternCanvas(dims);
       if (tileIdx) {
         // Keep the fill's pending state out of the tile operators.
         const { pendingClip, pendingEOFill } = this;
@@ -2582,14 +2580,24 @@ class CanvasGraphics {
         this.#endKnockoutElement(started, intersect);
         return;
       }
+    }
+
+    let linePath;
+    if (needRestore) {
       ctx.save();
-      ctx.fillStyle = fillColor.getPattern(
-        ctx,
-        this,
-        getCurrentTransformInverse(ctx),
-        PathType.FILL
-      );
-      needRestore = true;
+    }
+    if (isLine) {
+      // Stroke it in device space, to get one pixel in all directions.
+      linePath = new Path2D();
+      linePath.addPath(path, ctx.getTransform());
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.lineWidth = 1;
+      ctx.lineCap = "butt";
+      ctx.setLineDash([]);
+    }
+    if (isPatternFill) {
+      const inverse = getCurrentTransformInverse(ctx);
+      ctx.fillStyle = fillColor.getPattern(ctx, this, inverse, pathType);
     }
 
     // Consume the fill rule even if the path is hidden or clipped out.
@@ -2598,12 +2606,8 @@ class CanvasGraphics {
     if (this.contentVisible && intersect !== null) {
       const transferred = !isPatternFill && this.#transferSolidColors(ctx);
       if (isLine) {
-        ctx.save();
         ctx.strokeStyle = ctx.fillStyle;
-        ctx.lineWidth = this.getSinglePixelWidth();
-        ctx.setLineDash([]);
-        ctx.stroke(path);
-        ctx.restore();
+        ctx.stroke(linePath);
       } else if (evenOdd) {
         ctx.fill(path, "evenodd");
       } else {
