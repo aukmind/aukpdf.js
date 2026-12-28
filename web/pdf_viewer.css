@@ -247,6 +247,16 @@
   margin-inline: var(--spreadHorizontalWrapped-margin-LR);
 }
 
+/* The "highlight" parameter of the URL. */
+.pdfViewer .page.highlightedArea::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  clip-path: var(--highlighted-area);
+  background-color: rgb(255 230 0 / 0.4);
+  pointer-events: none;
+}
+
 /* Sticky, to center the icon in the visible part of large pages. */
 .pdfViewer .page.loadingIcon::before {
   position: sticky;

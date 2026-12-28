@@ -270,6 +270,8 @@ class PDFViewer {
 
   #enableHighlightFloatingButton = false;
 
+  #highlightedPageDiv = null;
+
   #enablePermissions = false;
 
   #enableUpdatedAddImage = false;
@@ -667,6 +669,7 @@ class PDFViewer {
       return; // The rotation didn't change.
     }
     this.clearSelection();
+    this.highlightArea(null);
     this._pagesRotation = rotation;
 
     const pageNumber = this._currentPageNumber;
@@ -2007,6 +2010,29 @@ class PDFViewer {
     if (!allowNegativeOffset) {
       this.#centerVisiblePages();
     }
+  }
+
+  /**
+   * Highlight an area of a page, in place of the previous one.
+   * @param {number|null} pageNumber
+   * @param {Array<number>} [area] - The left, right, top and bottom sides, in
+   *   points from the top left corner of the page as displayed.
+   */
+  highlightArea(pageNumber, area) {
+    this.#highlightedPageDiv?.classList.remove("highlightedArea");
+    const div = (this.#highlightedPageDiv =
+      this._pages[pageNumber - 1]?.div || null);
+    if (!div) {
+      return;
+    }
+    const [x1, x2, y1, y2] = area.map(
+      value => `calc(${value}px * var(--total-scale-factor))`
+    );
+    div.style.setProperty(
+      "--highlighted-area",
+      `polygon(${x1} ${y1}, ${x2} ${y1}, ${x2} ${y2}, ${x1} ${y2})`
+    );
+    div.classList.add("highlightedArea");
   }
 
   _updateLocation(firstPage) {

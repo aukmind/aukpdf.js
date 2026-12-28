@@ -383,6 +383,7 @@ class PDFLinkService {
       return;
     }
     let pageNumber, dest;
+    this.pdfViewer.highlightArea(null);
     if (hash.includes("=")) {
       const params = parseQueryString(hash);
       if (params.has("search")) {
@@ -460,6 +461,7 @@ class PDFLinkService {
             (x || 0) * viewport.scale,
             (y || 0) * viewport.scale
           );
+        const parse = name => params.get(name)?.split(",").map(parseFloat);
 
         const [view, offset] = params.get("view")?.split(",") ?? [];
         if (view === "Fit" || view === "FitB") {
@@ -472,8 +474,7 @@ class PDFLinkService {
           dest = [null, { name: "XYZ" }, ...point, "page-height"];
         }
 
-        const [left, top, width, height] =
-          params.get("viewrect")?.split(",").map(parseFloat) ?? [];
+        const [left, top, width, height] = parse("viewrect") ?? [];
         if (width > 0 && height > 0) {
           dest = [
             null,
@@ -481,6 +482,12 @@ class PDFLinkService {
             ...toPagePoint(left, top),
             ...toPagePoint(left + width, top + height),
           ];
+        }
+
+        const area = parse("highlight");
+        if (area?.length === 4 && !area.some(isNaN)) {
+          this.pdfViewer.highlightArea(pageNumber || this.page, area);
+          dest ||= [null, { name: "XYZ" }, ...toPagePoint(0, area[2] - 36)];
         }
       }
       if (dest) {

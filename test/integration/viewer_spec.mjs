@@ -3341,7 +3341,7 @@ describe("PDF viewer", () => {
     });
   });
 
-  describe("URL parameters (issues 10773, 10772)", () => {
+  describe("URL parameters (issues 10773, 10772, 4862)", () => {
     const setHash = (page, hash) =>
       page.evaluate(h => {
         window.location.hash = h;
@@ -3414,6 +3414,78 @@ describe("PDF viewer", () => {
               .withContext(context)
               .toBeLessThan(1.2);
           }
+        }
+      );
+    });
+
+    it("must highlight an area", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const getCoordinates = points =>
+            page.evaluate(async pts => {
+              const { div, viewport } =
+                window.PDFViewerApplication.pdfViewer.getPageView(1);
+              const { x, y } = div.getBoundingClientRect();
+              return pts.map(([left, top]) => [
+                Math.round(x + div.clientLeft + left * viewport.scale),
+                Math.round(y + div.clientTop + top * viewport.scale),
+              ]);
+            }, points);
+          const isYellow = async ([x, y]) => {
+            const base64 = await page.screenshot({
+              encoding: "base64",
+              clip: { x, y, width: 1, height: 1 },
+            });
+            return page.evaluate(async data => {
+              const img = new Image();
+              img.src = `data:image/png;base64,${data}`;
+              await img.decode();
+              const ctx = new OffscreenCanvas(1, 1).getContext("2d");
+              ctx.drawImage(img, 0, 0);
+              const [r, , b] = ctx.getImageData(0, 0, 1, 1).data;
+              return r - b > 50;
+            }, base64);
+          };
+          const check = async () => {
+            // In the margins of the page, where there's no text.
+            const points = await getCoordinates([
+              [12, 302],
+              [28, 318],
+              [8, 310],
+              [32, 310],
+              [20, 298],
+              [20, 322],
+            ]);
+            const result = [];
+            for (const point of points) {
+              result.push(await isYellow(point));
+            }
+            return result;
+          };
+
+          await setHash(page, "page=2&highlight=10,30,300,320");
+          const expected = [true, true, false, false, false, false];
+          expect(await check())
+            .withContext(`In ${browserName}`)
+            .toEqual(expected);
+
+          await page.evaluate(() => {
+            window.PDFViewerApplication.zoomIn();
+          });
+          expect(await check())
+            .withContext(`In ${browserName}`)
+            .toEqual(expected);
+
+          await setHash(page, "page=2&zoom=100,0,500");
+          expect(
+            await page.evaluate(
+              () => document.querySelectorAll(".highlightedArea").length
+            )
+          )
+            .withContext(`In ${browserName}`)
+            .toEqual(0);
         }
       );
     });
