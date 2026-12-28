@@ -276,7 +276,9 @@ class CanvasExtraState {
   }
 
   clone() {
-    const clone = Object.create(this);
+    // Copy the properties instead of inheriting them, since V8 is slow with
+    // objects which are the prototype of another one.
+    const clone = Object.assign(new CanvasExtraState(0, 0), this);
     clone.clipBox = this.clipBox.slice();
     clone.minMax = this.minMax.slice();
     clone.tilingPatternDims = this.tilingPatternDims?.slice();
