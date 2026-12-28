@@ -1276,4 +1276,31 @@ describe("XFAFactory", function () {
 
     expect(await factory.getNumPages()).toEqual(2);
   });
+
+  it("should fill rectangles and ellipses with a gradient", async () => {
+    const fill =
+      '<fill><color value="255,0,0"/><linear><color value="0,0,255"/></linear></fill>';
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <draw w="9pt" h="9pt">
+        <value><rectangle>${fill}<corner join="round" radius="2pt"/></rectangle></value>
+      </draw>
+      <draw w="9pt" h="9pt"><value><arc>${fill}</arc></value></draw>`);
+
+    const pages = await factory._createPagesHelper();
+    for (const [nth, radius] of ["2px", "50%"].entries()) {
+      const { attributes, children } = searchHtmlNode(
+        pages,
+        "name",
+        "svg",
+        false,
+        [nth]
+      );
+      expect(attributes.style.background).toEqual(
+        "linear-gradient(to right, #ff0000, #0000ff)"
+      );
+      expect(attributes.style.borderRadius).toEqual(radius);
+      expect(children[0].attributes.style.fill).toEqual("transparent");
+    }
+  });
 });

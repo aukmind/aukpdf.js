@@ -196,6 +196,15 @@ function _setValue(templateNode, value) {
   templateNode.value[$setValue](value);
 }
 
+// A SVG shape can't be filled with a CSS gradient, but the svg element can.
+function moveGradientToSvg(shapeStyle, svgStyle, borderRadius) {
+  if (shapeStyle.fill.includes("gradient(")) {
+    svgStyle.background = shapeStyle.fill;
+    svgStyle.borderRadius = borderRadius;
+    shapeStyle.fill = "transparent";
+  }
+}
+
 function* getContainedChildren(node) {
   for (const child of node[$getChildren]()) {
     if (child instanceof SubformSet) {
@@ -494,6 +503,7 @@ class Arc extends XFAObject {
     };
 
     if (this.sweepAngle === 360) {
+      moveGradientToSvg(style, attributes.style, "50%");
       arc = {
         name: "ellipse",
         attributes: {
@@ -4646,6 +4656,7 @@ class Rectangle extends XFAObject {
         height: "100%",
       },
     };
+    moveGradientToSvg(style, svg.attributes.style, cornerStyle.radius);
 
     const parent = this[$getParent]()[$getParent]();
     if (hasMargin(parent)) {
