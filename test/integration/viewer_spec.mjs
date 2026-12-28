@@ -47,6 +47,12 @@ async function openLayersView(page) {
   return page.$$(selector);
 }
 
+// The viewer handles a scroll in the next animation frame.
+async function waitForScroll(page) {
+  await waitForBrowserTrip(page);
+  await waitForBrowserTrip(page);
+}
+
 describe("PDF viewer", () => {
   describe("EFOpen attachments", () => {
     let pages;
@@ -3967,13 +3973,17 @@ describe("PDF viewer", () => {
   });
 
   describe("URL parameters (issues 10773, 10772, 4862, 2784)", () => {
-    const setHash = (page, hash) =>
-      page.evaluate(h => {
-        window.location.hash = h;
-        return new Promise(resolve => {
-          setTimeout(resolve, 200);
-        });
-      }, hash);
+    const setHash = async (page, hash) => {
+      await page.evaluate(
+        h =>
+          new Promise(resolve => {
+            window.addEventListener("hashchange", resolve, { once: true });
+            window.location.hash = h;
+          }),
+        hash
+      );
+      await waitForScroll(page);
+    };
 
     // Where the window starts, in points from the top left corner of the page.
     const getPosition = page =>
@@ -4304,12 +4314,7 @@ describe("PDF viewer", () => {
             "#outlinesView > .treeItem:first-child.selected"
           );
           // Nothing else gets selected once the page has been handled.
-          await page.evaluate(
-            () =>
-              new Promise(resolve => {
-                setTimeout(resolve, 200);
-              })
-          );
+          await waitForScroll(page);
           await waitForItem(clicked);
         }
       );
@@ -4322,14 +4327,15 @@ describe("PDF viewer", () => {
         "vertical.pdf",
         ".pdfViewer.rightToLeft .textLayer .endOfContent",
         async (browserName, page) => {
-          const getState = pageNumber =>
-            page.evaluate(async n => {
+          const getState = async pageNumber => {
+            await page.evaluate(n => {
               const { pdfViewer } = window.PDFViewerApplication;
               pdfViewer.scrollMode = 1; // = ScrollMode.HORIZONTAL
               pdfViewer.currentPageNumber = n;
-              await new Promise(resolve => {
-                setTimeout(resolve, 200);
-              });
+            }, pageNumber);
+            await waitForScroll(page);
+            return page.evaluate(n => {
+              const { pdfViewer } = window.PDFViewerApplication;
               const { left, right } =
                 pdfViewer.container.getBoundingClientRect();
               const { div } = pdfViewer.getPageView(n - 1);
@@ -4343,6 +4349,7 @@ describe("PDF viewer", () => {
                 ),
               };
             }, pageNumber);
+          };
 
           const pagesCount = await page.evaluate(
             () => window.PDFViewerApplication.pagesCount

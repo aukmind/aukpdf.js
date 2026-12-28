@@ -57,6 +57,7 @@ import {
   waitAndClick,
   waitForAnnotationEditorLayer,
   waitForAnnotationModeChanged,
+  waitForEditorMovedInDOM,
   waitForNoElement,
   waitForPointerUp,
   waitForSelectedEditor,
@@ -4535,6 +4536,7 @@ describe("FreeText Editor", () => {
           await page.keyboard.press("End");
           await page.keyboard.type("!");
 
+          const movedHandle = await waitForEditorMovedInDOM(page);
           // Like an application which saves the text while it's typed.
           await page.evaluate(sel => {
             const { annotationEditorUIManager: uiManager } =
@@ -4547,9 +4549,7 @@ describe("FreeText Editor", () => {
               .getSelection()
               .setBaseAndExtent(text.firstChild, 3, text.firstChild, 5);
           }, editorSelector);
-          // The editor is moved in the DOM in a timeout.
-          // eslint-disable-next-line no-restricted-syntax
-          await waitForTimeout(100);
+          await awaitPromise(movedHandle);
           await page.keyboard.type("#");
           await commit(page);
 

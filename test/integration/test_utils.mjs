@@ -1448,6 +1448,7 @@ export {
   waitForAnnotationModeChanged,
   waitForBrowserTrip,
   waitForDOMMutation,
+  waitForEditorMovedInDOM,
   waitForEntryInStorage,
   waitForEvent,
   waitForNoElement,
