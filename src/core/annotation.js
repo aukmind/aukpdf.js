@@ -2652,14 +2652,18 @@ class WidgetAnnotation extends Annotation {
       if (hasNewColors && !this._needAppearances) {
         // Keep the formatted value.
         value = this.data.textContent?.join("\n") || value;
-      }
-      if (!value) {
-        return `/Tx BMC q ${colors}Q EMC`;
+        if (this.data.comb) {
+          // The text extraction adds spaces between the cells.
+          value = value.replaceAll(/\s+/g, "");
+        }
       }
     }
 
-    if (Array.isArray(value) && value.length === 1) {
+    if (Array.isArray(value) && value.length <= 1) {
       value = value[0];
+    }
+    if (!value) {
+      return `/Tx BMC q ${colors}Q EMC`;
     }
 
     assert(typeof value === "string", "Expected `value` to be a string.");
@@ -4737,7 +4741,7 @@ class ChoiceWidgetAnnotation extends WidgetAnnotation {
       encodedValues = values;
     }
 
-    if (!fontSize) {
+    if (!fontSize && lineCount > 0) {
       const lineHeight = (totalHeight - defaultPadding) / lineCount;
       let lineWidth = -1;
       let value;
@@ -4787,11 +4791,11 @@ class ChoiceWidgetAnnotation extends WidgetAnnotation {
       // positions.
       for (const index of valueIndices) {
         if (firstIndex <= index && index < end) {
-          buf.push(
-            `1 ${
-              totalHeight - (index - firstIndex + 1) * lineHeight
-            } ${totalWidth} ${lineHeight} re f`
+          // Rounding errors must not be written with an exponent.
+          const y = numberToString(
+            totalHeight - (index - firstIndex + 1) * lineHeight
           );
+          buf.push(`1 ${y} ${totalWidth} ${lineHeight} re f`);
         }
       }
     }

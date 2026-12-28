@@ -3128,6 +3128,24 @@ describe("annotation", function () {
       expect((await save({ rotation: 90 })).has(parentRef)).toBeFalse();
     });
 
+    it("should keep the cells of a comb field whose colors change", async function () {
+      textWidgetDict.set("V", "1234");
+      textWidgetDict.set("MaxLen", 4);
+      textWidgetDict.set("Ff", AnnotationFieldFlag.COMB);
+      const { annotation, getAppearance } = await createWidget(textWidgetDict, [
+        helvRefObj,
+      ]);
+      annotation.data.textContent = ["1 2 3 4"];
+
+      const appearance = await getAppearance({ backgroundColor: [255, 0, 0] });
+      expect(appearance.match(/\(.\) Tj/g)).toEqual([
+        "(1) Tj",
+        "(2) Tj",
+        "(3) Tj",
+        "(4) Tj",
+      ]);
+    });
+
     it("should save rotated text", async function () {
       const textWidgetRef = Ref.get(123, 0);
       const xref = new XRefMock([
@@ -5952,6 +5970,45 @@ describe("annotation", function () {
       const { data } = (await save({ backgroundColor: [0, 255, 0] })).get(ref);
       expect(data.get("V")).toEqual("A");
       expect(data.get("MK").get("BG")).toEqual([0, 1, 0]);
+    });
+
+    it("should save the colors of a choice field without a selection or options", async function () {
+      choiceWidgetDict.set("DA", "/Helv 0 Tf");
+      for (const isCombo of [true, false]) {
+        if (isCombo) {
+          choiceWidgetDict.set("Ff", AnnotationFieldFlag.COMBO);
+          choiceWidgetDict.set("Opt", ["A", "B"]);
+        } else {
+          choiceWidgetDict.delete("Ff");
+          choiceWidgetDict.delete("Opt");
+        }
+        const { getAppearance, ref, save } = await createWidget(
+          choiceWidgetDict,
+          [fontRefObj]
+        );
+        const changes = await save({ backgroundColor: [255, 0, 0] });
+        const { data } = changes.get(ref);
+        expect(data.get("MK").get("BG")).toEqual([1, 0, 0]);
+        expect(
+          changes.get(data.get("AP").getRaw("N")).data.getString()
+        ).toContain("q 1 0 0 rg 0 0 32 10 re f");
+
+        expect(await getAppearance({ value: null })).not.toContain("Tj");
+      }
+    });
+
+    it("should not use an exponent for the selected line of a list", async function () {
+      choiceWidgetDict.set("DA", "/Helv 6 Tf");
+      choiceWidgetDict.set("Rect", [0, 0, 32, 16.2]);
+      choiceWidgetDict.set("Ff", AnnotationFieldFlag.MULTISELECT);
+      choiceWidgetDict.set("Opt", ["A", "B"]);
+      const { getAppearance } = await createWidget(choiceWidgetDict, [
+        fontRefObj,
+      ]);
+
+      const appearance = await getAppearance({ value: ["A", "B"] });
+      expect(appearance).toContain("\n1 0 32 ");
+      expect(appearance).not.toMatch(/\de-\d/);
     });
 
     it("should save rotated choice", async function () {
