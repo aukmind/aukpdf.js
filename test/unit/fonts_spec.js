@@ -112,6 +112,29 @@ describe("Font", () => {
       const font = createFont(" ", { 6: 100, 106: 278 }, cMap);
       expect(font.spaceWidth).toBe(278);
     });
+
+    it("does not use the width of another character", () => {
+      // The conventional code of "one" (49) isn't that character here.
+      const toUnicode = new CharCodeMap();
+      toUnicode.set(49, "N");
+      toUnicode.set(20, "1");
+      const font = new Font(
+        "TestFont",
+        null,
+        {
+          type: "CIDFontType2",
+          composite: true,
+          cMap: new IdentityCMap(false, 2),
+          toUnicode: new ToUnicodeMap(toUnicode),
+          differences: new Map(),
+          defaultEncoding: [],
+          widths: { 20: 556, 49: 722 },
+          defaultWidth: 1000,
+        },
+        {}
+      );
+      expect(font.spaceWidth).toBe(556);
+    });
   });
 
   describe("charsToGlyphs", () => {

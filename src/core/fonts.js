@@ -3829,6 +3829,7 @@ class Font {
 
   get spaceWidth() {
     const { widths, toUnicode } = this;
+    const getWidth = charCode => widths[this.#lookupCid(charCode) ?? charCode];
     let width;
     for (const glyphName of ["space", "minus", "one", "i", "I"]) {
       if (glyphName in widths) {
@@ -3837,25 +3838,22 @@ class Font {
       }
 
       const unicode = getGlyphsUnicode()[glyphName];
-      const cid = this.#lookupCid(unicode);
-      width = widths[cid ?? unicode];
-      let charCode = -1;
-      if (cid === undefined) {
-        if (glyphName === "space" && toUnicode instanceof ToUnicodeMap) {
-          // Check the conventional code before scanning the map in reverse.
-          const mapped = toUnicode.get(unicode);
-          if (!width || (mapped !== " " && mapped !== unicode)) {
-            charCode = toUnicode.charCodeOf(" ");
-            if (charCode === -1) {
-              charCode = toUnicode.charCodeOf(unicode);
-            }
+      width = getWidth(unicode);
+      if (toUnicode instanceof ToUnicodeMap) {
+        // Check the conventional code before scanning the map in reverse.
+        const char = String.fromCodePoint(unicode);
+        const mapped = toUnicode.get(unicode);
+        if (!width || (mapped !== char && mapped !== unicode)) {
+          const charCode = Math.max(
+            toUnicode.charCodeOf(char),
+            toUnicode.charCodeOf(unicode)
+          );
+          if (charCode !== -1) {
+            width = getWidth(charCode) || width;
+          } else if (mapped !== undefined) {
+            width = 0; // The code is used by another character.
           }
-        } else {
-          charCode = toUnicode?.charCodeOf(unicode) ?? -1;
         }
-      }
-      if (charCode >= 0) {
-        width = widths[this.#lookupCid(charCode) ?? charCode] || width;
       }
       if (width) {
         break;
