@@ -1640,10 +1640,11 @@ class PDFPageProxy {
     recordOperations = false,
     partialFrames = false,
     operationsFilter = null,
-    // Internal: canvas pixels per `viewport` pixel, in order to decode the
-    // JPEG 2000 images at the size they're drawn at. Zero for the full size.
-    _imageOutputScale = 0,
+    ...internalOptions
   }) {
+    // Canvas pixels per `viewport` pixel, in order to decode the JPEG 2000
+    // images at the size they're drawn at. Zero for the full size.
+    const { _imageOutputScale = 0 } = internalOptions;
     this._stats?.time("Overall");
 
     const intentArgs = this._transport.getRenderingIntent(
@@ -1905,16 +1906,16 @@ class PDFPageProxy {
   streamTextContent({
     enableMarkedContent,
     enableNormalization,
-    // Internal: add the text of the FreeText annotations after the page.
-    _includeFreeTexts,
     includeTextLayerFonts,
+    ...internalOptions
   } = {}) {
     return this._transport.messageHandler.sendWithStream("GetTextContent", {
       pageId: this.#pagesMapper.getPageId(this._pageIndex + 1) - 1,
       pageIndex: this._pageIndex,
       enableMarkedContent: enableMarkedContent !== false,
       enableNormalization: enableNormalization !== false,
-      includeFreeTexts: _includeFreeTexts === true,
+      // Add the text of the FreeText annotations after the one of the page.
+      includeFreeTexts: internalOptions._includeFreeTexts === true,
       includeTextLayerFonts: includeTextLayerFonts === true,
     });
   }
