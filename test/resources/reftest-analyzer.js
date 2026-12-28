@@ -40,7 +40,7 @@ const gMagZoom = 16; // size of the zoomed in pixels
 let gImage1Data = null; // ImageData object for the test output image
 let gImage2Data = null; // ImageData object for the reference image
 const gFlashingPixels = []; // array of <path> objects that should be flashed due to pixel color mismatch
-let gPath = ""; // path taken from #web= and prepended to ref/snp urls
+let gPath = "../"; // path of the log, taken from #web=, prepended to ref/snp urls
 let gSelected = null; // currently selected comparison
 
 window.onload = function () {
@@ -67,7 +67,9 @@ window.onload = function () {
       ID("logEntry").value = params.get("log");
       logPasted();
     } else if (params.has("web")) {
-      loadFromWeb(params.get("web"));
+      loadFromWeb(params.get("web")).catch(ex => {
+        ID("entry").append(`Unable to load the log: ${ex.message}`);
+      });
     }
     ID("logEntry").focus();
   }
@@ -196,9 +198,10 @@ window.onload = function () {
     processLog(log);
   }
 
-  const gTestItems = [];
+  let gTestItems = [];
 
   function processLog(contents) {
+    const items = [];
     const lines = contents.split(/[\r\n]+/);
     for (const j in lines) {
       let line = lines[j];
@@ -216,7 +219,7 @@ window.onload = function () {
         const url = match[3];
         const extra = match[4];
 
-        gTestItems.push({
+        items.push({
           pass: !state.endsWith("FAIL"),
           // only one of the following three should ever be true
           unexpected: state.startsWith("TEST-UNEXPECTED"),
@@ -231,7 +234,7 @@ window.onload = function () {
         /^ {2}IMAGE[^:]*\((\d+(?:\.\d*)?)x(\d+(?:\.\d*)?)x(\d+(?:\.\d*)?)\): (.*)$/
       );
       if (match) {
-        const item = gTestItems.at(-1);
+        const item = items.at(-1);
         item.images.push({
           width: parseFloat(match[1]),
           height: parseFloat(match[2]),
@@ -240,6 +243,8 @@ window.onload = function () {
         });
       }
     }
+    // Only the listed items, such that the shortcuts can select all of them.
+    gTestItems = items.filter(item => !item.pass || item.unexpected);
     buildViewer();
   }
 
@@ -257,9 +262,6 @@ window.onload = function () {
 
     for (const i in gTestItems) {
       const item = gTestItems[i];
-      if (item.pass && !item.unexpected) {
-        continue;
-      }
 
       const tr = document.createElement("tr");
       let rowclass = item.pass ? "pass" : "fail";
@@ -331,25 +333,52 @@ window.onload = function () {
     return refsUrl(file) ?? gPath + file;
   }
 
-  function getImageData(src, whenReady) {
+  async function getImageData({ file }) {
     const img = new Image();
-    img.onload = function () {
-      const canvas = document.createElement("canvas");
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(img, 0, 0);
-
-      whenReady(ctx.getImageData(0, 0, img.naturalWidth, img.naturalHeight));
-    };
-    const url = refsUrl(src);
+    const url = refsUrl(file);
     if (url) {
       // Images from another origin must be fetched with CORS for their pixels
       // to be readable.
       img.crossOrigin = "anonymous";
     }
-    img.src = url ?? gPath + src;
+    img.src = url ?? gPath + file;
+    await img.decode();
+
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, 0, 0);
+    return ctx.getImageData(0, 0, canvas.width, canvas.height);
+  }
+
+  function setSize(id, width, height) {
+    ID(id).setAttribute("width", width);
+    ID(id).setAttribute("height", height);
+  }
+
+  async function loadPixels(i) {
+    gImage1Data = gImage2Data = null;
+    const [data1, data2 = null] = await Promise.all(
+      gTestItems[i].images.map(getImageData)
+    );
+    if (gSelected !== i) {
+      return; // Another item was selected in the meantime.
+    }
+    gImage1Data = data1;
+    gImage2Data = data2;
+
+    // The log has the size of the test image for both of them.
+    const ratio = window.devicePixelRatio;
+    let { width, height } = data1;
+    setSize("image1", width / ratio, height / ratio);
+    if (data2) {
+      setSize("image2", data2.width / ratio, data2.height / ratio);
+      width = Math.max(width, data2.width);
+      height = Math.max(height, data2.height);
+    }
+    setSize("svg", width / ratio, height / ratio);
   }
 
   function showImages(i) {
@@ -361,6 +390,10 @@ window.onload = function () {
     ID("url" + gSelected).scrollIntoView();
     const item = gTestItems[i];
     const cell = ID("images");
+    if (item.images.length === 0) {
+      cell.style.display = "none";
+      return;
+    }
 
     ID("image1").style.display = "";
     const scale = item.images[0].outputScale / window.devicePixelRatio;
@@ -406,12 +439,7 @@ window.onload = function () {
       );
     }
     cell.style.display = "";
-    getImageData(item.images[0].file, function (data) {
-      gImage1Data = data;
-    });
-    getImageData(item.images[1].file, function (data) {
-      gImage2Data = data;
-    });
+    loadPixels(i);
   }
 
   function showImage(i) {
@@ -443,10 +471,10 @@ window.onload = function () {
     p.x = evt.clientX;
     p.y = evt.clientY;
     p = p.matrixTransform(m);
-    // The images are displayed scaled (see showImages): convert the position
+    // The images are displayed scaled (see loadPixels): convert the position
     // in the SVG to image pixels.
     const scale =
-      parseFloat(ID("svg").getAttribute("width")) / gImage1Data.width;
+      parseFloat(ID("image1").getAttribute("width")) / gImage1Data.width;
     return { x: Math.floor(p.x / scale), y: Math.floor(p.y / scale) };
   }
 
@@ -454,7 +482,11 @@ window.onload = function () {
     return (i < 16 ? "0" : "") + i.toString(16);
   }
 
+  // Returns null outside of the image, or when there is no image.
   function canvasPixelAsHex(data, x, y) {
+    if (!data || x < 0 || y < 0 || x >= data.width || y >= data.height) {
+      return null;
+    }
     const offset = (y * data.width + x) * 4;
     const r = data.data[offset];
     const g = data.data[offset + 1];
@@ -463,6 +495,9 @@ window.onload = function () {
   }
 
   function hexAsRgb(hex) {
+    if (!hex) {
+      return "";
+    }
     return (
       "rgb(" +
       [
@@ -475,6 +510,9 @@ window.onload = function () {
   }
 
   function magnify(evt) {
+    if (!gImage1Data) {
+      return; // Still loading.
+    }
     const cursor = cursorPoint(evt);
     const x = cursor.x;
     const y = cursor.y;
@@ -493,28 +531,18 @@ window.onload = function () {
         const py = y + j;
         const p1 = gMagPixPaths[i + dx_hi][j + dy_hi][0];
         const p2 = gMagPixPaths[i + dx_hi][j + dy_hi][1];
-        if (
-          px < 0 ||
-          py < 0 ||
-          px >= gImage1Data.width ||
-          py >= gImage1Data.height
-        ) {
-          p1.setAttribute("fill", "#aaa");
-          p2.setAttribute("fill", "#888");
-        } else {
-          const color1 = canvasPixelAsHex(gImage1Data, x + i, y + j);
-          const color2 = canvasPixelAsHex(gImage2Data, x + i, y + j);
-          p1.setAttribute("fill", color1);
-          p2.setAttribute("fill", color2);
-          if (color1 !== color2) {
-            gFlashingPixels.push(p1, p2);
-            p1.parentNode.append(p1);
-            p2.parentNode.append(p2);
-          }
-          if (i === 0 && j === 0) {
-            centerPixelColor1 = color1;
-            centerPixelColor2 = color2;
-          }
+        const color1 = canvasPixelAsHex(gImage1Data, px, py);
+        const color2 = canvasPixelAsHex(gImage2Data, px, py);
+        p1.setAttribute("fill", color1 ?? "#aaa");
+        p2.setAttribute("fill", color2 ?? "#888");
+        if (color1 !== color2) {
+          gFlashingPixels.push(p1, p2);
+          p1.parentNode.append(p1);
+          p2.parentNode.append(p2);
+        }
+        if (i === 0 && j === 0) {
+          centerPixelColor1 = color1;
+          centerPixelColor2 = color2;
         }
       }
     }
@@ -581,6 +609,14 @@ window.onload = function () {
   );
 
   window.addEventListener("keydown", function keydown(event) {
+    if (
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      gTestItems.length === 0
+    ) {
+      return;
+    }
     if (event.which === 84) {
       // 't' switch test/ref images
       const val = document.querySelector(
