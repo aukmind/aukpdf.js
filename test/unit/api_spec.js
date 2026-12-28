@@ -13899,6 +13899,25 @@ have written that much by now. So, here’s to squashing bugs.`);
       await loadingTask.destroy();
     });
 
+    it("only keeps the filters of the colors in a clean-up", async function () {
+      const loadingTask = getDocument(buildGetDocumentParams("empty.pdf"));
+      const { filterFactory } = await loadingTask.promise;
+      const map = Uint8Array.from({ length: 256 }, (_, i) => 255 - i);
+      const getFilter = url =>
+        document.getElementById(url.slice(url.indexOf("#") + 1, -1));
+
+      const color = filterFactory.addHCMFilter("#ffffff", "#000000");
+      const transfer = filterFactory.addFilter([map]);
+      expect(getFilter(transfer)).not.toBeNull();
+      filterFactory.destroy(/* keepHCM = */ true);
+      expect(getFilter(color)).not.toBeNull();
+      expect(getFilter(transfer)).toBeNull();
+      expect(getFilter(filterFactory.addFilter([map]))).not.toBeNull();
+
+      await loadingTask.destroy();
+      expect(getFilter(color)).toBeNull();
+    });
+
     it("changes the colors of a scan with `_keepImages`", async function () {
       const all = await renderPage("perf_images_scan_gray.pdf", pageColors);
       const kept = await renderPage("perf_images_scan_gray.pdf", {

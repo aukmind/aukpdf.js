@@ -469,6 +469,13 @@ class DOMFilterFactory extends BaseFilterFactory {
 
   destroy(keepHCM = false) {
     if (keepHCM && this.#_hcmCache?.size) {
+      const kept = Array.from(this.#_hcmCache.values(), info => info.filter);
+      for (const filter of this.#defs.querySelectorAll("filter")) {
+        if (!kept.includes(filter)) {
+          filter.remove();
+        }
+      }
+      this.#_cache?.clear();
       return;
     }
     this.#_defs?.parentNode.parentNode.remove();
