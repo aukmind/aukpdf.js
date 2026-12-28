@@ -1933,6 +1933,49 @@ describe("XFAFactory", function () {
     }
   });
 
+  it("should support the breaks and the overflow of a subform set", async () => {
+    const subforms = ["1", "2", "3", "4"]
+      .map(text => `<subform layout="tb">${createDraw(text)}</subform>`)
+      .join("");
+    const pageBreak = 'targetType="pageArea" startNew="1"';
+
+    for (const [content, expected] of [
+      [
+        `<breakBefore ${pageBreak}/><breakAfter ${pageBreak}/>
+         <subform presence="hidden"/>${subforms}`,
+        ["a{x}", "a{1 2 3 4}", "a{y}"],
+      ],
+      [
+        `<break before="pageArea" after="pageArea" startNew="1"/>${subforms}`,
+        ["a{x}", "a{1 2 3 4}", "a{y}"],
+      ],
+      [
+        `<overflow leader="#start" trailer="#end"/>${subforms}`,
+        ["a{x 1 2 3 end}", "a{start 4 y}"],
+      ],
+      // The first subform is moved as a whole: the set isn't split.
+      [
+        `<overflow leader="#start"/>
+         <subform layout="position">${createDraw("1", 90)}</subform>`,
+        ["a{x}", "a{1}", "a{y}"],
+      ],
+    ]) {
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a")}</pageSet>
+        <subform presence="hidden">
+          <subform id="start" layout="tb">${createDraw("start", 10)}</subform>
+          <subform id="end" layout="tb">${createDraw("end", 10)}</subform>
+        </subform>
+        ${createDraw("x")}
+        <subformSet>${content}</subformSet>
+        ${createDraw("y")}`);
+
+      expect(await getLayout(factory))
+        .withContext(content)
+        .toEqual(expected);
+    }
+  });
+
   it("should repeat an unbound subform whose fields are bound", async () => {
     const bind = ref => `<bind match="dataRef" ref="${ref}"/>`;
     const factory = createFactory(

@@ -548,11 +548,49 @@ function handleBreak(node) {
   return true;
 }
 
+function copyBreak(from, to) {
+  if (to?.isEmpty() && !from.isEmpty()) {
+    to.push(from.children[0]);
+  }
+}
+
 function hasContent(node) {
-  const { children, failingNode } = node[$extra];
+  const extra = node?.[$extra];
   return (
-    children.length > 0 || !!(failingNode?.[$extra] && hasContent(failingNode))
+    !!extra && (extra.children?.length > 0 || hasContent(extra.failingNode))
   );
+}
+
+/**
+ * The overflows of a subform and of its subform sets, the outermost first.
+ */
+function getOverflows(node) {
+  replaceBreak(node);
+  return [
+    node.overflow,
+    ...node.subformSet.children.flatMap(getOverflows),
+  ].filter(overflow => overflow);
+}
+
+/**
+ * The sets which contain the failing child of a subform, the innermost first.
+ */
+function* getFailingSets({ [$extra]: { failingNode } }) {
+  let set = failingNode?.[$getParent]();
+  while (set instanceof SubformSet) {
+    yield set;
+    set = set[$getParent]();
+  }
+}
+
+/**
+ * Is there something of this set before the failure ?
+ */
+function isSetSplit(set, failingNode) {
+  const first = [...getContainedChildren(set)].find(
+    node => node instanceof Subform
+  );
+  return first !== failingNode || hasContent(failingNode);
 }
 
 function getFailingLeaf(node) {
@@ -5294,7 +5332,7 @@ class Subform extends XFAObject {
       height: 0,
       prevHeight: 0,
       currentWidth: 0,
-      reservedTrailer: null,
+      reservedTrailers: new Map(),
       trailer: null,
     });
 
@@ -5363,26 +5401,28 @@ class Subform extends XFAObject {
       addLeader(this, breakLeader, availableSpace);
     }
 
-    if (this.overflow) {
-      const overflowExtra = this.overflow[$getExtra]();
+    let trailerHeight = 0;
+    for (const overflow of getOverflows(this)) {
+      const overflowExtra = overflow[$getExtra]();
       if (overflowExtra.addLeader) {
         overflowExtra.addLeader = false;
         addLeader(this, overflowExtra.leader, availableSpace);
       }
       if (overflowExtra.trailer && isSplittable && !overflowExtra.isStuck) {
-        // Keep some space for the trailer in case of a split.
         const { html, height } = layoutTrailer(
           this,
           overflowExtra.trailer,
           availableSpace
         );
-        this[$extra].reservedTrailer = html;
-        this[$extra].availableSpace.height = Math.min(
-          this.h || Infinity,
-          availableSpace.height - height
-        );
+        this[$extra].reservedTrailers.set(overflow, html);
+        trailerHeight = Math.max(trailerHeight, height);
       }
     }
+    // Keep some space for the trailer in case of a split.
+    this[$extra].availableSpace.height = Math.min(
+      this.h || Infinity,
+      availableSpace.height - trailerHeight
+    );
 
     this[$pushPara]();
     const isLrTb = this.layout === "lr-tb" || this.layout === "rl-tb";
@@ -5434,6 +5474,15 @@ class Subform extends XFAObject {
     root[$extra].noLayoutFailure = savedNoLayoutFailure;
 
     if (this[$extra].attempt === maxRun) {
+      for (const set of getFailingSets(this)) {
+        if (set.overflow) {
+          root[$extra].overflowNodes.push({
+            node: this,
+            overflow: set.overflow,
+            isSplit: isSplittable && isSetSplit(set, this[$extra].failingNode),
+          });
+        }
+      }
       if (this.overflow) {
         // The ancestors which overflow too come after this one.
         root[$extra].overflowNodes.push({
@@ -5525,13 +5574,24 @@ class SubformSet extends XFAObject {
     this.subform = new XFAObjectArray();
     this.subformSet = new XFAObjectArray();
 
-    // TODO: need to handle break stuff and relation.
+    // TODO: need to handle relation.
   }
 
   *[$getContainedChildren]() {
+    replaceBreak(this);
+    const children = [...getContainedChildren(this)];
+    const subforms = children.filter(
+      node =>
+        node instanceof Subform &&
+        node.presence !== "hidden" &&
+        node.presence !== "inactive"
+    );
+    copyBreak(this.breakBefore, subforms[0]?.breakBefore);
+    copyBreak(this.breakAfter, subforms.at(-1)?.breakAfter);
+
     // This function is overriden in order to fake that subforms under
     // this set are in fact under parent subform.
-    yield* getContainedChildren(this);
+    yield* children;
   }
 
   [$getSubformParent]() {
@@ -5849,7 +5909,8 @@ class Template extends XFAObject {
             // Don't repeat a leader shared with an ancestor.
             extra.addLeader = !used.has(extra.leader);
             if (!used.has(extra.trailer)) {
-              node[$extra].trailer = node[$extra].reservedTrailer;
+              node[$extra].trailer ||=
+                node[$extra].reservedTrailers.get(overflow);
             }
             used.add(extra.leader).add(extra.trailer);
           }
