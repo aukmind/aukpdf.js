@@ -430,6 +430,99 @@ describe("Signature Editor", () => {
     });
   });
 
+  describe("Color of the ink (issue 22679)", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait("empty.pdf", ".annotationEditorLayer");
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    const addImage = async (page, color) => {
+      await page.click("#editorSignatureAddSignature");
+      await page.waitForSelector("#addSignatureDialog", { visible: true });
+      await page.click("#addSignatureImageButton");
+      await page.evaluate(async strokeStyle => {
+        const canvas = new OffscreenCanvas(400, 200);
+        const ctx = canvas.getContext("2d");
+        ctx.strokeStyle = strokeStyle;
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(40, 150);
+        ctx.bezierCurveTo(100, -80, 200, 300, 360, 40);
+        ctx.stroke();
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(
+          new File([await canvas.convertToBlob()], "ink.png", {
+            type: "image/png",
+          })
+        );
+        const input = document.querySelector("#addSignatureFilePicker");
+        input.files = dataTransfer.files;
+        input.dispatchEvent(new Event("change"));
+      }, color);
+      await page.waitForSelector(`${addButtonSelector}:not(:disabled)`);
+      await page.click(addButtonSelector);
+      await page.waitForSelector("#addSignatureDialog", { hidden: true });
+    };
+    const getColors = page => getSerialized(page, ({ color }) => color);
+    const expectBlue = (browserName, [r, g, b]) => {
+      expect(Math.abs(r - 0x10))
+        .withContext(`In ${browserName}`)
+        .toBeLessThan(10);
+      expect(Math.abs(g - 0x20))
+        .withContext(`In ${browserName}`)
+        .toBeLessThan(10);
+      expect(Math.abs(b - 0xc0))
+        .withContext(`In ${browserName}`)
+        .toBeLessThan(10);
+    };
+
+    it("must be kept when added, pasted and saved for later", async () => {
+      // Run sequentially to avoid clipboard issues.
+      for (const [browserName, page] of pages) {
+        await switchToSignature(page);
+        await addImage(page, "#1020c0");
+        await waitForSerialized(page, 1);
+        const [color] = await getColors(page);
+        expectBlue(browserName, color);
+
+        await copy(page);
+        await paste(page);
+        await waitForSerialized(page, 2);
+        await page.click(".toolbarAddSignatureButton");
+        await waitForSerialized(page, 3);
+        expect(await getColors(page))
+          .withContext(`In ${browserName}`)
+          .toEqual([color, color, color]);
+
+        const fill = await page.$eval(".canvasWrapper > svg.draw", el =>
+          el.getAttribute("fill")
+        );
+        expectBlue(
+          browserName,
+          [1, 3, 5].map(i => parseInt(fill.slice(i, i + 2), 16))
+        );
+      }
+    });
+
+    it("must stay black for a gray ink", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await switchToSignature(page);
+          await addImage(page, "#3c3a35");
+          await waitForSerialized(page, 1);
+          expect(await getColors(page))
+            .withContext(`In ${browserName}`)
+            .toEqual([[0, 0, 0]]);
+        })
+      );
+    });
+  });
+
   describe("Drawing after reopening a document (issue 22272)", () => {
     let pages;
 

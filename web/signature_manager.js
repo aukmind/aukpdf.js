@@ -644,7 +644,7 @@ class SignatureManager {
       this.#dialog.classList.toggle("waiting", false);
       return;
     }
-    const { outline } = lineData;
+    const { outline, color } = lineData;
 
     this.#imagePlaceholder.hidden = true;
     this.#disableButtons(true);
@@ -655,6 +655,9 @@ class SignatureManager {
     this.#imageSVG.setAttribute("preserveAspectRatio", "xMidYMid meet");
     this.#imageSVG.append(path);
     path.setAttribute("d", outline.toSVGPath());
+    if (color) {
+      path.style.setProperty("--ink-color", color);
+    }
     this.#tabsToAltText.get("image").default = file.name;
     if (this.#description.value === "") {
       this.#description.value = file.name || "";
@@ -691,7 +694,8 @@ class SignatureManager {
   }
 
   #addToolbarButton(signatureData, uuid, description) {
-    const { curves, areContours, thickness, width, height } = signatureData;
+    const { curves, areContours, thickness, width, height, color } =
+      signatureData;
     const maxDim = Math.max(width, height);
     const outlineData = SignatureExtractor.processDrawnLines({
       lines: {
@@ -728,6 +732,7 @@ class SignatureManager {
               thickness,
               width,
               height,
+              color,
             },
             mustSmooth: false,
             areContours,
@@ -939,13 +944,14 @@ class SignatureManager {
     let uuid = null;
     const description = this.#description.value;
     if (this.#saveCheckbox.checked) {
-      const { newCurves, areContours, thickness, width, height } = data;
+      const { newCurves, areContours, thickness, width, height, color } = data;
       const signatureData = await SignatureExtractor.compressSignature({
         outlines: newCurves,
         areContours,
         thickness,
         width,
         height,
+        color,
       });
       uuid = await this.#signatureStorage.create({
         description,
@@ -959,6 +965,7 @@ class SignatureManager {
             thickness,
             width,
             height,
+            color,
           },
           uuid,
           description

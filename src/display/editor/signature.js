@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-import { AnnotationEditorType, shadow } from "../../shared/util.js";
+import { AnnotationEditorType, shadow, Util } from "../../shared/util.js";
 import { DrawingEditor, DrawingOptions } from "./draw.js";
 import { AnnotationEditor } from "./editor.js";
 import { ContourDrawOutline } from "./drawers/contour.js";
@@ -60,6 +60,8 @@ class DrawnSignatureOptions extends InkDrawingOptions {
  * a signature drawing.
  */
 class SignatureEditor extends DrawingEditor {
+  #color = null;
+
   #isExtracted = false;
 
   #description = null;
@@ -292,12 +294,15 @@ class SignatureEditor extends DrawingEditor {
 
   addSignature(data, heightInPage, description, uuid) {
     const { x: savedX, y: savedY } = this;
-    const { outline } = (this.#signatureData = data);
+    const { outline, color = null } = (this.#signatureData = data);
     this.#isExtracted = outline instanceof ContourDrawOutline;
     this.description = description;
     let drawingOptions;
     if (this.#isExtracted) {
-      drawingOptions = SignatureEditor.getDefaultDrawingOptions();
+      this.#color = color;
+      drawingOptions = SignatureEditor.getDefaultDrawingOptions(
+        color && { fill: color }
+      );
     } else {
       drawingOptions = SignatureEditor._defaultDrawnSignatureOptions.clone(
         this._uiManager.viewParameters
@@ -394,9 +399,12 @@ class SignatureEditor extends DrawingEditor {
   }
 
   /** @inheritdoc */
-  createDrawingOptions({ areContours, thickness }) {
+  createDrawingOptions({ areContours, color, thickness }) {
     if (areContours) {
-      this._drawingOptions = SignatureEditor.getDefaultDrawingOptions();
+      this.#color = color?.some(c => c) ? Util.makeHexColor(...color) : null;
+      this._drawingOptions = SignatureEditor.getDefaultDrawingOptions(
+        this.#color && { fill: this.#color }
+      );
     } else {
       this._drawingOptions =
         SignatureEditor._defaultDrawnSignatureOptions.clone(
@@ -419,7 +427,9 @@ class SignatureEditor extends DrawingEditor {
     const serialized = Object.assign(super.serialize(isForCopying), {
       isSignature: true,
       areContours: this.#isExtracted,
-      color: [0, 0, 0],
+      color: this.#color
+        ? AnnotationEditor._colorManager.convert(this.#color)
+        : [0, 0, 0],
       thickness: this.#isExtracted ? 0 : thickness,
     });
     this.addComment(serialized);

@@ -239,6 +239,12 @@ describe("editor", function () {
     decompressed = await SignatureExtractor.decompressSignature(compressed);
     expect(decompressed).toEqual(signature);
 
+    signature.thickness = 0;
+    signature.color = "#001ac8";
+    compressed = await SignatureExtractor.compressSignature(signature);
+    decompressed = await SignatureExtractor.decompressSignature(compressed);
+    expect(decompressed).toEqual(signature);
+
     // Numbers are small enough to be compressed with Uint8Array.
     gen = n =>
       new Float32Array(

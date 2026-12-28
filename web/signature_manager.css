@@ -434,8 +434,15 @@
           > svg {
             stroke: none;
             stroke-width: 0;
-            fill: var(--signature-color);
             fill-opacity: 1;
+
+            > path {
+              /* The ink could be hard to see on a dark background. */
+              fill: light-dark(
+                var(--ink-color, var(--signature-color)),
+                var(--signature-color)
+              );
+            }
           }
 
           #addSignatureImagePlaceholder {

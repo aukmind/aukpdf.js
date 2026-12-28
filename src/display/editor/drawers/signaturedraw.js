@@ -13,13 +13,15 @@
  * limitations under the License.
  */
 
-import { noopFn, warn } from "../../../shared/util.js";
+import { noopFn, Util, warn } from "../../../shared/util.js";
 import { ContourDrawOutline } from "./contour.js";
 import { InkDrawOutline } from "./inkdraw.js";
 import { Outline } from "./outline.js";
 
 const BASE_HEADER_LENGTH = 8;
 const POINTS_PROPERTIES_NUMBER = 3;
+// Added to an RGB color in order to not take it for a thickness.
+const COLOR_FLAG = 0x1000000;
 
 /**
  * Basic text editor in order to create a Signature annotation.
@@ -455,24 +457,52 @@ class SignatureExtractor {
     }
     const offscreen = new OffscreenCanvas(newWidth, newHeight);
     const ctx = offscreen.getContext("2d", { willReadFrequently: true });
-    ctx.fillStyle = "white";
-    ctx.fillRect(0, 0, newWidth, newHeight);
-    ctx.filter = "grayscale(1)";
-    ctx.drawImage(
-      bitmap,
-      0,
-      0,
-      bitmap.width,
-      bitmap.height,
-      0,
-      0,
-      newWidth,
-      newHeight
-    );
-    const grayImage = ctx.getImageData(0, 0, newWidth, newHeight).data;
-    const uint8Buf = this.#toUint8(grayImage);
+    const getPixels = filter => {
+      ctx.filter = "none";
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, newWidth, newHeight);
+      ctx.filter = filter;
+      ctx.drawImage(
+        bitmap,
+        0,
+        0,
+        bitmap.width,
+        bitmap.height,
+        0,
+        0,
+        newWidth,
+        newHeight
+      );
+      return ctx.getImageData(0, 0, newWidth, newHeight).data;
+    };
+    const uint8Buf = this.#toUint8(getPixels("grayscale(1)"));
 
-    return [uint8Buf, newWidth, newHeight];
+    return [uint8Buf, newWidth, newHeight, getPixels("none")];
+  }
+
+  /**
+   * @returns {string | null} The color, `null` for a black or gray ink.
+   */
+  static #getInkColor(pixels, grayPixels, threshold) {
+    const ink = [];
+    for (let i = 0, ii = grayPixels.length; i < ii; i++) {
+      if (grayPixels[i] <= threshold) {
+        ink.push(i);
+      }
+    }
+    // The lightest pixels are the edges, which are mixed with the paper.
+    ink.sort((a, b) => grayPixels[a] - grayPixels[b]);
+    ink.length = Math.ceil(ink.length / 2);
+
+    const rgb = [0, 1, 2].map(channel =>
+      Math.round(
+        ink.reduce((sum, i) => sum + pixels[4 * i + channel], 0) / ink.length
+      )
+    );
+    // On a photo a black ink is a bit gray: keep it black.
+    return Math.max(...rgb) - Math.min(...rgb) < 30
+      ? null
+      : Util.makeHexColor(...rgb);
   }
 
   static extractContoursFromText(
@@ -552,7 +582,7 @@ class SignatureExtractor {
   }
 
   static process(bitmap, pageWidth, pageHeight, rotation, innerMargin) {
-    const [uint8Buf, width, height] = this.#getGrayPixels(bitmap);
+    const [uint8Buf, width, height, pixels] = this.#getGrayPixels(bitmap);
     const [buffer, histogram] = this.#bilateralFilter(
       uint8Buf,
       width,
@@ -564,9 +594,10 @@ class SignatureExtractor {
 
     const threshold = this.#guessThreshold(histogram);
     const contourList = this.#findContours(buffer, width, height, threshold);
+    const color = this.#getInkColor(pixels, buffer, threshold);
 
     return this.processDrawnLines({
-      lines: { curves: contourList, width, height },
+      lines: { curves: contourList, width, height, color },
       pageWidth,
       pageHeight,
       rotation,
@@ -589,7 +620,7 @@ class SignatureExtractor {
       [pageWidth, pageHeight] = [pageHeight, pageWidth];
     }
 
-    const { curves, width, height } = lines;
+    const { curves, width, height, color = null } = lines;
     const thickness = lines.thickness ?? 0;
     const linesAndPoints = [];
     const ratio = Math.min(pageWidth / width, pageHeight / height);
@@ -650,7 +681,15 @@ class SignatureExtractor {
       innerMargin
     );
 
-    return { outline, newCurves, areContours, thickness, width, height };
+    return {
+      outline,
+      newCurves,
+      areContours,
+      thickness,
+      width,
+      height,
+      ...(color && { color }),
+    };
   }
 
   static async compressSignature({
@@ -659,6 +698,7 @@ class SignatureExtractor {
     thickness,
     width,
     height,
+    color = null,
   }) {
     // We create a single array containing all the outlines.
     // The format is the following:
@@ -667,7 +707,7 @@ class SignatureExtractor {
     // - 4 bytes: width.
     // - 4 bytes: height.
     // - 4 bytes: 0 if it's a contour, 1 if it's an ink.
-    // - 4 bytes: thickness.
+    // - 4 bytes: thickness, or the color of a contour (COLOR_FLAG | RGB).
     // - 4 bytes: number of drawings.
     // - 4 bytes: size of the buffer containing the diff of the coordinates.
     // - 4 bytes: number of points in the first drawing.
@@ -717,7 +757,9 @@ class SignatureExtractor {
     header[offset++] = width;
     header[offset++] = height;
     header[offset++] = areContours ? 0 : 1;
-    header[offset++] = Math.max(0, Math.floor(thickness ?? 0));
+    header[offset++] = color
+      ? COLOR_FLAG | parseInt(color.slice(1), 16)
+      : Math.max(0, Math.floor(thickness ?? 0));
     header[offset++] = len;
     header[offset++] = bufferType.BYTES_PER_ELEMENT;
     for (const points of outlines) {
@@ -780,7 +822,8 @@ class SignatureExtractor {
       const width = header[2];
       const height = header[3];
       const areContours = header[4] === 0;
-      const thickness = header[5];
+      const hasColor = header[5] >= COLOR_FLAG;
+      const thickness = hasColor ? 0 : header[5];
       const numberOfDrawings = header[6];
       const bufferType = header[7];
       const outlines = [];
@@ -822,6 +865,7 @@ class SignatureExtractor {
         outlines,
         width,
         height,
+        ...(hasColor && { color: `#${header[5].toString(16).slice(1)}` }),
       };
     } catch (e) {
       warn(`decompressSignature: ${e}`);
