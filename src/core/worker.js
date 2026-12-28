@@ -172,6 +172,23 @@ class WorkerMessageHandler {
       return promise;
     }
 
+    // Run the task of a page, and close the stream at its end.
+    function streamPageTask(pageIndex, name, sink, callback) {
+      runPageTask(pdfManager, pageIndex, name, async (page, task) => {
+        try {
+          await callback(page, task);
+        } catch (reason) {
+          if (task.terminated) {
+            return; // ignoring errors from the terminated thread
+          }
+          throw reason;
+        }
+        sink.close();
+      }).catch(reason => {
+        sink.error(reason);
+      });
+    }
+
     async function loadDocument(recoveryMode) {
       await pdfManager.initDocument(recoveryMode);
 
@@ -1161,96 +1178,24 @@ class WorkerMessageHandler {
       return page.sendFullImage({ handler, ...params });
     });
 
-    handler.on(
-      "GetOperatorList",
-      function (
-        {
-          pageId,
-          pageIndex,
-          pageProxyId,
-          intent,
-          cacheKey,
-          annotationStorage,
-          modifiedIds,
-          recordOperations,
-          recordDependencies,
-          imageScale,
-        },
-        sink
-      ) {
-        pdfManager.getPage(pageId).then(async function (page) {
-          // Let a pending cancellation be handled before the parsing starts.
-          await new Promise(resolve => {
-            setTimeout(resolve, 0);
-          });
-          if (sink.isCancelled) {
-            return;
-          }
-          const task = new WorkerTask(`GetOperatorList: page ${pageIndex}`);
-          startWorkerTask(task);
-
-          page
-            .getOperatorList({
-              handler,
-              sink,
-              task,
-              intent,
-              cacheKey,
-              annotationStorage,
-              modifiedIds,
-              pageIndex,
-              pageProxyId,
-              recordOperations,
-              recordDependencies,
-              imageScale,
-            })
-            .then(
-              () => {
-                sink.close();
-              },
-              reason => {
-                if (task.terminated) {
-                  return; // ignoring errors from the terminated thread
-                }
-                sink.error(reason);
-              }
-            )
-            .finally(() => {
-              finishWorkerTask(task);
-            });
+    handler.on("GetOperatorList", function ({ pageId, ...params }, sink) {
+      streamPageTask(pageId, "GetOperatorList", sink, async (page, task) => {
+        // Let a pending cancellation be handled before the parsing starts.
+        await new Promise(resolve => {
+          setTimeout(resolve, 0);
         });
-      }
-    );
+        if (!sink.isCancelled) {
+          await page.getOperatorList({ ...params, handler, sink, task });
+        }
+      });
+    });
 
     handler.on(
       "GetTextContent",
       function ({ pageId, pageIndex, ...params }, sink) {
-        pdfManager.getPage(pageId).then(function (page) {
-          const task = new WorkerTask("GetTextContent: page " + pageIndex);
-          startWorkerTask(task);
-
-          page
-            .extractTextContent({
-              ...params,
-              handler,
-              task,
-              sink,
-            })
-            .then(
-              () => {
-                sink.close();
-              },
-              reason => {
-                if (task.terminated) {
-                  return; // ignoring errors from the terminated thread
-                }
-                sink.error(reason);
-              }
-            )
-            .finally(() => {
-              finishWorkerTask(task);
-            });
-        });
+        streamPageTask(pageId, "GetTextContent", sink, (page, task) =>
+          page.extractTextContent({ ...params, handler, task, sink })
+        );
       }
     );
 

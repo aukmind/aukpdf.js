@@ -70,7 +70,7 @@ function _nodeToExpr(node, argNames, cseMap) {
       const v = node.value;
       return {
         expr: String(typeof v === "boolean" ? Number(v) : v),
-        prec: PREC.ATOM,
+        prec: v < 0 ? PREC.UNARY : PREC.ATOM,
       };
     }
     case PS_NODE.unary:
@@ -210,7 +210,7 @@ function _binaryToExpr(node, argNames, cseMap) {
       };
     case TOKEN.exp:
       return {
-        expr: `${_wrapRight(a, PREC.POW)} ** ${_wrapLeft(b, PREC.POW)}`,
+        expr: `${_wrapRight(a, PREC.UNARY)} ** ${_wrapLeft(b, PREC.POW)}`,
         prec: PREC.POW,
       };
     case TOKEN.eq:
@@ -525,7 +525,7 @@ const InternalViewerUtils = {
       return { type: "ref", num: obj.num, gen: obj.gen };
     }
     if (Array.isArray(obj)) {
-      return { type: "array", value: obj.map(this.tokenToJSObject) };
+      return { type: "array", value: obj.map(o => this.tokenToJSObject(o)) };
     }
     if (obj instanceof Dict) {
       const result = Object.create(null);

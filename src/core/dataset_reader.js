@@ -13,18 +13,8 @@
  * limitations under the License.
  */
 
-import { stringToUTF8String, warn } from "../shared/util.js";
 import { parseXFAPath } from "./core_utils.js";
 import { SimpleXMLParser } from "./xml_parser.js";
-
-function decodeString(str) {
-  try {
-    return stringToUTF8String(str);
-  } catch (ex) {
-    warn(`UTF-8 decoding failed: "${ex}".`);
-    return str;
-  }
-}
 
 class DatasetXMLParser extends SimpleXMLParser {
   node = null;
@@ -45,7 +35,7 @@ class DatasetReader {
     if (data.datasets) {
       this.node = new SimpleXMLParser({ hasAttributes: true }).parseFromString(
         data.datasets
-      ).documentElement;
+      )?.documentElement;
     } else {
       const parser = new DatasetXMLParser({ hasAttributes: true });
       try {
@@ -67,8 +57,8 @@ class DatasetReader {
 
     const first = node.firstChild;
     return first?.nodeName === "value"
-      ? node.children.map(child => decodeString(child.textContent))
-      : decodeString(node.textContent);
+      ? node.children.map(child => child.textContent)
+      : node.textContent;
   }
 }
 

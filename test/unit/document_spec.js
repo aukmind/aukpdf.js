@@ -15,6 +15,7 @@
 
 import { BoundedXRefMock, createIdFactory, XRefMock } from "./test_utils.js";
 import { Dict, Name, Ref } from "../../src/core/primitives.js";
+import { bytesToString } from "../../src/shared/util.js";
 import { MissingDataException } from "../../src/core/core_utils.js";
 import { PDFDocument } from "../../src/core/document.js";
 import { StringStream } from "../../src/core/stream.js";
@@ -479,6 +480,29 @@ describe("document", function () {
       // A field which is its own kid.
       field.set("Kids", [field]);
       expect(getDocument(acroForm).formInfo.hasAcroForm).toBeTrue();
+    });
+
+    it("should read the XFA datasets", function () {
+      const acroForm = new Dict();
+      const getValue = datasets => {
+        acroForm.set("XFA", [
+          "preamble",
+          new StringStream("<xdp>"),
+          "datasets",
+          new StringStream(bytesToString(new TextEncoder().encode(datasets))),
+          "postamble",
+          new StringStream("</xdp>"),
+        ]);
+        return getDocument(acroForm).xfaDatasets.getValue("root.field");
+      };
+      for (const value of ["\xe9", "\xc3\xa9"]) {
+        expect(
+          getValue(
+            `<xfa:datasets><root><field>${value}</field></root></xfa:datasets>`
+          )
+        ).toEqual(value);
+      }
+      expect(getValue("<a")).toEqual("");
     });
 
     describe("getSignatures", function () {

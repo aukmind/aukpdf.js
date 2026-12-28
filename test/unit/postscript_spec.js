@@ -37,6 +37,8 @@ import {
 } from "../../src/core/postscript/ast.js";
 import { buildPostScriptJsFunction } from "../../src/core/postscript/js_evaluator.js";
 import { FormatError } from "../../src/shared/util.js";
+import { InternalViewerUtils } from "../../src/core/internal_viewer_utils.js";
+import { StringStream } from "../../src/core/stream.js";
 
 // Precision argument for toBeCloseTo() in trigonometric tests.
 const TRIGONOMETRY_EPS = 1e-10;
@@ -1382,6 +1384,36 @@ describe("PostScript Type 4 lexer, parser, and Wasm compiler", function () {
   });
 
   // PSStackToTree
+  describe("PostScript Type 4 code of the internal viewer", function () {
+    it("puts parentheses around negative operands", function () {
+      const getCode = source =>
+        InternalViewerUtils.postScriptToJSCode(source, [0, 1], [-100, 100]);
+      expect(getCode("{-2 exch exp}")).toContain("(-2) ** x");
+      expect(getCode("{neg 0.7 exp}")).toContain("(-x) ** 0.7");
+    });
+
+    it("tokenizes nested arrays and dictionaries", function () {
+      const tokens = InternalViewerUtils.tokenizeStream(
+        new StringStream("[[1] << /A 1 >>] X"),
+        null
+      );
+      const one = { type: "number", value: 1 };
+      expect(tokens).toEqual([
+        {
+          type: "array",
+          value: [
+            { type: "array", value: [one] },
+            {
+              type: "dict",
+              value: Object.assign(Object.create(null), { A: one }),
+            },
+          ],
+        },
+        { type: "cmd", value: "X" },
+      ]);
+    });
+  });
+
   describe("PSStackToTree", function () {
     /** Parse and convert to tree, returning the output node array. */
     function toTree(src, numInputs) {
