@@ -67,7 +67,9 @@ signed with these test certs. To enable it for manual testing:
 ⚠️ **Do not enable this in your normal browsing profile.** With the
 pref on, any PDF signed with the publicly known mozilla-central test
 private key validates as "trusted" until those certs expire
-(`pdf-sign-ca` notAfter = 2027-01-01).
+(`pdf-sign-ca` notAfter = 2027-02-05). After that date, the cases that
+need this root show an expired certificate until Firefox ships a renewed
+one.
 
 ## Open the PDFs
 
@@ -116,7 +118,8 @@ signature.
 
 ## Sanity check the safeguard
 
-Open `signed_verified.pdf` with the pref **off** (default). Every
-single PDF should now report `untrusted (unknown issuer)`. That's
-the expected behavior in shipping Firefox and confirms the pref
-guard is doing its job.
+Open `signed_verified.pdf` with the pref **off** (default). It should
+now report `untrusted (unknown issuer)`, like every PDF whose signature
+is valid; `signed_invalid.pdf` and `signed_unknown.pdf` stay red. That's
+the expected behavior in shipping Firefox and confirms the pref guard is
+doing its job.

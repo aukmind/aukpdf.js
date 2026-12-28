@@ -331,7 +331,8 @@ _register(
 Expected verification state: VERIFIED
 
 Toolbar icon:    GREEN circle with white check.
-Banner:          GREEN. "Document signed and verified".
+Banner:          GREEN. "Document was signed with a valid digital
+                 signature".
 Status row:      GREEN check, "Status: Signature verified".
 Certificate row: GREEN check, "Certificate: Trusted (pdf-sign-ca)".
                  (Green only because this is the top-level card AND
@@ -357,8 +358,8 @@ trusted root, so even with the test trust anchors pref enabled the
 chain validation reports SEC_ERROR_UNKNOWN_ISSUER.
 
 Toolbar icon:    ORANGE circle with white exclamation.
-Banner:          ORANGE. "Document signed with a certificate that
-                 is not trusted".
+Banner:          ORANGE. "Document signed with 1 certificate that is
+                 not trusted".
 Status row:      grey check, "Status: Signature verified".
 Certificate row: orange exclamation, "Certificate: Unknown issuer
                  (Untrusted Self-Signed Test Root)" -- the
@@ -382,8 +383,7 @@ in 2020. The CMS signature itself is fine (NS_OK) but chain
 validation reports SEC_ERROR_EXPIRED_ISSUER_CERTIFICATE.
 
 Toolbar icon:    ORANGE circle with white exclamation.
-Banner:          ORANGE. "Document signed with an expired
-                 certificate".
+Banner:          ORANGE. "Document signed with 1 expired certificate".
 Status row:      grey check, "Status: Signature verified" -- the
                  cryptographic signature is fine, only the
                  certificate has expired.
@@ -421,7 +421,7 @@ NSS returns SEC_ERROR_PKCS7_BAD_SIGNATURE — the signature is no
 longer valid evidence that the document is intact.
 
 Toolbar icon:    RED circle with white cross.
-Banner:          RED. "Document has an invalid signature".
+Banner:          RED. "Document has 1 invalid digital signature".
 Status row:      red cross, "Status: Signature invalid".
 Certificate row: green check (cert was fine, only the signature
                  broke), "Certificate: Trusted (pdf-sign-ca)".
@@ -446,7 +446,7 @@ maps to signatureType: null and never sends to NSS. The result
 short-circuits to status: unknown without any cryptographic check.
 
 Toolbar icon:    RED circle with white cross (verification failed).
-Banner:          RED. "Document signed but the signature could
+Banner:          RED. "Document signed but 1 digital signature could
                  not be verified".
 Status row:      red cross, "Status: Unable to verify (unsupported)".
 Certificate row: red cross, "Certificate: Unavailable".
@@ -670,8 +670,8 @@ Expected verification state: VERIFIED (multi-signature)
 Outer signature: leaf <- pdf-sign-ca -> verified.
 Inner signature: leaf <- pdf-sign-ca -> verified.
 
-Toolbar icon: GREEN check. Banner: GREEN, "Document signed and
-verified" (count = 2). Outer card has GREEN status check + GREEN
+Toolbar icon: GREEN check. Banner: GREEN, "Document was signed
+with a valid digital signature". Outer card has GREEN status check + GREEN
 "Certificate: Trusted (pdf-sign-ca)" (everything is fine, top-
 level). The expanded inner card uses the muted GREY check on
 both rows -- green is reserved for the top-level card.
@@ -688,7 +688,7 @@ Outer signature: leaf <- pdf-sign-ca -> verified.
 Inner signature: self-signed -> untrusted.
 
 Toolbar icon: ORANGE exclamation. Banner: ORANGE, "Document signed
-with a certificate that is not trusted" (count = 1, the inner sig).
+with 1 certificate that is not trusted" (the inner sig).
 Outer card shows GREY check, "Certificate: Trusted (pdf-sign-ca)"
 (green is suppressed because the inner sig is untrusted). Expanded
 inner card shows orange "Unknown issuer (Untrusted Self-Signed
@@ -708,7 +708,7 @@ Inner signature: leaf <- pdf-sign-ca-expired -> expired.
 This case is the most informative test of the worst-status banner
 aggregation: the top-level signature is fully valid, but the worst
 status across the whole tree is "expired", so the banner must show
-the orange "...with an expired certificate" message and the toolbar
+the orange "...with 1 expired certificate" message and the toolbar
 button must use the orange warn icon.
 
 Outer card: status grey check, certificate GREY "Trusted
