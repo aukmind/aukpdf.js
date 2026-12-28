@@ -233,10 +233,12 @@ function babelPluginPDFJSPreprocessor(babel, ctx) {
                 continue;
               case "ReturnStatement":
               case "ThrowStatement":
-                // Removing dead code after return or throw.
-                node.body.splice(
-                  subExpressionIndex + 1,
-                  node.body.length - subExpressionIndex - 1
+                // Removing dead code after return or throw, but keeping the
+                // function declarations since they are hoisted.
+                node.body.push(
+                  ...node.body
+                    .splice(subExpressionIndex + 1)
+                    .filter(n => t.isFunctionDeclaration(n))
                 );
                 break;
             }

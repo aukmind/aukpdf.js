@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import vm from "vm";
 
-const AllWhitespaceRegexp = /^\s+$/g;
+const AllWhitespaceRegexp = /^\s+$/;
 
 /**
  * A simple preprocessor that is based on the Firefox preprocessor
@@ -144,6 +144,10 @@ function preprocess(inFilename, outFilename, defines) {
   let line;
   let state = STATE_NONE;
   const stack = [];
+  const isActive = () =>
+    ![...stack, state].some(
+      s => s === STATE_IF_FALSE || s === STATE_ELSE_FALSE
+    );
   const control =
     // eslint-disable-next-line regexp/no-super-linear-backtracking
     /^(?:\/\/|\s*\/\*|\s*<!--)\s*#(if|elif|else|endif|expand|include|error)\b(?:\s+(.*?)(?:\*\/|-->)?$)?/;
@@ -184,28 +188,24 @@ function preprocess(inFilename, outFilename, defines) {
           state = stack.pop();
           break;
         case "expand":
-          if (state !== STATE_IF_FALSE && state !== STATE_ELSE_FALSE) {
+          if (isActive()) {
             expand(m[2]);
           }
           break;
         case "include":
-          if (state !== STATE_IF_FALSE && state !== STATE_ELSE_FALSE) {
+          if (isActive()) {
             include(m[2]);
           }
           break;
         case "error":
-          if (state !== STATE_IF_FALSE && state !== STATE_ELSE_FALSE) {
+          if (isActive()) {
             throw new Error("Found #error " + m[2] + " at " + loc());
           }
           break;
       }
     } else if (state === STATE_NONE) {
       writeLine(line);
-    } else if (
-      (state === STATE_IF_TRUE || state === STATE_ELSE_TRUE) &&
-      !stack.includes(STATE_IF_FALSE) &&
-      !stack.includes(STATE_ELSE_FALSE)
-    ) {
+    } else if (isActive()) {
       writeLine(
         line
           .replaceAll(/^\/\/|^\s*<!--/g, "  ")

@@ -27,6 +27,13 @@ function f4() {
 }
 f4();
 
+function f5() {
+  return g();
+  var i = 0;
+  function g() {}
+}
+f5();
+
 var obj = {
   method1() { return; var i = 0; },
   method2() { return; },
