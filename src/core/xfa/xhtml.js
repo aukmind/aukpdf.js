@@ -59,9 +59,6 @@ const VALID_STYLES = new Set([
   "letter-spacing",
   "line-height",
   "orphans",
-  "page-break-after",
-  "page-break-before",
-  "page-break-inside",
   "tab-interval",
   "tab-stop",
   "text-align",
@@ -77,9 +74,6 @@ const VALID_STYLES = new Set([
 ]);
 
 const StyleMapping = new Map([
-  ["page-break-after", "breakAfter"],
-  ["page-break-before", "breakBefore"],
-  ["page-break-inside", "breakInside"],
   ["kerning-mode", value => (value === "none" ? "none" : "normal")],
   [
     "xfa-font-horizontal-scale",
@@ -101,7 +95,14 @@ const StyleMapping = new Map([
   ],
   ["letter-spacing", value => measureToString(getMeasurement(value))],
   ["line-height", value => measureToString(getMeasurement(value))],
-  ["margin", value => measureToString(getMeasurement(value))],
+  [
+    "margin",
+    value =>
+      value
+        .split(/\s+/)
+        .map(x => measureToString(getMeasurement(x)))
+        .join(" "),
+  ],
   ["margin-bottom", value => measureToString(getMeasurement(value))],
   ["margin-left", value => measureToString(getMeasurement(value))],
   ["margin-right", value => measureToString(getMeasurement(value))],
@@ -114,6 +115,7 @@ const StyleMapping = new Map([
 const spacesRegExp = /\s+/g;
 const spacesButNbspRegExp = /[^\S\xa0]+/g;
 const crlfRegExp = /[\r\n]+/g;
+const crlfInTextRegExp = /(?<=\S)[\r\n]+(?=\S)/g;
 const crlfForRichTextRegExp = /\r\n?/g;
 
 function mapStyle(styleStr, node, richText) {
@@ -127,14 +129,10 @@ function mapStyle(styleStr, node, richText) {
     if (mapping === "") {
       continue;
     }
-    let newValue = value;
-    if (mapping) {
-      newValue =
-        typeof mapping === "string" ? mapping : mapping(value, original);
-    }
+    const newValue = mapping ? mapping(value, original) : value;
     if (key.endsWith("scale")) {
       style.transform = style.transform
-        ? `${style[key]} ${newValue}`
+        ? `${style.transform} ${newValue}`
         : newValue;
     } else {
       style[key.replaceAll(/-([a-z])/gi, (_, x) => x.toUpperCase())] = newValue;
@@ -178,8 +176,14 @@ function mapStyle(styleStr, node, richText) {
     );
   }
 
-  if (richText && style.fontSize) {
-    style.fontSize = `calc(${style.fontSize} * var(--total-scale-factor))`;
+  if (richText) {
+    // The lengths have to depend on the zoom.
+    style.fontSize &&= `calc(${style.fontSize} * var(--total-scale-factor))`;
+    style.font &&= style.font.replaceAll(
+      /(?<![\d.])[\d.]+(?:pt|cm|mm|in|px)/gi,
+      size =>
+        `calc(${measureToString(getMeasurement(size))} * var(--total-scale-factor))`
+    );
   }
 
   fixTextIndent(style);
@@ -209,6 +213,11 @@ function checkStyle(node) {
     })
     .map(kv => kv.join(":"))
     .join(";");
+}
+
+// Only the nodes which directly contain a text know it.
+function isRichText(node) {
+  return node[$richText] || node[$getChildren]().some(isRichText);
 }
 
 // Is it at the very end of the text ?
@@ -244,7 +253,7 @@ class XhtmlObject extends XmlObject {
 
   [$onText](str, richText = false) {
     if (!richText) {
-      str = str.replaceAll(crlfRegExp, "");
+      str = str.replaceAll(crlfInTextRegExp, " ").replaceAll(crlfRegExp, "");
       if (!this.style.includes("xfa-spacerun:yes")) {
         // The datasets must be saved with their non-breaking spaces.
         str = str.replaceAll(
@@ -289,31 +298,10 @@ class XhtmlObject extends XmlObject {
           xfaFont.letterSpacing = getMeasurement(value);
           break;
         case "margin":
-          const values = value.split(/ \t/).map(getMeasurement);
-          switch (values.length) {
-            case 1:
-              margin.top =
-                margin.bottom =
-                margin.left =
-                margin.right =
-                  values[0];
-              break;
-            case 2:
-              margin.top = margin.bottom = values[0];
-              margin.left = margin.right = values[1];
-              break;
-            case 3:
-              margin.top = values[0];
-              margin.bottom = values[2];
-              margin.left = margin.right = values[1];
-              break;
-            case 4:
-              margin.top = values[0];
-              margin.left = values[1];
-              margin.bottom = values[2];
-              margin.right = values[3];
-              break;
-          }
+          const [top, right = top, bottom = top, left = right] = value
+            .split(/\s+/)
+            .map(x => getMeasurement(x));
+          Object.assign(margin, { top, right, bottom, left });
           break;
         case "margin-top":
           margin.top = getMeasurement(value);
@@ -377,7 +365,7 @@ class XhtmlObject extends XmlObject {
       name: this[$nodeName],
       attributes: {
         href: this.href,
-        style: mapStyle(this.style, this, this[$richText]),
+        style: mapStyle(this.style, this, isRichText(this)),
       },
       children,
       value,
@@ -440,8 +428,8 @@ class Br extends XhtmlObject {
 }
 
 class Div extends XhtmlObject {
-  constructor(attributes) {
-    super(attributes, "div");
+  constructor(attributes, name = "div") {
+    super(attributes, name);
   }
 
   [$pushGlyphs](measure) {
@@ -508,7 +496,7 @@ class I extends XhtmlObject {
   }
 }
 
-class Li extends XhtmlObject {
+class Li extends Div {
   constructor(attributes) {
     super(attributes, "li");
   }
@@ -531,6 +519,17 @@ class P extends XhtmlObject {
     measure.endBlock(start);
     measure.addPara();
     measure.popFont();
+  }
+
+  [$toHTML](availableSpace) {
+    const res = super[$toHTML](availableSpace);
+    return res.html
+      ? res
+      : HTMLResult.success({
+          name: "p",
+          attributes: { style: mapStyle(this.style, this, isRichText(this)) },
+          children: [{ name: "br" }],
+        });
   }
 
   [$text]() {

@@ -18,6 +18,7 @@ import { FontFinder, getMetrics } from "../../src/core/xfa/fonts.js";
 import { getMeasurement, getRelevant } from "../../src/core/xfa/utils.js";
 import { AnnotationStorage } from "../../src/display/annotation_storage.js";
 import { convertTiffToBmp } from "../../src/core/xfa/tiff.js";
+import { getRichTextAsHtml } from "../../src/core/xfa/rich_text.js";
 import { isNodeJS } from "../../src/shared/util.js";
 import { PDFLinkService } from "../../web/pdf_link_service.js";
 import { XFAFactory } from "../../src/core/xfa/factory.js";
@@ -2277,6 +2278,57 @@ describe("XFAFactory", function () {
     expect(await getLayout(factory)).toEqual(["a{foo end}"]);
   });
 
+  it("should convert the rich text of an annotation", () => {
+    const convert = (content, style = "") => {
+      const { html, str } = getRichTextAsHtml(
+        `<body xmlns="http://www.w3.org/1999/xhtml" style="${style}">${content}</body>`
+      );
+      return { html, str, style: html.children[0].attributes.style };
+    };
+
+    // The text is compared with the one of the annotation.
+    expect(convert("<div>a</div><div>b</div>").str).toEqual("a\nb");
+    expect(convert("<div><div>a</div></div><div>b</div>").str).toEqual("a\nb");
+    expect(convert("<ul><li>a</li><li>b</li></ul><p>c</p>").str).toEqual(
+      "a\nb\nc"
+    );
+
+    // All the sizes depend on the zoom.
+    const content = "<p><span>Hi</span></p>";
+    expect(
+      convert(content, "font-size:12pt").html.attributes.style.fontSize
+    ).toEqual("calc(11.88px * var(--total-scale-factor))");
+    expect(
+      convert(content, "font:italic 12pt Arial").html.attributes.style.font
+    ).toEqual("italic calc(12px * var(--total-scale-factor)) Arial");
+
+    const { style } = convert(
+      `<p style="margin:1pt 2pt 3pt 4pt;page-break-after:always;xfa-font-horizontal-scale:50%;xfa-font-vertical-scale:80%">a</p>`
+    );
+    expect({ ...style }).toEqual({
+      margin: "1px 2px 3px 4px",
+      transform: "scaleX(0.50) scaleY(0.80)",
+    });
+
+    const { children } = convert("<p>a</p><p/><p>b</p>").html;
+    expect(children.length).toEqual(3);
+    expect(children[1].children).toEqual([{ name: "br" }]);
+  });
+
+  it("should put a space between two lines of a rich text", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <draw w="100pt" h="20pt">
+        <value><exData contentType="text/html">
+          <body xmlns="http://www.w3.org/1999/xhtml"><p>
+first
+second
+</p></body>
+        </exData></value>
+      </draw>`);
+    expect(await getLayout(factory)).toEqual(["a{first second}"]);
+  });
+
   it("should measure the texts as they are drawn", async () => {
     const width = 500;
     const createFont = (fontFamily, fontWeight = "400") => ({
@@ -2346,6 +2398,11 @@ describe("XFAFactory", function () {
     }
 
     expect(
+      await getSize(rich('<p style="margin:1pt 20pt 3pt 40pt">aaaa</p>'))
+    ).toEqual([81.6, 14]);
+    expect(await getHeight(rich("<ul><li>a</li><li>b</li></ul>"))).toEqual(22);
+
+    expect(
       await getSize(
         rich(
           '<p style="letter-spacing:5pt"><span style="letter-spacing:0">aa</span></p>'
@@ -2400,7 +2457,7 @@ describe("XFAFactory", function () {
         </field>
         <draw w="400pt" minH="10pt">
           <value><exData contentType="text/html">
-            <body xmlns="http://www.w3.org/1999/xhtml" xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"><p>Hi <span xfa:embedType="uri" xfa:embedMode="raw" xfa:embed="#floating1"/> (<span xfa:embed="#floating2"/><span xfa:embed="#unknown"/>)</p></body>
+            <body xmlns="http://www.w3.org/1999/xhtml" xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"><div><p>Hi <span xfa:embedType="uri" xfa:embedMode="raw" xfa:embed="#floating1"/> (<span xfa:embed="#floating2"/><span xfa:embed="#unknown"/>)</p></div></body>
           </exData></value>
         </draw>
       </subform>`,

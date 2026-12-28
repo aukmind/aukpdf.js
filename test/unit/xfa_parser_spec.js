@@ -117,7 +117,7 @@ describe("XFAParser", function () {
             allowMacro: 0,
             anchorType: "topLeft",
             colSpan: 1,
-            columnWidths: [0],
+            columnWidths: [],
             h: "",
             hAlign: "left",
             id: "",
