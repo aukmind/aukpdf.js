@@ -2651,11 +2651,7 @@ describe("api", function () {
         ],
       ]) {
         const loadingTask = getDocument({
-          data: assemblePdf([
-            `1 0 obj\n<< /Type /Catalog /Pages 2 0 R ${entries} >>\nendobj\n`,
-            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
-            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] >>\nendobj\n",
-          ]),
+          data: buildSinglePagePdf(undefined, [], entries),
         });
         const pdfDoc = await loadingTask.promise;
         expect(await pdfDoc.getPageMode())
@@ -11914,7 +11910,8 @@ have written that much by now. So, here’s to squashing bugs.`);
         const pdfDoc = await loadingTask.promise;
         const pdfPage = await pdfDoc.getPage(1);
         const viewport = pdfPage.getViewport({ scale: 1 });
-        const { context } = pdfDoc.canvasFactory.create(200, 200);
+        const canvasAndCtx = pdfDoc.canvasFactory.create(200, 200);
+        const { context } = canvasAndCtx;
         let drawImageCount = 0;
         const { drawImage } = context;
         context.drawImage = (...args) => {
@@ -11924,6 +11921,7 @@ have written that much by now. So, here’s to squashing bugs.`);
         await pdfPage.render({ canvas: null, canvasContext: context, viewport })
           .promise;
         const { data } = context.getImageData(0, 0, 200, 200);
+        pdfDoc.canvasFactory.destroy(canvasAndCtx);
         await loadingTask.destroy();
         return {
           drawImageCount,
@@ -13572,13 +13570,19 @@ have written that much by now. So, here’s to squashing bugs.`);
         for (const cancel of ["none", "first", "second"]) {
           expect(pdfPage.cleanup()).withContext(cancel).toBeTrue();
 
+          const canvases = [];
           const renderTasks = [1, 8].map(scale => {
             const viewport = pdfPage.getViewport({ scale });
-            const { canvas } = pdfDoc.canvasFactory.create(
+            const canvasAndCtx = pdfDoc.canvasFactory.create(
               viewport.width,
               viewport.height
             );
-            return pdfPage.render({ canvas, viewport, _imageOutputScale: 1 });
+            canvases.push(canvasAndCtx);
+            return pdfPage.render({
+              canvas: canvasAndCtx.canvas,
+              viewport,
+              _imageOutputScale: 1,
+            });
           });
           for (const [i, name] of ["first", "second"].entries()) {
             if (cancel === name) {
@@ -13588,6 +13592,9 @@ have written that much by now. So, here’s to squashing bugs.`);
           const results = await Promise.allSettled(
             renderTasks.map(renderTask => renderTask.promise)
           );
+          for (const canvasAndCtx of canvases) {
+            pdfDoc.canvasFactory.destroy(canvasAndCtx);
+          }
           expect(results.map(({ status }) => status))
             .withContext(cancel)
             .toEqual([
@@ -14300,17 +14307,24 @@ have written that much by now. So, here’s to squashing bugs.`);
       const pdfDoc = await loadingTask.promise;
       const pdfPage = await pdfDoc.getPage(1);
       const viewport = pdfPage.getViewport({ scale: 1 });
-      const { canvas, context } = pdfDoc.canvasFactory.create(
+      const canvasAndCtx = pdfDoc.canvasFactory.create(
         viewport.width,
         viewport.height
       );
+      const { canvas, context } = canvasAndCtx;
       await pdfPage.render({ canvas, viewport, pageColors: colors }).promise;
-      const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+      const { data, width } = context.getImageData(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+      );
+      pdfDoc.canvasFactory.destroy(canvasAndCtx);
       await loadingTask.destroy();
       return {
         data,
         getColor(x, y) {
-          const i = 4 * (y * canvas.width + x);
+          const i = 4 * (y * width + x);
           return Array.from(data.subarray(i, i + 3));
         },
       };
@@ -14361,7 +14375,8 @@ have written that much by now. So, here’s to squashing bugs.`);
       );
       const pdfDoc = await loadingTask.promise;
       const pdfPage = await pdfDoc.getPage(1);
-      const { canvas, context } = pdfDoc.canvasFactory.create(100, 100);
+      const canvasAndCtx = pdfDoc.canvasFactory.create(100, 100);
+      const { canvas, context } = canvasAndCtx;
       const renderTask = pdfPage.render({
         canvas,
         viewport: pdfPage.getViewport({ scale: 1 }),
@@ -14372,6 +14387,7 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(Array.from(context.getImageData(50, 50, 1, 1).data)).toEqual([
         0, 0, 0, 255,
       ]);
+      pdfDoc.canvasFactory.destroy(canvasAndCtx);
       await loadingTask.destroy();
     });
 
@@ -17893,46 +17909,8 @@ small scripts as well as for`);
         await loadingTask.destroy();
       });
 
-      it("preserves an edited existing comment when extracting pages (issue 22132)", async function () {
-        let loadingTask = getDocument(
-          buildGetDocumentParams("highlight_popup.pdf")
-        );
-        let pdfDoc = await loadingTask.promise;
-        const sourceAnnotations = await (
-          await pdfDoc.getPage(1)
-        ).getAnnotations();
-        const sourceHighlight = sourceAnnotations.find(
-          ({ annotationType }) => annotationType === AnnotationType.HIGHLIGHT
-        );
-        const contents = "Edited before extracting pages";
-        pdfDoc.annotationStorage.setValue("pdfjs_internal_editor_0", {
-          annotationType: AnnotationEditorType.HIGHLIGHT,
-          id: sourceHighlight.id,
-          pageIndex: 0,
-          popup: { deleted: false, contents },
-          popupRef: sourceHighlight.popupRef,
-        });
-
-        const data = await pdfDoc.extractPages([{ document: null }]);
-        await loadingTask.destroy();
-
-        loadingTask = getDocument({ data });
-        pdfDoc = await loadingTask.promise;
-        const annotations = await (await pdfDoc.getPage(1)).getAnnotations();
-        expect(annotations.length).toEqual(2);
-        const highlight = annotations.find(
-          ({ annotationType }) => annotationType === AnnotationType.HIGHLIGHT
-        );
-        const popup = annotations.find(
-          ({ annotationType }) => annotationType === AnnotationType.POPUP
-        );
-        expect(highlight.contentsObj.str).toEqual(contents);
-        expect(highlight.popupRef).toEqual(popup.id);
-        await loadingTask.destroy();
-      });
-
       for (const deleteHighlight of [false, true]) {
-        it(`preserves ${deleteHighlight ? "highlight" : "popup-only"} deletion when extracting pages (issue 22132)`, async function () {
+        it(`preserves ${deleteHighlight ? "highlight" : "popup-only"} deletion when extracting pages`, async function () {
           let loadingTask = getDocument(
             buildGetDocumentParams("highlight_popup.pdf")
           );

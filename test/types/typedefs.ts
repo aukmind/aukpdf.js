@@ -10,7 +10,7 @@ const typedefsResolve: [
   IsAny<AnnotationLayerParameters["optionalContentConfig"]>,
 ] = [false, false];
 
-// All the options that the `PDFViewer` constructor reads must be declared.
+// These options of the `PDFViewer` constructor were missing from its typedef.
 type UndeclaredViewerOptions = Exclude<
   | "abortSignal"
   | "altTextManager"

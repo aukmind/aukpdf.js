@@ -614,6 +614,7 @@ describe("operator list", function () {
     const { bboxes, fnArray } = flushBBoxes(operatorList);
     expectBBox(bboxes, fnArray.indexOf(OPS.showText), [20, 30, 25, 35]);
   });
+
   it("should use the text matrix for stroked text bounds", function () {
     const operatorList = createTextOperatorList();
     operatorList.addOp(OPS.setLineWidth, [2]);

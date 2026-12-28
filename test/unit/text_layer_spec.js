@@ -1004,62 +1004,6 @@ describe("textLayer", function () {
     expect(Math.hypot(angled.a, angled.b) / horizontal.a).toBeCloseTo(1, 5);
   });
 
-  it("measures text without a language in the document's language", async function () {
-    if (isNodeJS) {
-      pending("document.createElement is not supported in Node.js.");
-    }
-    const loadingTask = getDocument(buildGetDocumentParams("basicapi.pdf"));
-    const pdfDocument = await loadingTask.promise;
-    const page = await pdfDocument.getPage(1);
-
-    const items = [
-      {
-        str: "Hello World",
-        dir: "ltr",
-        width: 55,
-        height: 10,
-        transform: [10, 0, 0, 10, 50, 700],
-        fontName: "g_d0_f1",
-        hasEOL: false,
-      },
-    ];
-    const styles = {
-      g_d0_f1: {
-        ascent: 0.75,
-        descent: -0.25,
-        fontFamily: "sans-serif",
-        vertical: false,
-      },
-    };
-
-    // Create the measuring canvases anew.
-    TextLayer.cleanup();
-    const canvases = () =>
-      [...document.body.children].filter(
-        element => element instanceof HTMLCanvasElement
-      );
-    const before = new Set(canvases());
-
-    for (const lang of [null, "ja"]) {
-      const textLayer = new TextLayer({
-        textContentSource: { items, styles, lang },
-        container: document.createElement("div"),
-        viewport: page.getViewport({ scale: 1 }),
-      });
-      await textLayer.render();
-    }
-
-    // The text layer inherits the document's language, so the canvas measuring
-    // text without one must inherit it as well: lang="" would make it unknown.
-    const langs = canvases()
-      .filter(canvas => !before.has(canvas))
-      .map(canvas => canvas.getAttribute("lang"));
-    expect(langs).toEqual([null, "ja"]);
-
-    TextLayer.cleanup();
-    await loadingTask.destroy();
-  });
-
   describe("images", function () {
     const RED = [255, 0, 0, 255];
     const GREEN = [0, 255, 0, 255];
@@ -1268,6 +1212,19 @@ describe("textLayer", function () {
         expect(span.closest("[lang]").lang).toEqual(expected);
       });
     }
+
+    it("measures text without a language in the document's language", async function () {
+      for (const lang of [null, "ja"]) {
+        const textLayer = new TextLayer({
+          textContentSource: { items, styles, lang },
+          container: document.createElement("div"),
+          viewport: createViewport(),
+        });
+        await textLayer.render();
+      }
+      // lang="" would make the document's language unknown.
+      expect(getMeasuringLanguages(before)).toEqual([null, "ja"]);
+    });
 
     it("restores the container's language when cancelled", async function () {
       for (const lang of [null, "ko"]) {

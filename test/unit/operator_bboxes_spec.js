@@ -89,12 +89,14 @@ describe("operator_bboxes", function () {
       });
       const pdfDocument = await loadingTask.promise;
       const page = await pdfDocument.getPage(1);
-      const { canvas } = pdfDocument.canvasFactory.create(100, 100);
+      const { canvasFactory } = pdfDocument;
+      const canvasAndCtx = canvasFactory.create(100, 100);
       await page.render({
-        canvas,
+        canvas: canvasAndCtx.canvas,
         viewport: page.getViewport({ scale: 1 }),
         recordOperations: true,
       }).promise;
+      canvasFactory.destroy(canvasAndCtx);
 
       const { fnArray } = await page.getOperatorList();
       const bboxes = page.recordedBBoxes;
