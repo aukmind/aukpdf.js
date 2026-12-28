@@ -593,6 +593,28 @@ describe("XFAParser", function () {
       expect(searchNode(template, template, "r.subform[*]").length).toEqual(1);
     });
 
+    it("should limit the number of created nodes", function () {
+      const data = getDatasets("<r><b/></r>");
+      let binder = new Binder(
+        parse(
+          '<subform name="r"><field name="a"><bind match="dataRef" ref="$record.x[999999]"/></field></subform>',
+          data
+        )
+      );
+      binder.bind();
+      expect(
+        searchNode(binder.getData(), binder.getData(), "r.x[*]")
+      ).toBeNull();
+
+      binder = new Binder(
+        parse(
+          '<subform name="r"><subform name="s"><occur initial="10500" max="-1"/></subform></subform>'
+        )
+      );
+      const form = binder.bind();
+      expect(searchNode(form, form, "r.s[*]").length).toEqual(10001);
+    });
+
     it("should bind the data with a mixed content", function () {
       const field = '<field name="a"><value><text/></value></field>';
       expect(

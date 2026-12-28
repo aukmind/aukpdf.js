@@ -51,7 +51,12 @@ import {
   Text,
 } from "./template.js";
 import { createDataNode, searchNode } from "./som.js";
-import { XFAAttribute, XFAObjectArray, XmlObject } from "./xfa_object.js";
+import {
+  MAX_CREATED_NODES,
+  XFAAttribute,
+  XFAObjectArray,
+  XmlObject,
+} from "./xfa_object.js";
 import { NamespaceIds } from "./namespaces.js";
 import { warn } from "../../shared/util.js";
 
@@ -74,6 +79,7 @@ class Binder {
     this.data = root.datasets?.data || new XmlObject(NS_DATASETS, "data");
     this.emptyMerge = this.data[$getChildren]().length === 0;
     this.consumedCount = 0;
+    this.createdCount = 0;
 
     this.savedState = root.form?.subform;
     this.root.form = this.form = root.template[$clone]();
@@ -532,8 +538,13 @@ class Binder {
     }
 
     const pos = parent[$indexOf](formNode) + 1;
-    const ii = occur.initial - currentNumber;
-    if (ii) {
+    let ii = occur.initial - currentNumber;
+    if (this.createdCount + ii > MAX_CREATED_NODES) {
+      warn("XFA - Too many occurrences to create.");
+      ii = MAX_CREATED_NODES - this.createdCount;
+    }
+    if (ii > 0) {
+      this.createdCount += ii;
       const nodeClone = formNode[$clone]();
       nodeClone[$removeChild](nodeClone.occur);
       nodeClone.occur = null;

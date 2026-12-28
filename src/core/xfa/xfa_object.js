@@ -105,6 +105,9 @@ let uid = 0;
 
 const NS_DATASETS = NamespaceIds.datasets.id;
 
+// A crafted file could ask for billions of nodes.
+const MAX_CREATED_NODES = 10000;
+
 /**
  * Normally by definition a &nbsp is unbreakable
  * but in real life Acrobat can break strings on &nbsp.
@@ -133,6 +136,12 @@ class XFAObject {
   }
 
   createNodes(path) {
+    if (
+      path.some(({ index }) => isFinite(index) && index > MAX_CREATED_NODES)
+    ) {
+      warn("XFA - Too many nodes to create.");
+      return null;
+    }
     let root = this,
       node = null;
     for (const { name, index } of path) {
@@ -1168,6 +1177,7 @@ class Option10 extends IntegerObject {
 export {
   ContentObject,
   IntegerObject,
+  MAX_CREATED_NODES,
   Option01,
   Option10,
   OptionObject,
