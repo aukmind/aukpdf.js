@@ -116,6 +116,8 @@ describe("Scripting", function () {
     sandbox.nukeSandbox();
     sandbox = null;
     send_queue = null;
+    // Uncover the native method, the other tests need it.
+    delete window.dispatchEvent;
     window.alert = windowAlert;
     windowAlert = test_id = ref = null;
   });
