@@ -134,6 +134,10 @@ class CommentManager {
     this.#popup.open(popup);
   }
 
+  get isPopupVisible() {
+    return this.#popup.isVisible;
+  }
+
   destroyPopup() {
     this.#popup.destroy();
   }
@@ -1280,6 +1284,10 @@ class CommentPopup {
     const { style } = this.#container;
     style.left = `${100 * x}%`;
     style.top = `${100 * y}%`;
+  }
+
+  get isVisible() {
+    return this.#visible;
   }
 
   destroy() {

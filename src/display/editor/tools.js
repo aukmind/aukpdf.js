@@ -64,6 +64,11 @@ const NON_TEXT_INPUT_TYPES = new Set([
  * Class to store current pointers used by the editor to be able to handle
  * multiple pointers (e.g. two fingers, a pen, a mouse, ...).
  */
+const textInputChecker = (_self, { target: el }) =>
+  el instanceof HTMLInputElement
+    ? NON_TEXT_INPUT_TYPES.has(el.type)
+    : !(el instanceof HTMLTextAreaElement || el.isContentEditable);
+
 class CurrentPointers {
   // To manage the pointer events.
 
@@ -120,6 +125,10 @@ class CurrentPointers {
 
   static isSameTimeStamp(timeStamp) {
     return CurrentPointers.#moveTimestamp === timeStamp;
+  }
+
+  static get isPressed() {
+    return !isNaN(CurrentPointers.#pointerId);
   }
 
   static isUsingMultiplePointers() {
@@ -881,11 +890,6 @@ class AnnotationEditorUIManager {
       document.activeElement.tagName !== "BUTTON" &&
       self.hasSomethingToControl();
 
-    const textInputChecker = (_self, { target: el }) =>
-      el instanceof HTMLInputElement
-        ? NON_TEXT_INPUT_TYPES.has(el.type)
-        : !(el instanceof HTMLTextAreaElement || el.isContentEditable);
-
     const small = this.TRANSLATE_SMALL;
     const big = this.TRANSLATE_BIG;
 
@@ -954,7 +958,12 @@ class AnnotationEditorUIManager {
               self.#container.contains(document.activeElement),
           },
         ],
-        [["Escape"], proto.unselectAll],
+        [
+          ["Escape"],
+          function (event) {
+            this.#unselectOrLeaveTool(event);
+          },
+        ],
         [
           ["ArrowLeft"],
           proto.translateSelectedEditors,
@@ -2364,6 +2373,25 @@ class AnnotationEditorUIManager {
   }
 
   /**
+   * Leave the current tool when nothing is selected or edited.
+   * @param {KeyboardEvent} event
+   */
+  #unselectOrLeaveTool(event) {
+    if (
+      this.#unselectAll() ||
+      event.repeat ||
+      CurrentPointers.isPressed ||
+      // The key has closed something else, e.g. the find bar.
+      event.defaultPrevented ||
+      document.querySelector("dialog[open]") ||
+      !textInputChecker(this, event)
+    ) {
+      return;
+    }
+    this.updateToolbar({ mode: AnnotationEditorType.NONE });
+  }
+
+  /**
    * Update the toolbar if it's required to reflect the tool currently used.
    * @param {object} options
    * @param {number} options.mode
@@ -2932,24 +2960,32 @@ class AnnotationEditorUIManager {
    * Unselect all the selected editors.
    */
   unselectAll() {
+    this.#unselectAll();
+  }
+
+  /**
+   * @returns {boolean} `false` if there was nothing to unselect or to commit.
+   */
+  #unselectAll() {
     if (this.#activeEditor) {
       // An editor is being edited so just commit it.
       this.#activeEditor.commitOrRemove();
       if (this.#mode !== AnnotationEditorType.NONE) {
         // If the mode is NONE, we want to really unselect the editor, hence we
         // mustn't return here.
-        return;
+        return true;
       }
     }
 
     if (this.#currentDrawingSession?.commitOrRemove()) {
-      return;
+      return true;
     }
 
+    const hadPopup = !!this.#commentManager?.isPopupVisible;
     this.#commentManager?.destroyPopup();
 
     if (!this.hasSelection) {
-      return;
+      return hadPopup;
     }
     for (const editor of this.#selectedEditors) {
       editor.unselect();
@@ -2958,6 +2994,7 @@ class AnnotationEditorUIManager {
     this.#dispatchUpdateStates({
       hasSelectedEditor: false,
     });
+    return true;
   }
 
   translateSelectedEditors(x, y, noCommit = false) {

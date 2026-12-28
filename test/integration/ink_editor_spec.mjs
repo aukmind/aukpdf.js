@@ -2934,3 +2934,101 @@ describe("Settings of the tools (issue 20025)", () => {
     );
   });
 });
+
+describe("Escape leaves the tool (issue 22088)", () => {
+  let pages;
+
+  beforeEach(async () => {
+    pages = await loadAndWait("tracemonkey.pdf", ".annotationEditorLayer");
+  });
+
+  afterEach(async () => {
+    await closePages(pages);
+  });
+
+  const getMode = page =>
+    page.evaluate(
+      () => window.PDFViewerApplication.pdfViewer.annotationEditorMode
+    );
+
+  it("must commit, then unselect, then leave", async () => {
+    await Promise.all(
+      pages.map(async ([browserName, page]) => {
+        await switchToInk(page);
+        const { x, y } = await getRect(page, ".annotationEditorLayer");
+        await drawLine(page, x + 100, y + 100, x + 200, y + 200);
+        await commit(page);
+        await unselectEditor(page, getEditorSelector(0));
+        expect(await getMode(page))
+          .withContext(`In ${browserName}`)
+          .toEqual(AnnotationEditorType.INK);
+
+        const modeChangedHandle = await waitForAnnotationModeChanged(page);
+        await page.keyboard.press("Escape");
+        await awaitPromise(modeChangedHandle);
+        await page.waitForSelector("#editorInkButton:not(.toggled)");
+        expect(await getMode(page))
+          .withContext(`In ${browserName}`)
+          .toEqual(AnnotationEditorType.NONE);
+        await waitForSerialized(page, 1);
+      })
+    );
+  });
+
+  it("must leave every tool", async () => {
+    await Promise.all(
+      pages.map(async ([, page]) => {
+        for (const name of [
+          "FreeText",
+          "Highlight",
+          "Eraser",
+          "Stamp",
+          "Signature",
+        ]) {
+          await switchToEditor(name, page);
+          const modeChangedHandle = await waitForAnnotationModeChanged(page);
+          await page.keyboard.press("Escape");
+          await awaitPromise(modeChangedHandle);
+          await page.waitForSelector(`#editor${name}Button:not(.toggled)`);
+        }
+      })
+    );
+  });
+
+  it("must close the find bar and stay in the tool", async () => {
+    await Promise.all(
+      pages.map(async ([browserName, page]) => {
+        await switchToInk(page);
+        await page.click("#viewFindButton");
+        await page.waitForSelector("#findInput", { visible: true });
+        await page.focus("#findInput");
+        await page.keyboard.press("Escape");
+        await page.waitForSelector("#findInput", { hidden: true });
+
+        await page.focus("#pageNumber");
+        await page.keyboard.press("Escape");
+        await waitForBrowserTrip(page);
+        expect(await getMode(page))
+          .withContext(`In ${browserName}`)
+          .toEqual(AnnotationEditorType.INK);
+      })
+    );
+  });
+
+  it("must not leave in the middle of a drawing", async () => {
+    await Promise.all(
+      pages.map(async ([browserName, page]) => {
+        await switchToEditor("Eraser", page);
+        const { x, y } = await getRect(page, ".annotationEditorLayer");
+        await page.mouse.move(x + 100, y + 100);
+        await page.mouse.down();
+        await page.keyboard.press("Escape");
+        await waitForBrowserTrip(page);
+        expect(await getMode(page))
+          .withContext(`In ${browserName}`)
+          .toEqual(AnnotationEditorType.ERASER);
+        await page.mouse.up();
+      })
+    );
+  });
+});

@@ -66,7 +66,8 @@ class PDFFindBar {
       this.dispatchEvent("");
     });
 
-    this.bar.addEventListener("keydown", ({ keyCode, shiftKey, target }) => {
+    this.bar.addEventListener("keydown", evt => {
+      const { keyCode, shiftKey, target } = evt;
       switch (keyCode) {
         case 13: // Enter
           if (target === this.findField) {
@@ -78,6 +79,7 @@ class PDFFindBar {
           break;
         case 27: // Escape
           this.close();
+          evt.preventDefault();
           break;
       }
     });
