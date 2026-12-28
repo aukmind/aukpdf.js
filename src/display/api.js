@@ -1723,8 +1723,13 @@ class PDFPageProxy {
         this.#recordedBBoxes = internalRenderTask.getCanvasBBoxes();
       }
       if (canvas && bboxes) {
+        // Relative to the page, the canvas can be only a part of it.
         internalRenderTask.stepper?.setOperatorBBoxes(
-          internalRenderTask.getCanvasBBoxes()(),
+          bboxes.getCanvasBBoxes(
+            viewport.transform,
+            viewport.width,
+            viewport.height
+          ),
           bboxes.getDebugMetadata()
         );
       }

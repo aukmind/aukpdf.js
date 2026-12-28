@@ -192,6 +192,9 @@ const StepperManager = (function StepperManagerClosure() {
       }
     },
     cleanup() {
+      for (const stepper of steppers) {
+        stepper.cancelBreak();
+      }
       stepperChooser.textContent = "";
       stepperDiv.textContent = "";
       steppers = [];
@@ -218,6 +221,7 @@ const StepperManager = (function StepperManagerClosure() {
       const oldIndex = steppers.findIndex(s => s.pageIndex === pageIndex);
       if (oldIndex !== -1) {
         // The page is rendered again.
+        steppers[oldIndex].cancelBreak();
         const { panel } = steppers[oldIndex];
         debug.hidden = panel.hidden;
         panel.replaceWith(debug);
@@ -256,6 +260,8 @@ const StepperManager = (function StepperManagerClosure() {
 
 // The stepper for each page's operatorList.
 class Stepper {
+  #breakAC = null;
+
   // Shorter way to create element and optionally set textContent.
   #c(tag, textContent) {
     const d = document.createElement(tag);
@@ -642,24 +648,32 @@ class Stepper {
     StepperManager.selectStepper(this.pageIndex, true);
     this.currentIdx = idx;
 
+    this.#breakAC = new AbortController();
     const listener = evt => {
       switch (evt.keyCode) {
         case 83: // step
-          document.removeEventListener("keydown", listener);
+          this.cancelBreak();
           this.nextBreakPoint = this.currentIdx + 1;
           this.goTo(-1);
           callback();
           break;
         case 67: // continue
-          document.removeEventListener("keydown", listener);
+          this.cancelBreak();
           this.nextBreakPoint = this.getNextBreakPoint();
           this.goTo(-1);
           callback();
           break;
       }
     };
-    document.addEventListener("keydown", listener);
+    document.addEventListener("keydown", listener, {
+      signal: this.#breakAC.signal,
+    });
     this.goTo(idx);
+  }
+
+  cancelBreak() {
+    this.#breakAC?.abort();
+    this.#breakAC = null;
   }
 
   shouldSkip(idx) {

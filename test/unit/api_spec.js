@@ -10980,6 +10980,57 @@ have written that much by now. So, here’s to squashing bugs.`);
       await loadingTask.destroy();
     });
 
+    it("gives the debugger bounds relative to the page", async function () {
+      const { StepperManager } = globalThis;
+      const boxes = [];
+      globalThis.StepperManager = {
+        enabled: true,
+        create: () => ({
+          init() {},
+          getNextBreakPoint: () => null,
+          updateOperatorList() {},
+          shouldSkip: () => false,
+          setOperatorBBoxes(bboxes) {
+            const i = Array.from({ length: bboxes.length }, (_, n) => n).find(
+              n => !bboxes.isEmpty(n)
+            );
+            boxes.push([bboxes.minX(i), bboxes.minY(i), bboxes.maxY(i)]);
+          },
+        }),
+      };
+      const loadingTask = getDocument(
+        buildGetDocumentParams(basicApiFileName, { pdfBug: true })
+      );
+      try {
+        const pdfDoc = await loadingTask.promise;
+        const pdfPage = await pdfDoc.getPage(1);
+        const viewport = pdfPage.getViewport({ scale: 1 });
+        const { width, height } = viewport;
+        const { canvasFactory } = pdfDoc;
+
+        // The whole page, then only its top half as in a detail canvas.
+        for (const [canvasHeight, transform] of [
+          [height, null],
+          [height / 2, [2, 0, 0, 2, -50, -20]],
+        ]) {
+          const canvasAndCtx = canvasFactory.create(width, canvasHeight);
+          await pdfPage.render({
+            canvas: canvasAndCtx.canvas,
+            viewport,
+            transform,
+          }).promise;
+          canvasFactory.destroy(canvasAndCtx);
+        }
+        expect(boxes.length).toEqual(2);
+        for (let i = 0; i < 3; i++) {
+          expect(boxes[1][i]).toBeCloseTo(boxes[0][i], 1);
+        }
+      } finally {
+        globalThis.StepperManager = StepperManager;
+        await loadingTask.destroy();
+      }
+    });
+
     it("keeps the operation bounds after cleaning up the page", async function () {
       const loadingTask = getDocument(buildGetDocumentParams(basicApiFileName));
       const pdfDoc = await loadingTask.promise;

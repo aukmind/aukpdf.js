@@ -109,6 +109,16 @@ describe("Debugging tools", function () {
       expect(clickBox(0)).toEqual(["0"]);
     });
 
+    it("stops waiting for a key when the page is rendered again", function () {
+      const operatorList = { fnArray: [OPS.save], argsArray: [null] };
+      manager.manager = { selectPanel() {} };
+      const callback = jasmine.createSpy("callback");
+      render(operatorList).breakIt(0, callback);
+      render(operatorList);
+      document.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 67 }));
+      expect(callback).not.toHaveBeenCalled();
+    });
+
     it("limits the number of rows", function () {
       const length = 15001;
       const { table } = render({
