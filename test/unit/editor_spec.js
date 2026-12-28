@@ -25,6 +25,7 @@ import {
 } from "../../src/display/editor/drawers/inkdraw.js";
 import { AnnotationEditor } from "../../src/display/editor/editor.js";
 import { FreeTextEditor } from "../../src/display/editor/freetext.js";
+import { HighlightEditor } from "../../src/display/editor/highlight.js";
 import { HighlightOutline } from "../../src/display/editor/drawers/highlight.js";
 import { InkEditor } from "../../src/display/editor/ink.js";
 import { InputSmoother } from "../../src/display/editor/drawers/input_smoother.js";
@@ -698,6 +699,40 @@ describe("editor", function () {
         );
         expect(Math.min(width, height)).toBeCloseTo(0.002, 3);
       }
+    });
+
+    it("must follow the text when the annotation has no rotation", function () {
+      const build = (width, height, rotation, viewRotation) =>
+        HighlightEditor.deserializeDraw(
+          0,
+          0,
+          600,
+          800,
+          0,
+          {
+            quadPoints: [
+              [100, 100 + height],
+              [100 + width, 100 + height],
+              [100, 100],
+              [100 + width, 100],
+            ].flat(),
+            rotation,
+            style: "underline",
+          },
+          { direction: "ltr", viewParameters: { rotation: viewRotation } }
+        );
+
+      const outline = build(12, 300, 0, 0);
+      const box = getLinesBox(outline);
+      expect(box.width * 600).toBeLessThan(2);
+      expect(box.height * 800).toBeGreaterThan(290);
+
+      expect(outline.rotation).toEqual(90);
+      expect(build(12, 300, 0, 270).rotation).toEqual(270);
+      expect(build(12, 300, 270, 90).rotation).toEqual(270);
+      expect(build(300, 12, 90, 90).rotation).toEqual(0);
+      expect(build(300, 12, 180, 0).rotation).toEqual(180);
+      expect(build(3, 12, 0, 90).rotation).toEqual(0);
     });
   });
 

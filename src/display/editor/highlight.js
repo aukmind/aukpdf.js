@@ -507,8 +507,11 @@ class HighlightEditor extends DrawingEditor {
     data,
     uiManager
   ) {
-    const { quadPoints, textRotation, rotation, style } = data;
+    const { quadPoints, style } = data;
     if (quadPoints) {
+      let rotation = data.textRotation ?? data.rotation;
+      let maxWidth = 0;
+      let maxHeight = 0;
       const boxes = [];
       for (let i = 0, ii = quadPoints.length; i < ii; i += 8) {
         boxes.push({
@@ -517,12 +520,22 @@ class HighlightEditor extends DrawingEditor {
           width: (quadPoints[i + 2] - quadPoints[i]) / pageWidth,
           height: (quadPoints[i + 1] - quadPoints[i + 5]) / pageHeight,
         });
+        maxWidth = Math.max(maxWidth, quadPoints[i + 2] - quadPoints[i]);
+        maxHeight = Math.max(maxHeight, quadPoints[i + 1] - quadPoints[i + 5]);
+      }
+      // The rotation of the annotation isn't always the one of the text, but a
+      // single narrow letter can be 4 times higher than wide.
+      const isVertical = rotation % 180 !== 0;
+      if (isVertical ? maxWidth > 5 * maxHeight : maxHeight > 5 * maxWidth) {
+        const viewRotation = uiManager.viewParameters.rotation;
+        const fallback = isVertical ? 0 : 90;
+        rotation = viewRotation % 180 === fallback ? viewRotation : fallback;
       }
       return HighlightOutline.build(
         boxes,
         uiManager.direction === "ltr",
         style,
-        textRotation ?? rotation
+        rotation
       );
     }
 
