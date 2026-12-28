@@ -50,8 +50,11 @@ class HighlightDrawingOptions extends DrawingOptions {
 
   /** @inheritdoc */
   updateSVGProperty(name, value) {
-    if (name !== "thickness" && name !== "style") {
-      // They change the geometry, not SVG attributes.
+    if (name === "style") {
+      // The blend mode depends on it.
+      super.updateSVGProperty("data-style", value);
+    } else if (name !== "thickness") {
+      // The thickness changes the geometry, not SVG attributes.
       super.updateSVGProperty(name, value);
     }
   }

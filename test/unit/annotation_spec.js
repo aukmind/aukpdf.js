@@ -8555,6 +8555,7 @@ describe("annotation", function () {
           changes
         );
         const data = (await writeChanges(changes, xref)).map(d => d.data);
+        expect(data.join("")).not.toContain("/Multiply");
         const dicts = data.filter(d => d.includes("/Type /Annot"));
         expect(dicts.length).toEqual(2);
         for (const dict of dicts) {

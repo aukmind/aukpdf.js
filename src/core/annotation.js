@@ -5966,7 +5966,7 @@ class HighlightAnnotation extends MarkupAnnotation {
   }
 
   static async createNewAppearanceStream(annotation, xref, params) {
-    const { color, rect, outlines, opacity } = annotation;
+    const { color, rect, outlines, opacity, style } = annotation;
     if (!color) {
       return null;
     }
@@ -6006,7 +6006,9 @@ class HighlightAnnotation extends MarkupAnnotation {
     appearanceStreamDict.set("Resources", resources);
     const r0 = new Dict(xref);
     extGState.set("R0", r0);
-    r0.setIfName("BM", "Multiply");
+    if (style !== "underline" && style !== "strikeout") {
+      r0.setIfName("BM", "Multiply");
+    }
 
     if (opacity !== 1) {
       r0.set("ca", opacity);

@@ -80,6 +80,12 @@
 
       &:not(.free) {
         fill-rule: evenodd;
+
+        @media not (forced-colors: active) {
+          &:is([data-style="underline"], [data-style="strikeout"]) {
+            --blend-mode: normal;
+          }
+        }
       }
     }
 

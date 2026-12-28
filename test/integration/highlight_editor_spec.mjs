@@ -3869,6 +3869,12 @@ describe("Highlight Editor", () => {
   describe("Underline and strikeout (issue 18683)", () => {
     const styleSelector = "#editorHighlightStyle";
     const getStyles = page => getSerialized(page, ({ style }) => style);
+    const getBlendMode = page =>
+      page.evaluate(
+        () =>
+          getComputedStyle(document.querySelector(".canvasWrapper .highlight"))
+            .mixBlendMode
+      );
     // The lines drawn on the page, relative to the box of the editor.
     const getLineBox = (page, id) =>
       page.evaluate(sel => {
@@ -3916,6 +3922,9 @@ describe("Highlight Editor", () => {
         expect(await getStyles(page))
           .withContext(`In ${browserName}`)
           .toEqual(["underline"]);
+        expect(await getBlendMode(page))
+          .withContext(`In ${browserName}`)
+          .toEqual("normal");
         let line = await getLineBox(page, 0);
         expect(line.height).withContext(`In ${browserName}`).toBeLessThan(0.15);
         expect(line.width)
