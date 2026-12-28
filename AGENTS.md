@@ -17,7 +17,7 @@ Build for modern browsers:
 npx gulp generic
 ```
 
-This generates `pdf.js` and `pdf.worker.js` in `build/generic/build/`.
+This generates `pdf.mjs` and `pdf.worker.mjs` in `build/generic/build/`.
 
 Build for distribution (creates pdfjs-dist package):
 ```bash
@@ -145,6 +145,9 @@ Located in `external/`:
 - **hellbox**: Font generator for the non-embedded standard fonts (WASM) and its glyph data
 - **cmapscompress**: Tools for compressing CMaps
 - **openjpeg**: JPEG2000 decoder (WASM)
+- **jbig2**: JBIG2 decoder (WASM)
+- **qcms**: ICC color management (WASM)
+- **brotli**: Brotli decoder
 - **quickjs**: JavaScript engine for sandboxed execution
 
 ### Translations
