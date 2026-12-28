@@ -107,6 +107,20 @@ describe("CFFParser", function () {
     expect(topDict.getByName("Private")).toEqual([45, 102]);
   });
 
+  it("keeps a font whose Private entry has a single operand", function () {
+    // Private: 45 102 -> 108.
+    fontData.reset();
+    const data = fontData.getBytes().toHex().replace("b8f112", "f70012");
+    cff = new CFFParser(
+      new Stream(Uint8Array.fromHex(data)),
+      {},
+      SEAC_ANALYSIS_ENABLED
+    ).parse();
+
+    expect(cff.charStrings.count).toEqual(2);
+    expect(cff.topDict.getByName("Private")).toEqual([0, 0]);
+  });
+
   it("ignores an empty FontBBox when adjusting ascent/descent", function () {
     cff.topDict.setByName("FontBBox", [0, 0, 0, 0]);
     const fontDataWithEmptyBBox = new CFFCompiler(cff).compile();
@@ -450,6 +464,21 @@ describe("CFFParser", function () {
       expect(privateDict.getByName("BlueValues")).toBeNull();
     }
   );
+
+  it("keeps the Private DICT when its Subrs offset is invalid", function () {
+    const bytes = new Uint8Array([
+      248, 136, /* nominalWidthX */ 21, 239, /* Subrs */ 19,
+    ]);
+    parser = new CFFParser(new Stream(bytes), {}, SEAC_ANALYSIS_ENABLED);
+    const { topDict } = cff;
+    topDict.setByName("Private", [bytes.length, 0]);
+    parser.parsePrivateDict(topDict);
+
+    const { privateDict } = topDict;
+    expect(privateDict.getByName("nominalWidthX")).toEqual(500);
+    expect(privateDict.hasName("Subrs")).toBeFalse();
+    expect(privateDict.subrsIndex).toBeNull();
+  });
 
   it("parses a CharString having cntrmask", function () {
     // prettier-ignore

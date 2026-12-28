@@ -929,7 +929,7 @@ class CFFParser {
     const privateOffset = parentDict.getByName("Private");
     // make sure the params are formatted correctly
     if (!Array.isArray(privateOffset) || privateOffset.length !== 2) {
-      parentDict.removeByName("Private");
+      this.emptyPrivateDictionary(parentDict);
       return;
     }
     const size = privateOffset[0];
@@ -1040,15 +1040,14 @@ class CFFParser {
     }
 
     // Parse the Subrs index also since it's relative to the private dict.
-    if (!privateDict.getByName("Subrs")) {
+    const subrsOffset = privateDict.getByName("Subrs");
+    if (!subrsOffset) {
       return;
     }
-    const subrsOffset = privateDict.getByName("Subrs");
     const relativeOffset = offset + subrsOffset;
     // Validate the offset.
-    if (subrsOffset === 0 || relativeOffset >= this.bytes.length) {
-      this.emptyPrivateDictionary(parentDict);
-      this.#privateDicts.set(cacheKey, parentDict.privateDict);
+    if (relativeOffset >= this.bytes.length) {
+      privateDict.removeByName("Subrs");
       return;
     }
     privateDict.subrsIndex = this.#subrsIndexes.getOrInsertComputed(
