@@ -46,10 +46,13 @@
        * Get page info from document, resize canvas accordingly, and render page.
        * @param num Page number.
        */
-      function renderPage(num) {
+      async function renderPage(num) {
         pageRendering = true;
-        // Using promise to fetch the page
-        pdfDoc.getPage(num).then(function (page) {
+        // Update page counters
+        document.getElementById("page_num").textContent = num;
+
+        try {
+          var page = await pdfDoc.getPage(num);
           var viewport = page.getViewport({ scale: scale });
           // Support HiDPI-screens.
           var outputScale = window.devicePixelRatio || 1;
@@ -67,21 +70,18 @@
             transform: transform,
             viewport: viewport,
           };
-          var renderTask = page.render(renderContext);
+          await page.render(renderContext).promise;
+        } catch (reason) {
+          console.error(reason);
+        }
 
-          // Wait for rendering to finish
-          renderTask.promise.then(function () {
-            pageRendering = false;
-            if (pageNumPending !== null) {
-              // New page rendering is pending
-              renderPage(pageNumPending);
-              pageNumPending = null;
-            }
-          });
-        });
-
-        // Update page counters
-        document.getElementById("page_num").textContent = num;
+        pageRendering = false;
+        if (pageNumPending !== null) {
+          // New page rendering is pending
+          num = pageNumPending;
+          pageNumPending = null;
+          renderPage(num);
+        }
       }
 
       /**
@@ -106,7 +106,6 @@
         pageNum--;
         queueRenderPage(pageNum);
       }
-      document.getElementById("prev").addEventListener("click", onPrevPage);
 
       /**
        * Displays next page.
@@ -118,7 +117,6 @@
         pageNum++;
         queueRenderPage(pageNum);
       }
-      document.getElementById("next").addEventListener("click", onNextPage);
 
       /**
        * Asynchronously downloads PDF.
@@ -126,6 +124,8 @@
       var loadingTask = pdfjsLib.getDocument({ url });
       pdfDoc = await loadingTask.promise;
       document.getElementById("page_count").textContent = pdfDoc.numPages;
+      document.getElementById("prev").addEventListener("click", onPrevPage);
+      document.getElementById("next").addEventListener("click", onNextPage);
 
       // Initial/first page rendering
       renderPage(pageNum);
