@@ -1914,6 +1914,21 @@ describe("XFAFactory", function () {
     }
   });
 
+  it("should split an area at a page break", async () => {
+    const pageBreak = 'targetType="pageArea" startNew="1"';
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <area>
+        ${createDraw("1")}
+        <subform layout="tb"><breakAfter ${pageBreak}/>${createDraw("2")}</subform>
+        ${createDraw("3")}
+        <subform layout="tb"><breakBefore ${pageBreak}/>${createDraw("4")}</subform>
+      </area>
+      ${createDraw("5")}`);
+
+    expect(await getLayout(factory)).toEqual(["a{1 2}", "a{3}", "a{4 5}"]);
+  });
+
   it("should lay out a row which isn't in a table", async () => {
     const row = `<subform layout="row">${createDraw("foo")}</subform>`;
     const factory = createFactory(`

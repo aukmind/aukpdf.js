@@ -778,6 +778,16 @@ class Area extends XFAObject {
     return true;
   }
 
+  [$flushHTML]() {
+    const html = flushHTML(this);
+    if (html) {
+      // What is left goes to the next container.
+      this[$extra].isSplit = true;
+      this[$extra].children = [];
+    }
+    return html;
+  }
+
   [$addHTML](html, bbox) {
     const [x, y, w, h] = bbox;
     this[$extra].width = Math.max(this[$extra].width, x + w);
@@ -807,13 +817,13 @@ class Area extends XFAObject {
       attributes.xfaName = this.name;
     }
 
-    const children = [];
-    this[$extra] = {
-      children,
+    this[$extra] ||= {
+      children: [],
       width: 0,
       height: 0,
-      availableSpace,
+      isSplit: false,
     };
+    Object.assign(this[$extra], { attributes, availableSpace });
 
     const root = this[$getTemplateRoot]();
     const mustFit =
@@ -831,20 +841,20 @@ class Area extends XFAObject {
     });
 
     if (!result.success) {
-      if (result.isBreak()) {
-        return result;
+      if (!result.isBreak() && !this[$extra].isSplit) {
+        // Nothing to propose for the element which doesn't fit the
+        // available space.
+        delete this[$extra];
       }
-      // Nothing to propose for the element which doesn't fit the
-      // available space.
-      delete this[$extra];
-      return HTMLResult.FAILURE;
+      return result;
     }
 
-    const { width, height } = this[$extra];
+    const { children, isSplit, width, height } = this[$extra];
     delete this[$extra];
 
     const parent = this[$getParent]();
     if (
+      !isSplit &&
       parent.layout?.endsWith("tb") &&
       ((parent[$extra].numberInLine > 0 &&
         Math.round(width - availableSpace.width) > 2) ||

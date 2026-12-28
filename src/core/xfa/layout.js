@@ -78,7 +78,7 @@ function flushHTML(node) {
   if (node[$extra].failingNode) {
     const htmlFromFailing = node[$extra].failingNode[$flushHTML]();
     if (htmlFromFailing) {
-      if (node.layout.endsWith("-tb")) {
+      if (node.layout?.endsWith("-tb")) {
         html.children.push(createLine(node, [htmlFromFailing]));
       } else {
         html.children.push(htmlFromFailing);
