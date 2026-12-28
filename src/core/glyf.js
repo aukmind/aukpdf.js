@@ -36,6 +36,9 @@ const SCALED_COMPONENT_OFFSET = 1 << 11;
 
 const GLYPH_HEADER_SIZE = 10;
 
+// Limit of the "maxp" table.
+const MAX_COMPOSITE_POINTS = 65535;
+
 function getFloat214(glyf, pos) {
   return glyf.getInt16(pos) / 16384;
 }
@@ -160,6 +163,9 @@ class GlyfTable {
   #appendComponentPoints(points, { glyph, transform }, visitedGlyphs) {
     const componentPoints = this.#getPoints(glyph, visitedGlyphs);
     const start = points.length;
+    if (start + componentPoints.length > 2 * MAX_COMPOSITE_POINTS) {
+      throw new FormatError("Too many points in a composite glyph.");
+    }
     for (let i = 0, ii = componentPoints.length; i < ii; i += 2) {
       points.push(componentPoints[i], componentPoints[i + 1]);
       Util.applyTransform(points, transform, start + i);

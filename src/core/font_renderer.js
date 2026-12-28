@@ -34,6 +34,9 @@ import { isNumberArray } from "./core_utils.js";
 import { StandardEncoding } from "./encodings.js";
 import { Stream } from "./stream.js";
 
+// Limit of the components and points of a glyph, the "maxp" table uses 16 bits.
+const MAX_GLYPH_SIZE = 65535;
+
 function getSubroutineBias(subrs) {
   const numSubrs = subrs.length;
   if (numSubrs >= 33900) {
@@ -158,7 +161,13 @@ function lookupCmap(ranges, unicode) {
   };
 }
 
-function compileGlyf(code, cmds, glyfTable, visitedGlyphs = new Set()) {
+function compileGlyf(
+  code,
+  cmds,
+  glyfTable,
+  visitedGlyphs = new Set(),
+  size = { value: 0 }
+) {
   if (!code?.length) {
     return;
   }
@@ -169,12 +178,19 @@ function compileGlyf(code, cmds, glyfTable, visitedGlyphs = new Set()) {
   visitedGlyphs.add(code);
 
   const { contours, components } = glyfTable.getGlyph(code, visitedGlyphs);
+  size.value += (components || contours).length;
+  for (const contour of contours || []) {
+    size.value += contour.length;
+  }
+  if (size.value > MAX_GLYPH_SIZE) {
+    throw new FormatError("Too many components or points in a glyph.");
+  }
   if (components) {
     for (const { glyph, transform } of components) {
       if (glyph) {
         cmds.save();
         cmds.transform(transform);
-        compileGlyf(glyph, cmds, glyfTable, visitedGlyphs);
+        compileGlyf(glyph, cmds, glyfTable, visitedGlyphs, size);
         cmds.restore();
       }
     }

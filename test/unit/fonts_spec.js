@@ -1173,6 +1173,38 @@ describe("Font", () => {
       expect(getGlyphBBox(font)).toEqual([0, 0, 2, 2]);
     });
 
+    it("should reject the composite glyphs with too many points", () => {
+      // Each glyph is the previous one twice.
+      const depth = 18;
+      const glyphs = [triangle];
+      for (let i = 1; i <= depth; i++) {
+        glyphs.push(
+          compositeGlyph([
+            [ARGS_ARE_XY_VALUES, i - 1, 0, 0],
+            [ARGS_ARE_XY_VALUES, i - 1, 0, 0],
+          ])
+        );
+      }
+      // The last one needs the points of the others.
+      glyphs.push(
+        compositeGlyph([
+          [ARGS_ARE_XY_VALUES, depth, 0, 0],
+          [0, 0, 2, 0],
+        ])
+      );
+      const font = loadFont(
+        glyphs.length,
+        format12([[0x41, 0x43, depth - 1]]),
+        glyphs
+      );
+      const { renderer } = font;
+      const getGlyph = spyOn(renderer.glyfTable, "getGlyph").and.callThrough();
+
+      expect(getGlyphBBox(font, 0x42)).toBeFalse();
+      expect(getGlyphBBox(font, 0x43)).toBeFalse();
+      expect(getGlyph.calls.count()).toBeLessThan(0x10000);
+    });
+
     it("does not expand a group spanning the whole 32-bit range", () => {
       const font = loadFont(4, format12([[0, 0xffffffff, 0]]));
       // The original parser would expand this group to 2^32 mappings.
