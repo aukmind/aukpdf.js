@@ -426,6 +426,13 @@ describe("PDFViewer", function () {
       expect(Math.abs(viewer.container.scrollTop - top)).toBeLessThan(80);
     });
 
+    it("gives the position of the container in the window", async function () {
+      await openViewer();
+      const { top, left } = viewer.container.getBoundingClientRect();
+      expect(left).toBeGreaterThan(200);
+      expect(viewer.containerTopLeft).toEqual([top, left]);
+    });
+
     it("updates the color properties with the page colors", async function () {
       await openViewer({ options: { pageColors: DARK } });
       const { style } = viewer.viewer;

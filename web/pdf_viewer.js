@@ -266,8 +266,6 @@ class PDFViewer {
 
   #commentManager = null;
 
-  #containerTopLeft = null;
-
   #editorUndoBar = null;
 
   #enableHighlightFloatingButton = false;
@@ -2822,17 +2820,14 @@ class PDFViewer {
         this.#updateContainerHeightCss(
           Math.floor(entry.borderBoxSize[0].blockSize)
         );
-        this.#containerTopLeft = null;
         break;
       }
     }
   }
 
   get containerTopLeft() {
-    return (this.#containerTopLeft ||= [
-      this.container.offsetTop,
-      this.container.offsetLeft,
-    ]);
+    const { top, left } = this.container.getBoundingClientRect();
+    return [top, left];
   }
 
   #cleanupTimeouts() {
