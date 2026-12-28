@@ -16587,6 +16587,46 @@ small scripts as well as for`);
     });
 
     describe("AcroForm", function () {
+      it("keeps the scripts and the open action of the document", async function () {
+        const pdfData = buildPdf([
+          "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R] >> " +
+            "/OpenAction << /S /GoTo /D (c1) >> " +
+            "/AA << /WS << /S /JavaScript /JS (g\\(\\)) >> >> " +
+            "/Names << /Dests << /Names [(c1) [4 0 R /Fit]] >> " +
+            "/JavaScript << /Names [(init) << /S /JavaScript " +
+            "/JS (function g\\(\\) {}) >>] >> >> >>",
+          "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+          "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+          "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] " +
+            "/Annots [5 0 R] >>",
+          "<< /Type /Annot /Subtype /Widget /Rect [0 0 20 10] /FT /Tx " +
+            "/T (field) >>",
+        ]);
+        let data = await extract(pdfData, [
+          { document: null, includePages: [1] },
+        ]);
+        await inspect(data, async doc => {
+          expect(await doc.getJSActions()).toEqual(
+            new Map([
+              ["WillSave", ["g()"]],
+              ["init", ["function g() {}"]],
+            ])
+          );
+          const { ref } = await doc.getPage(1);
+          expect((await doc.getOpenAction()).get("dest")).toEqual([
+            ref,
+            { name: "Fit" },
+          ]);
+        });
+
+        // Neither the field nor the destination.
+        data = await extract(pdfData, [{ document: null, includePages: [0] }]);
+        await inspect(data, async doc => {
+          expect(await doc.getJSActions()).toBeNull();
+          expect(await doc.getOpenAction()).toBeNull();
+        });
+      });
+
       it("keeps the defaults of each merged form", async function () {
         const buildForm = (formEntries, font) =>
           buildSinglePagePdf(

@@ -1917,7 +1917,6 @@ class PDFEditor {
    * @param {Array<DocumentData>} allDocumentData
    */
   #collectValidDestinations(allDocumentData) {
-    // TODO: Handle OpenAction as well.
     for (const documentData of allDocumentData) {
       if (!documentData.destinations) {
         continue;
@@ -3268,16 +3267,20 @@ class PDFEditor {
     }
   }
 
+  #getNamesDict() {
+    if (!this.namesDict) {
+      [this.namesRef, this.namesDict] = this.newDict;
+      this.rootDict.set("Names", this.namesRef);
+    }
+    return this.namesDict;
+  }
+
   #makeEmbeddedFilesTree() {
     const { embeddedFiles } = this;
     if (embeddedFiles.size === 0) {
       return;
     }
-    if (!this.namesDict) {
-      [this.namesRef, this.namesDict] = this.newDict;
-      this.rootDict.set("Names", this.namesRef);
-    }
-    this.namesDict.set(
+    this.#getNamesDict().set(
       "EmbeddedFiles",
       this.#makeNameNumTree(
         Array.from(embeddedFiles.entries()),
@@ -3291,11 +3294,7 @@ class PDFEditor {
     if (namedDestinations.size === 0) {
       return;
     }
-    if (!this.namesDict) {
-      [this.namesRef, this.namesDict] = this.newDict;
-      this.rootDict.set("Names", this.namesRef);
-    }
-    this.namesDict.set(
+    this.#getNamesDict().set(
       "Dests",
       this.#makeNameNumTree(
         Array.from(namedDestinations, ([name, dest]) => [
@@ -3447,6 +3446,7 @@ class PDFEditor {
       );
       this.rootDict.setIfDefined(key, value);
     }
+    await this.#copyDocumentActions(documentData);
     this.currentDocument = null;
     if (!this.rootDict.has("StructTreeRoot")) {
       this.rootDict.delete("MarkInfo");
@@ -3472,6 +3472,54 @@ class PDFEditor {
         dict
       );
       this.rootDict.set("Metadata", ref);
+    }
+  }
+
+  /**
+   * Keep the open action, and the scripts used by the form fields.
+   * @param {DocumentData} documentData
+   * @returns {Promise<void>}
+   */
+  async #copyDocumentActions({
+    document: { xref },
+    destinations,
+    oldRefMapping,
+  }) {
+    const { rootDict } = this;
+    const openAction = xref.root.get("OpenAction");
+    const actionType = openAction instanceof Dict && openAction.get("S");
+    if (actionType && !isName(actionType, "GoTo")) {
+      if (this.fields.length > 0 || !isName(actionType, "JavaScript")) {
+        rootDict.set(
+          "OpenAction",
+          await this.#collectDependencies(openAction, true, xref)
+        );
+      }
+    } else {
+      let dest = openAction instanceof Dict ? openAction.get("D") : openAction;
+      dest = destinations.get(this.#getDestinationName(dest)) ?? dest;
+      const pageRef =
+        Array.isArray(dest) &&
+        dest[0] instanceof Ref &&
+        oldRefMapping.get(dest[0]);
+      if (pageRef) {
+        rootDict.set("OpenAction", [pageRef, ...dest.slice(1)]);
+      }
+    }
+
+    if (this.fields.length === 0) {
+      return;
+    }
+    rootDict.setIfDefined(
+      "AA",
+      await this.#collectDependencies(xref.root.getRaw("AA"), true, xref)
+    );
+    const names = xref.root.get("Names");
+    if (names instanceof Dict && names.has("JavaScript")) {
+      this.#getNamesDict().setIfDefined(
+        "JavaScript",
+        await this.#collectDependencies(names.getRaw("JavaScript"), true, xref)
+      );
     }
   }
 
