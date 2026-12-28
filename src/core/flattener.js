@@ -63,6 +63,9 @@ const INTERACTIVE_ANNOTATION_TYPES = new Set([
   "Sound",
 ]);
 
+// The parent arrays are as long as the largest MCID of their page.
+const MAX_MCID = 1e6;
+
 /**
  * Flatten the annotations of a page: draw their appearances in the page
  * content, so that they're rendered by viewers which don't render annotations
@@ -688,7 +691,11 @@ function getUnbalancedOperators(stream, xref) {
       case OPS.beginMarkedContentProps: {
         const props = operation.args[1];
         const mcid = props instanceof Dict ? props.get("MCID") : null;
-        if (Number.isInteger(mcid) && mcid > result.lastMCID) {
+        if (
+          Number.isInteger(mcid) &&
+          mcid > result.lastMCID &&
+          mcid <= MAX_MCID
+        ) {
           result.lastMCID = mcid;
         }
         result.markedContent++;

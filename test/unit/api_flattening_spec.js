@@ -1132,6 +1132,34 @@ describe("api flattening", function () {
       await loadingTask.destroy();
     });
 
+    it("save a tagged pdf flattened and check that a huge marked content id is ignored", async function () {
+      const loadingTask = getDocument({
+        data: buildSinglePagePdf(
+          "/MediaBox [0 0 200 200] /StructParents 0 /Contents 4 0 R " +
+            "/Annots [5 0 R]",
+          [
+            streamObject("/P <</MCID 2000000>> BDC EMC"),
+            "<< /Type /Annot /Subtype /Stamp /F 4 /Rect [10 10 20 20] " +
+              "/StructParent 1 /AP << /N 6 0 R >> >>",
+            streamObject(
+              "0 0 10 10 re f",
+              "/Type /XObject /Subtype /Form /BBox [0 0 10 10]"
+            ),
+            "<< /Type /StructTreeRoot /K 8 0 R " +
+              "/ParentTree << /Nums [0 [] 1 8 0 R] >> /ParentTreeNextKey 2 >>",
+            "<< /Type /StructElem /S /Figure /P 7 0 R /Pg 3 0 R " +
+              "/K << /Type /OBJR /Obj 5 0 R >> >>",
+          ],
+          "/StructTreeRoot 7 0 R"
+        ),
+      });
+      const pdfDoc = await loadingTask.promise;
+      const data = await pdfDoc.saveDocument({ flatten: true });
+      await loadingTask.destroy();
+      expect(data.length).toBeLessThan(10000);
+      expect(bytesToString(data)).toContain("/Nums [0 [8 0 R]]");
+    });
+
     it("write a new annotation with an alt text, save the pdf flattened and check that the alt text is kept", async function () {
       let loadingTask = getDocument(buildGetDocumentParams("empty.pdf"));
       let pdfDoc = await loadingTask.promise;
