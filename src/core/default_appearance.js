@@ -157,7 +157,7 @@ class AppearanceStreamEvaluator extends EvaluatorPreprocessor {
             break;
           case OPS.setTextMatrix:
             const tm = Util.transform(this.stateManager.state.ctm, args);
-            result.scaleFactor *= Math.hypot(tm[0], tm[1]);
+            result.scaleFactor = Math.hypot(tm[0], tm[1]);
             break;
           case OPS.setFont:
             const [fontName, fontSize] = args;

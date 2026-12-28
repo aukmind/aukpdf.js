@@ -100,6 +100,18 @@ describe("Default appearance", function () {
       globalColorSpaceCache = null;
     });
 
+    it("should only use the last text matrix", async function () {
+      const appearance = new StringStream(
+        "BT /F1 1 Tf 12 0 0 12 0 0 Tm 12 0 0 12 5 5 Tm (text) Tj ET"
+      );
+      const { fontSize } = await parseAppearanceStream(
+        appearance,
+        xref,
+        globalColorSpaceCache
+      );
+      expect(fontSize).toEqual(12);
+    });
+
     it("parses the same appearance stream concurrently", async function () {
       const appearance = new StringStream(
         "BT /F1 12 Tf /DeviceRGB cs 1 0 0 sc (text) Tj ET"
