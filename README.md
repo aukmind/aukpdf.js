@@ -22,41 +22,41 @@ Handled means checked one by one, then fixed or taken over, or left out for a re
 
 ## Performance
 
-Compared with PDF.js `master` at [`3ed7278e8`](https://github.com/mozilla/pdf.js/commit/3ed7278e873e0c09198f4202319d6e81f2803d56) (2026-12-28). Median times in ms: the first render opens the document and draws its first page, the redraw draws the same page again.
+Compared with PDF.js `master` at [`3ed7278e8`](https://github.com/mozilla/pdf.js/commit/3ed7278e873e0c09198f4202319d6e81f2803d56) (2026-12-28). Median times in ms: the first render opens the document and draws its first page, the redraw draws the same page again. A speedup below 1x is slower.
 
 On the 62 `perf_*` files, the benchmark files of PDF.js itself, 9 are more than 10% faster, 51 are within 10%, and 2 are more than 10% slower:
 
-| File                                    | PDF.js, first render | aukpdf.js, first render | PDF.js, redraw | aukpdf.js, redraw |
-| --------------------------------------- | -------------------: | ----------------------: | -------------: | ----------------: |
-| `perf_structure_transfer_functions.pdf` |                 6592 |                     190 |           6444 |                30 |
-| `perf_transparency_groups.pdf`          |                  392 |                     298 |            246 |               162 |
-| `perf_images_jpeg_large.pdf`            |                  240 |                     187 |             46 |                46 |
-| `perf_transparency_group_stacks.pdf`    |                  609 |                     487 |            393 |               236 |
-| `perf_transparency_soft_masks.pdf`      |                  489 |                     392 |            342 |               242 |
-| `perf_images_masks.pdf`                 |                  281 |                     225 |             18 |                 8 |
-| `perf_structure_forms.pdf`              |                  513 |                     442 |            199 |               157 |
-| `perf_codecs_jpeg_cmyk.pdf`             |                  732 |                     642 |              8 |                12 |
-| `perf_paths_hairlines.pdf`              |                  242 |                     218 |             70 |                64 |
-| `perf_text_truetype.pdf`                |                  145 |                     161 |             16 |                16 |
-| `perf_text_type1.pdf`                   |                  143 |                     160 |             16 |                16 |
+| File                                    | PDF.js, first render | aukpdf.js, first render | First render, speedup | PDF.js, redraw | aukpdf.js, redraw | Redraw, speedup |
+| --------------------------------------- | -------------------: | ----------------------: | --------------------: | -------------: | ----------------: | --------------: |
+| `perf_structure_transfer_functions.pdf` |                 6592 |                     190 |                   35x |           6444 |                30 |            215x |
+| `perf_transparency_groups.pdf`          |                  392 |                     298 |                 1.32x |            246 |               162 |           1.52x |
+| `perf_images_jpeg_large.pdf`            |                  240 |                     187 |                 1.28x |             46 |                46 |           1.00x |
+| `perf_transparency_group_stacks.pdf`    |                  609 |                     487 |                 1.25x |            393 |               236 |           1.67x |
+| `perf_transparency_soft_masks.pdf`      |                  489 |                     392 |                 1.25x |            342 |               242 |           1.41x |
+| `perf_images_masks.pdf`                 |                  281 |                     225 |                 1.25x |             18 |                 8 |            2.2x |
+| `perf_structure_forms.pdf`              |                  513 |                     442 |                 1.16x |            199 |               157 |           1.27x |
+| `perf_codecs_jpeg_cmyk.pdf`             |                  732 |                     642 |                 1.14x |              8 |                12 |           0.67x |
+| `perf_paths_hairlines.pdf`              |                  242 |                     218 |                 1.11x |             70 |                64 |           1.09x |
+| `perf_text_truetype.pdf`                |                  145 |                     161 |                 0.90x |             16 |                16 |           1.00x |
+| `perf_text_type1.pdf`                   |                  143 |                     160 |                 0.89x |             16 |                16 |           1.00x |
 
 Opening a document takes about 6 ms more than with PDF.js, probably because our worker file is 7% larger. Most of the small files are therefore a bit slower on the first render.
 
 The other files were picked because they were slow, so they don't tell anything about an average PDF. 11 of 24 are more than 10% faster, the others are within 10%:
 
-| File                       | PDF.js, first render | aukpdf.js, first render | PDF.js, redraw | aukpdf.js, redraw |
-| -------------------------- | -------------------: | ----------------------: | -------------: | ----------------: |
-| `large_jpeg_downscale.pdf` |                 2740 |                     157 |             27 |                28 |
-| `issue1905.pdf`            |                 5847 |                     450 |           5334 |                81 |
-| `issue16263.pdf`           |                 6624 |                     533 |           2260 |                66 |
-| `issue12841_reduced.pdf`   |                 1449 |                     243 |              8 |                21 |
-| `22060_A1_01_Plans.pdf`    |                 2675 |                     916 |             73 |                64 |
-| `issue8078.pdf`            |                 5864 |                    2270 |           4503 |              1702 |
-| `issue13931.pdf`           |                  711 |                     486 |             33 |                32 |
-| `freeculture.pdf`          |                  276 |                     218 |             11 |                 8 |
-| `bug1978317.pdf`           |                 1479 |                    1215 |            272 |               257 |
-| `issue12295.pdf`           |                  882 |                     751 |            451 |               461 |
-| `issue12810.pdf`           |                  429 |                     378 |            171 |               169 |
+| File                       | PDF.js, first render | aukpdf.js, first render | First render, speedup | PDF.js, redraw | aukpdf.js, redraw | Redraw, speedup |
+| -------------------------- | -------------------: | ----------------------: | --------------------: | -------------: | ----------------: | --------------: |
+| `large_jpeg_downscale.pdf` |                 2740 |                     157 |                   17x |             27 |                28 |           0.96x |
+| `issue1905.pdf`            |                 5847 |                     450 |                   13x |           5334 |                81 |             66x |
+| `issue16263.pdf`           |                 6624 |                     533 |                   12x |           2260 |                66 |             34x |
+| `issue12841_reduced.pdf`   |                 1449 |                     243 |                  6.0x |              8 |                21 |           0.38x |
+| `22060_A1_01_Plans.pdf`    |                 2675 |                     916 |                  2.9x |             73 |                64 |           1.14x |
+| `issue8078.pdf`            |                 5864 |                    2270 |                  2.6x |           4503 |              1702 |            2.6x |
+| `issue13931.pdf`           |                  711 |                     486 |                 1.46x |             33 |                32 |           1.03x |
+| `freeculture.pdf`          |                  276 |                     218 |                 1.27x |             11 |                 8 |           1.38x |
+| `bug1978317.pdf`           |                 1479 |                    1215 |                 1.22x |            272 |               257 |           1.06x |
+| `issue12295.pdf`           |                  882 |                     751 |                 1.17x |            451 |               461 |           0.98x |
+| `issue12810.pdf`           |                  429 |                     378 |                 1.13x |            171 |               169 |           1.01x |
 
 Drawing `issue8078.pdf` also needs about 1 GB of memory instead of 4 GB.
 
