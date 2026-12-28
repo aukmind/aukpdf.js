@@ -3070,9 +3070,12 @@ class ChoiceWidgetAnnotationElement extends WidgetAnnotationElement {
     selectElement.name = this.data.fieldName;
     selectElement.tabIndex = 0;
 
+    const stored = storage.getRawValue(id);
+    const initialItems = stored?.items ?? this.data.options;
+
     if (!this.data.combo) {
       // List boxes have a size and (optionally) multiple selection.
-      selectElement.size = this.data.options.length;
+      selectElement.size = initialItems.length;
       if (this.data.multiSelect) {
         selectElement.multiple = true;
       }
@@ -3083,10 +3086,25 @@ class ChoiceWidgetAnnotationElement extends WidgetAnnotationElement {
       Array.prototype.filter.call(selectElement.options, o => !o.hidden);
     const getIndices = () =>
       getOptions().flatMap((option, i) => (option.selected ? i : []));
+    let noneOptionElement = null;
+    const removeEmptyEntry = () => noneOptionElement?.remove();
     const selectIndices = indices => {
+      removeEmptyEntry();
+      const options = getOptions();
       const set = new Set(indices);
-      for (const [i, option] of getOptions().entries()) {
+      for (const [i, option] of options.entries()) {
         option.selected = set.has(i);
+      }
+      if (this.data.combo && options.length > 0 && !set.size) {
+        // Without this one the browser would select the first option.
+        if (!noneOptionElement) {
+          noneOptionElement = document.createElement("option");
+          noneOptionElement.value = " ";
+          noneOptionElement.setAttribute("hidden", true);
+          noneOptionElement.setAttribute("selected", true);
+        }
+        selectElement.prepend(noneOptionElement);
+        noneOptionElement.selected = true;
       }
       return indices;
     };
@@ -3109,41 +3127,26 @@ class ChoiceWidgetAnnotationElement extends WidgetAnnotationElement {
     };
 
     // Insert the options into the choice field.
-    for (const option of this.data.options) {
+    for (const option of initialItems) {
       const optionElement = document.createElement("option");
       fixDisplayValue(optionElement, option.displayValue);
       optionElement.value = option.exportValue;
       selectElement.append(optionElement);
     }
-    const stored = storage.getRawValue(id);
-    const selected =
-      stored?.value === undefined
-        ? selectIndices(this.data.selectedIndices)
-        : selectValues(stored.value, stored.indices ?? []);
-
-    let removeEmptyEntry = null;
-    if (this.data.combo && this.data.options.length > 0 && !selected.length) {
-      const noneOptionElement = document.createElement("option");
-      noneOptionElement.value = " ";
-      noneOptionElement.setAttribute("hidden", true);
-      noneOptionElement.setAttribute("selected", true);
-      selectElement.prepend(noneOptionElement);
-
-      removeEmptyEntry = () => {
-        noneOptionElement.remove();
-        selectElement.removeEventListener("input", removeEmptyEntry);
-        removeEmptyEntry = null;
-      };
-      selectElement.addEventListener("input", removeEmptyEntry);
+    if (stored?.value !== undefined) {
+      selectValues(stored.value, stored.indices ?? []);
+    } else {
+      // A script which replaces the options selects the first one.
+      selectIndices(stored?.items ? [0] : this.data.selectedIndices);
     }
+    selectElement.addEventListener("input", removeEmptyEntry);
 
     const getValue = isExport => {
       const name = isExport ? "value" : "textContent";
       const { options, multiple } = selectElement;
       if (!multiple) {
-        return options.selectedIndex === -1
-          ? null
-          : options[options.selectedIndex][name];
+        const option = options[options.selectedIndex];
+        return option === noneOptionElement ? "" : (option?.[name] ?? null);
       }
       return Array.prototype.filter
         .call(options, option => option.selected)
@@ -3163,20 +3166,17 @@ class ChoiceWidgetAnnotationElement extends WidgetAnnotationElement {
       return entry;
     };
 
-    const getItems = event => {
-      const options = event.target.options;
-      return Array.prototype.map.call(options, option => ({
+    const getItems = () =>
+      getOptions().map(option => ({
         displayValue:
           option.getAttribute("display-value") || option.textContent,
         exportValue: option.value,
       }));
-    };
 
     if (this.enableScripting && this.hasJSActions) {
       selectElement.addEventListener("updatefromsandbox", jsEvent => {
         const actions = {
           value(event) {
-            removeEmptyEntry?.();
             selectValues(event.detail.value);
             storeSelection();
           },
@@ -3185,19 +3185,19 @@ class ChoiceWidgetAnnotationElement extends WidgetAnnotationElement {
           },
           remove(event) {
             const options = selectElement.options;
-            const index = event.detail.remove;
-            options[index].selected = false;
-            selectElement.remove(index);
+            const option = getOptions()[event.detail.remove];
+            option.selected = false;
+            option.remove();
             if (options.length > 0) {
               const i = Array.prototype.findIndex.call(
                 options,
-                option => option.selected
+                ({ selected }) => selected
               );
               if (i === -1) {
                 options[0].selected = true;
               }
             }
-            storeSelection({ items: getItems(event) });
+            storeSelection({ items: getItems() });
           },
           clear(event) {
             while (selectElement.length !== 0) {
@@ -3207,7 +3207,7 @@ class ChoiceWidgetAnnotationElement extends WidgetAnnotationElement {
           },
           insert(event) {
             const { index, displayValue, exportValue } = event.detail.insert;
-            const selectChild = selectElement.children[index];
+            const selectChild = getOptions()[index];
             const optionElement = document.createElement("option");
             fixDisplayValue(optionElement, displayValue);
             optionElement.value = exportValue;
@@ -3217,7 +3217,7 @@ class ChoiceWidgetAnnotationElement extends WidgetAnnotationElement {
             } else {
               selectElement.append(optionElement);
             }
-            storeSelection({ items: getItems(event) });
+            storeSelection({ items: getItems() });
           },
           items(event) {
             const { items } = event.detail;
@@ -3234,7 +3234,7 @@ class ChoiceWidgetAnnotationElement extends WidgetAnnotationElement {
             if (selectElement.options.length > 0) {
               selectElement.options[0].selected = true;
             }
-            storeSelection({ items: getItems(event) });
+            storeSelection({ items: getItems() });
           },
           indices(event) {
             selectIndices(event.detail.indices);

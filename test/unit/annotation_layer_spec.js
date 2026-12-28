@@ -347,5 +347,65 @@ describe("AnnotationLayer", function () {
       input.dispatchEvent(new Event("focus"));
       expect(input.value).toEqual("2026-07-14");
     });
+
+    describe("choice fields", function () {
+      const getLabels = select =>
+        Array.from(select.options)
+          .filter(option => !option.hidden)
+          .map(option => option.textContent);
+
+      const combo = "/FT /Ch /Ff 131072 /T (a) /Opt [(A) (B) (C)]";
+
+      it("edits the right option of a combo box without a selection", async function () {
+        const data = await openPage([getWidget(combo)]);
+        const annotationStorage = new AnnotationStorage();
+        await renderLayer(data, { ...scripting, annotationStorage });
+        const select = getElement("4R");
+
+        updateFromSandbox(select, { remove: 0 });
+        expect(getLabels(select)).toEqual(["B", "C"]);
+        updateFromSandbox(select, {
+          insert: { index: 1, displayValue: "Z", exportValue: "Z" },
+        });
+        expect(getLabels(select)).toEqual(["B", "Z", "C"]);
+
+        expect(select.selectedOptions[0].hidden).toBeTrue();
+        const { items, indices, value } = annotationStorage.getRawValue("4R");
+        expect(items.map(({ exportValue }) => exportValue)).toEqual([
+          "B",
+          "Z",
+          "C",
+        ]);
+        expect(indices).toEqual([]);
+        expect(value).toEqual("");
+      });
+
+      it("keeps the options set by a script when rendered again", async function () {
+        const data = await openPage([getWidget(combo)]);
+        const annotationStorage = new AnnotationStorage();
+        const params = { ...scripting, annotationStorage };
+        const layer = await renderLayer(data, params);
+        const items = ["X", "Y"].map(value => ({
+          displayValue: value,
+          exportValue: value,
+        }));
+        updateFromSandbox(getElement("4R"), { items });
+        updateFromSandbox(getElement("4R"), { value: "Y" });
+        layer.destroy();
+
+        await renderLayer(data, params);
+        expect(getLabels(getElement("4R"))).toEqual(["X", "Y"]);
+        expect(getElement("4R").value).toEqual("Y");
+      });
+
+      it("shows nothing after resetting a combo box without a default value", async function () {
+        const data = await openPage([getWidget(`${combo} /V (B)`)]);
+        await renderLayer(data);
+        const select = getElement("4R");
+        expect(select.value).toEqual("B");
+        select.dispatchEvent(new Event("resetform"));
+        expect(select.selectedOptions[0].hidden).toBeTrue();
+      });
+    });
   });
 });
