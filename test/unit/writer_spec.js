@@ -451,6 +451,15 @@ describe("Writer", function () {
         ).toContain("<a><c>&#xE9;</c><b>&#xFC;</b></a>");
       });
 
+      it("should keep datasets starting with a byte order mark", async function () {
+        expect(
+          await save({
+            xfa: ["datasets", datasetsRef],
+            datasets: "\xef\xbb\xbf<a><b>x</b></a>",
+          })
+        ).toContain("<a><b>&#xFC;</b></a>");
+      });
+
       it("should leave malformed datasets untouched", async function () {
         const data = await save({
           xfa: ["datasets", datasetsRef],

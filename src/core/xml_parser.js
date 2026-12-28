@@ -219,28 +219,27 @@ class XMLParserBase {
               this.onCdata(s.substring(j + 8, q));
               j = q + 3;
             } else if (s.substring(j + 1, j + 8) === "DOCTYPE") {
-              let complexDoctype = false;
+              let endLength = 1;
               q = s.indexOf(">", j + 8);
               if (q < 0) {
                 this.onError(XMLParserErrorCode.UnterminatedDoctypeDeclaration);
                 return;
               }
               if (s.substring(j + 8, q).includes("[")) {
-                q = s.indexOf("]>", j + 8);
-                if (q < 0) {
+                const endRegex = /\]\s*>/g;
+                endRegex.lastIndex = j + 8;
+                const match = endRegex.exec(s);
+                if (!match) {
                   this.onError(
                     XMLParserErrorCode.UnterminatedDoctypeDeclaration
                   );
                   return;
                 }
-                complexDoctype = true;
+                q = match.index + 1;
+                endLength = match[0].length - 1;
               }
-              const doctypeContent = s.substring(
-                j + 8,
-                q + (complexDoctype ? 1 : 0)
-              );
-              this.onDoctype(doctypeContent);
-              j = q + (complexDoctype ? 2 : 1);
+              this.onDoctype(s.substring(j + 8, q));
+              j = q + endLength;
             } else {
               this.onError(XMLParserErrorCode.MalformedElement);
               return;
@@ -465,7 +464,8 @@ class SimpleXMLParser extends XMLParserBase {
   }
 
   onText(text) {
-    if (isWhitespaceString(text)) {
+    // Outside of the root there can only be junk, e.g. a byte order mark.
+    if (this._stack.length === 0 || isWhitespaceString(text)) {
       return;
     }
     const node = new SimpleDOMNode("#text", text);

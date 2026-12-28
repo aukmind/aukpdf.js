@@ -208,6 +208,14 @@ describe("XML", function () {
     expect(doctypes).toEqual([" a", ' b [<!ENTITY c "d">]', " e"]);
   });
 
+  it("should parse a DOCTYPE with white space before its end", function () {
+    const { documentElement } = new SimpleXMLParser({}).parseFromString(
+      '<!DOCTYPE a [<!ENTITY c "d">]\r\n ><a>b</a>'
+    );
+    expect(documentElement.nodeName).toEqual("a");
+    expect(documentElement.textContent).toEqual("b");
+  });
+
   describe("errors", function () {
     class ErrorXMLParser extends SimpleXMLParser {
       errorCode = XMLParserErrorCode.NoError;
