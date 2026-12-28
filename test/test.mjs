@@ -246,7 +246,7 @@ function examineRefImages() {
   }).then(function (browser) {
     browser.on("disconnected", function () {
       stopServer();
-      process.exit(0);
+      process.exit();
     });
   });
 }
@@ -286,6 +286,15 @@ async function startRefTest(masterMode, showRefImages) {
     }
     var runtime = (Date.now() - startTime) / 1000;
     console.log("Runtime was " + runtime.toFixed(1) + " seconds");
+
+    // A shard can be empty.
+    if (
+      numRuns
+        ? !masterMode && numFatalFailures + numEqFailures > 0
+        : numErrors > 0 || manifest.length > 0
+    ) {
+      process.exitCode = 1;
+    }
 
     if (options.statsFile) {
       fs.writeFileSync(options.statsFile, JSON.stringify(stats, null, 2));
@@ -450,6 +459,7 @@ async function startRefTest(masterMode, showRefImages) {
   var startTime;
   var manifest = getTestManifest();
   if (!manifest) {
+    process.exitCode = 1;
     return;
   }
 
@@ -614,6 +624,7 @@ async function checkEq(task, results, session, masterMode) {
   const taskType = task.type;
   let numEqNoSnapshot = 0;
   let numEqFailures = 0;
+  let numErrors = 0;
 
   const cacheKey = `${browserType}/${taskId}`;
   const cachedPages = refPngCache.get(cacheKey);
@@ -699,6 +710,10 @@ async function checkEq(task, results, session, masterMode) {
         numEqFailures++;
       }
     }
+    // The optimized rendering differs, and no difference was counted above.
+    if (!masterMode && pageResult.failure && (!refSnapshot || eq)) {
+      numErrors++;
+    }
     if (masterMode && (!refSnapshot || !eq)) {
       if (!tmpDirCreated) {
         ensureDirSync(tmpSnapshotDir);
@@ -719,9 +734,9 @@ async function checkEq(task, results, session, masterMode) {
   await Promise.all(writePromises);
 
   session.numEqNoSnapshot += numEqNoSnapshot;
-  if (numEqFailures > 0) {
-    session.numEqFailures += numEqFailures;
-  } else {
+  session.numEqFailures += numEqFailures;
+  session.numErrors += numErrors;
+  if (numEqFailures + numErrors === 0) {
     console.log(
       `${TEST_PASSED} | ${taskType} test ${taskId} | in ${colorBrowser(session.name)}`
     );
@@ -742,7 +757,7 @@ function checkFBF(task, results, session, masterMode) {
     if (!r0Page) {
       continue;
     }
-    if (Buffer.compare(r0Page.snapshot, r1Page.snapshot) !== 0) {
+    if (!r1Page || Buffer.compare(r0Page.snapshot, r1Page.snapshot) !== 0) {
       // The FBF tests fail intermittently in Firefox and Google Chrome when run
       // on the bots, ignoring `makeref` failures for now; see
       //  - https://github.com/mozilla/pdf.js/pull/12368
@@ -967,7 +982,7 @@ function onAllSessionsClosedAfterTests(name) {
     }
     var runtime = (Date.now() - startTime) / 1000;
     console.log(name + " tests runtime was " + runtime.toFixed(1) + " seconds");
-    process.exit(numErrors > 0 ? 1 : 0);
+    process.exit(numErrors > 0 || !numRuns ? 1 : 0);
   };
 }
 
