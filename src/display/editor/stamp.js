@@ -145,11 +145,9 @@ class StampEditor extends AnnotationEditor {
         action: "pdfjs.image.image_added",
         data: { alt_text_modal: false, alt_text_type: "empty" },
       });
-      try {
-        // The alt-text dialog isn't opened but we still want to guess the alt
-        // text.
-        this.mlGuessAltText();
-      } catch {}
+      // The alt-text dialog isn't opened but we still want to guess the alt
+      // text.
+      this.mlGuessAltText().catch(() => {});
     }
 
     this.div.focus();
@@ -563,7 +561,8 @@ class StampEditor extends AnnotationEditor {
 
     let imageData = null;
     if (createImageData) {
-      let dataWidth, dataHeight;
+      let dataWidth = bitmapWidth,
+        dataHeight = bitmapHeight;
       if (
         outputScale.symmetric &&
         bitmap.width < maxDataDimension &&

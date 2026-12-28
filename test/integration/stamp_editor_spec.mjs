@@ -2296,6 +2296,70 @@ describe("Edit a saved stamp on a rotated page", () => {
   });
 });
 
+describe("Guess the alt text without the dialog", () => {
+  it("must send the image and ignore the errors", async () => {
+    await withPages(
+      "empty.pdf",
+      ".annotationEditorLayer",
+      async (browserName, page) => {
+        await page.evaluate(() => {
+          window.rejections = [];
+          window.addEventListener("unhandledrejection", ({ reason }) => {
+            window.rejections.push(reason?.message || `${reason}`);
+          });
+          const { eventBus, mlManager } = window.PDFViewerApplication;
+          eventBus.dispatch("setpreference", {
+            name: "enableNewAltTextWhenAddingImage",
+            value: false,
+          });
+          window.guesses = [];
+          mlManager.guess = ({ request: { width, height } }) => {
+            window.guesses.push([width, height]);
+            return { error: true };
+          };
+        });
+        await switchToStamp(page);
+        for (const [i, dims] of [
+          [224, 224],
+          [224, 100],
+          [448, 224],
+        ].entries()) {
+          const url = await page.evaluate(([width, height]) => {
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+            canvas.getContext("2d").fillRect(0, 0, width, height);
+            return canvas.toDataURL();
+          }, dims);
+          await copyToClipboard(page, { "image/png": url });
+          await pasteFromClipboard(page);
+          await waitForImage(page, getEditorSelector(i));
+        }
+        // Give some time to the remaining steps.
+        // eslint-disable-next-line no-restricted-syntax
+        await waitForTimeout(200);
+        expect(await page.evaluate(() => window.guesses))
+          .withContext(`In ${browserName}`)
+          .toEqual([
+            [224, 224],
+            [224, 100],
+            [224, 112],
+          ]);
+        expect(await page.evaluate(() => window.rejections))
+          .withContext(`In ${browserName}`)
+          .toEqual([]);
+      },
+      {
+        options: {
+          enableAltText: true,
+          enableUpdatedAddImage: true,
+          enableGuessAltText: true,
+        },
+      }
+    );
+  });
+});
+
 describe("Delete an image while it's added", () => {
   for (const [state, selector] of [
     ["the image is loading", ".stampEditor"],
