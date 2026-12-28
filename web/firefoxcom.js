@@ -613,13 +613,16 @@ const NSS_ERR_CODES = {
 };
 
 function mapVerificationStatus(signatureCode, certificateCode) {
+  if (!signatureCode || (signatureCode === "NS_OK" && !certificateCode)) {
+    return { status: "unknown", errorCode: "EMPTY_RESPONSE" };
+  }
   if (signatureCode === NSS_ERR_CODES.CMS_NOT_YET_ATTEMPTED) {
     return { status: "unknown", errorCode: signatureCode };
   }
-  if (signatureCode && signatureCode !== "NS_OK") {
+  if (signatureCode !== "NS_OK") {
     return { status: "invalid", errorCode: signatureCode };
   }
-  if (!certificateCode || certificateCode === "NS_OK") {
+  if (certificateCode === "NS_OK") {
     return { status: "verified", errorCode: null };
   }
   if (NSS_ERR_CODES.REVOKED.has(certificateCode)) {
