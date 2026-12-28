@@ -412,6 +412,13 @@ describe("Text layer", () => {
               expect(text)
                 .withContext(`In ${browserName}`)
                 .not.toContain("Trace-based");
+
+              // The next selection must not start at the end of the page.
+              const userSelect = await page.$eval(
+                '.page[data-page-number = "1"] .endOfContent',
+                el => el.style.userSelect
+              );
+              expect(userSelect).withContext(`In ${browserName}`).toEqual("");
             })
           );
         });

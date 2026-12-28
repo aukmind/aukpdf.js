@@ -236,6 +236,7 @@ class TextLayerBuilder {
         end.style.width = "";
         end.style.height = "";
       }
+      end.style.userSelect = "";
       textLayer.classList.remove("selecting");
     };
 
