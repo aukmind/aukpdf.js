@@ -51,6 +51,10 @@ describe("AppOptions", function () {
     const { printResolution } = AppOptions.getAll(OptionKind.PREFERENCE);
     expect(printResolution).toEqual(150);
   });
+
+  it("checks that optimized partial rendering is off by default", function () {
+    expect(AppOptions.get("enableOptimizedPartialRendering")).toBeFalse();
+  });
 });
 
 describe("BasePreferences", function () {

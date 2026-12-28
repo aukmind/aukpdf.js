@@ -102,7 +102,7 @@ import { XfaLayerBuilder } from "./xfa_layer_builder.js";
  * @property {boolean} [enableOptimizedPartialRendering] - When enabled,
  *   rendering a partial page (if `enableDetailCanvas` is enabled) will
  *   only run through the operations that affect that portion.
- *   The default value is `true`.
+ *   The default value is `false`.
  * @property {object} [pageColors] - Overwrites background and foreground colors
  *   with user defined ones in order to improve readability in high contrast
  *   mode. With `keepImages: true` the pictures keep their own colors.

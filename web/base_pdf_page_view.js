@@ -34,7 +34,7 @@ class BasePDFPageView extends RenderableView {
   /** @type {null | HTMLDivElement} */
   div = null;
 
-  enableOptimizedPartialRendering = true;
+  enableOptimizedPartialRendering = false;
 
   enableSelectionRendering = true;
 
@@ -57,7 +57,7 @@ class BasePDFPageView extends RenderableView {
     this.pageColors = options.pageColors || null;
     this.renderingQueue = options.renderingQueue;
     this.enableOptimizedPartialRendering =
-      options.enableOptimizedPartialRendering ?? true;
+      options.enableOptimizedPartialRendering ?? false;
     this.enableSelectionRendering = options.enableSelectionRendering !== false;
     this.imagesRightClickMinSize = options.imagesRightClickMinSize ?? -1;
   }
