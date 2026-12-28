@@ -21,6 +21,7 @@ import {
   bytesToString,
   createValidAbsoluteUrl,
   getUuid,
+  normalizeUnicode,
   stringToBytes,
   Util,
 } from "../../src/shared/util.js";
@@ -156,6 +157,14 @@ describe("util", function () {
         delete crypto.randomUUID;
       }
       expect(getUuid()).toContain("-");
+    });
+  });
+
+  describe("normalizeUnicode", function () {
+    it("should normalize consecutive ligatures", function () {
+      expect(normalizeUnicode("\ufb01\ufb05\ufb05\ufb01")).toEqual(
+        "fi\u017ft\u017ftfi"
+      );
     });
   });
 
