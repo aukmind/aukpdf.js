@@ -14,12 +14,16 @@
  */
 
 import {
+  assemblePdf,
+  buildGetDocumentParams,
+  streamObject,
+} from "./test_utils.js";
+import {
   FindState,
   getOriginalIndex,
   normalize,
   PDFFindController,
 } from "../../web/pdf_find_controller.js";
-import { buildGetDocumentParams } from "./test_utils.js";
 import { EventBus } from "../../web/event_utils.js";
 import { getDocument } from "../../src/display/api.js";
 import { isNodeJS } from "../../src/shared/util.js";
@@ -42,7 +46,7 @@ class MockLinkService extends SimpleLinkService {
   }
 
   get pagesCount() {
-    return this._pdfDocument.numPages;
+    return this._pdfDocument.pagesMapper.pagesNumber;
   }
 
   get page() {
@@ -54,15 +58,35 @@ class MockLinkService extends SimpleLinkService {
   }
 }
 
+// Each string is the text of a page.
+function buildPagesPdf(texts) {
+  const kids = texts.map((_, i) => `${2 * i + 4} 0 R`).join(" ");
+  return assemblePdf(
+    [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      `<< /Type /Pages /Kids [${kids}] /Count ${texts.length} ` +
+        "/MediaBox [0 0 200 200] /Resources << /Font << /F1 3 0 R >> >> >>",
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica " +
+        "/Encoding /WinAnsiEncoding >>",
+      ...texts.flatMap((text, i) => [
+        `<< /Type /Page /Parent 2 0 R /Contents ${2 * i + 5} 0 R >>`,
+        streamObject(`BT /F1 12 Tf 20 100 Td (${text}) Tj ET`),
+      ]),
+    ].map((object, i) => `${i + 1} 0 obj\n${object}\nendobj\n`)
+  );
+}
+
 async function initPdfFindController(
   filename,
   updateMatchesCountOnProgress = true,
   matcher = undefined
 ) {
   const loadingTask = getDocument(
-    buildGetDocumentParams(filename || tracemonkeyFileName, {
-      cMapUrl: CMAP_URL,
-    })
+    filename instanceof Uint8Array
+      ? { data: filename }
+      : buildGetDocumentParams(filename || tracemonkeyFileName, {
+          cMapUrl: CMAP_URL,
+        })
   );
   const pdfDocument = await loadingTask.promise;
 
@@ -184,6 +208,24 @@ function testSearch({
       }
     );
   });
+}
+
+async function waitForMatches(pdfFindController, pagesCount) {
+  const { promise, resolve } = Promise.withResolvers();
+  const startTime = performance.now();
+  const check = () => {
+    const { pageMatches } = pdfFindController;
+    if (
+      (pageMatches.length === pagesCount && !pageMatches.includes(undefined)) ||
+      performance.now() - startTime > 5000
+    ) {
+      resolve();
+    } else {
+      setTimeout(check, 5);
+    }
+  };
+  setTimeout(check, 5);
+  await promise;
 }
 
 function testEmptySearch({ eventBus, pdfFindController, state }) {
@@ -665,6 +707,25 @@ describe("pdf_find_controller", function () {
       expect(pdfFindController.pageMatchesLength[3]).toEqual([start.length]);
       expect(pdfFindController._pageBreakLengths[4]).toEqual(end.length);
     }
+
+    pdfFindController.setDocument(null);
+    await loadingTask.destroy();
+  });
+
+  it("ignores the diacritics of the second page in a match on two pages", async function () {
+    const { eventBus, loadingTask, pdfFindController } =
+      await initPdfFindController(buildPagesPdf(["see le", "r\\351sum\\351"]));
+
+    await testSearch({
+      eventBus,
+      pdfFindController,
+      state: { query: "le resume" },
+      matchesPerPage: [1, 0],
+      selectedMatch: { pageIndex: 0, matchIndex: 0 },
+    });
+    expect(pdfFindController._pageBreakLengths[1]).toEqual(
+      "r\u00e9sum\u00e9".length
+    );
 
     pdfFindController.setDocument(null);
     await loadingTask.destroy();
@@ -1447,6 +1508,20 @@ describe("pdf_find_controller", function () {
       pdfFindController.match(" \u0301 ", `.${" ".repeat(100000)}x`, 1)
     ).toEqual([]);
     expect(performance.now() - startTime).toBeLessThan(1000);
+
+    pdfFindController.setDocument(null);
+    await loadingTask.destroy();
+  });
+
+  it("doesn't select a match once the find bar is closed", async function () {
+    const { eventBus, loadingTask, pdfFindController } =
+      await initPdfFindController(buildPagesPdf(["foo", "foo"]));
+
+    eventBus.dispatch("find", { type: "again", query: "foo" });
+    eventBus.dispatch("findbarclose", {});
+    await waitForMatches(pdfFindController, 2);
+
+    expect(pdfFindController.selected).toEqual({ pageIdx: -1, matchIdx: -1 });
 
     pdfFindController.setDocument(null);
     await loadingTask.destroy();

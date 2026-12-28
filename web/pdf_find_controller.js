@@ -821,12 +821,16 @@ class PDFFindController {
     const matchesLength = (this._pageMatchesLength[pageIndex] = []);
     const diffs = this._pageDiffs[pageIndex];
 
-    for (const { index, length } of this.#matchHyphens(
-      query,
-      pageContent,
-      pageIndex,
-      diffs?.[3]
-    )) {
+    const found =
+      this.match === PDFFindController.prototype.match
+        ? this.#matchHyphens(
+            query,
+            pageContent,
+            this._hasDiacritics[pageIndex],
+            diffs?.[3]
+          )
+        : this.match(query, pageContent, pageIndex) || [];
+    for (const { index, length } of found) {
       const [matchPos, matchLen] = getOriginalIndex(diffs, index, length);
       if (matchLen) {
         matches.push(matchPos);
@@ -861,13 +865,9 @@ class PDFFindController {
 
   // A hyphen at the end of a line is removed from the content, but it can also
   // belong to the word: search for it too when there's one in the query.
-  #matchHyphens(query, content, pageIndex, eolHyphens) {
-    const matches = this.match(query, content, pageIndex) || [];
-    if (
-      !eolHyphens?.length ||
-      !query.toString().includes("-") ||
-      this.match !== PDFFindController.prototype.match
-    ) {
+  #matchHyphens(query, content, hasDiacritics, eolHyphens) {
+    const matches = this.#match(query, content, hasDiacritics) || [];
+    if (!eolHyphens?.length || !query.toString().includes("-")) {
       return matches;
     }
     let text = "",
@@ -880,7 +880,8 @@ class PDFFindController {
 
     const hyphensBefore = index =>
       eolHyphens.filter((position, i) => position + i < index).length;
-    for (const { index, length } of this.match(query, text, pageIndex) || []) {
+    const others = this.#match(query, text, hasDiacritics) || [];
+    for (const { index, length } of others) {
       const before = hyphensBefore(index);
       const inside = hyphensBefore(index + length) - before;
       if (inside > 0) {
@@ -910,12 +911,14 @@ class PDFFindController {
     const tailStart = Math.max(content.length - size, 0);
     const tail = content.substring(tailStart);
     // The same rules as for a line break apply.
-    const [text, diffs] = normalize(`${tail}\n${next.substring(0, size)}`);
+    const [text, diffs, hasDiacritics] = normalize(
+      `${tail}\n${next.substring(0, size)}`
+    );
 
     for (const { index, length } of this.#matchHyphens(
       query,
       text,
-      pageIndex,
+      hasDiacritics,
       diffs[3]
     )) {
       const [pos, len] = getOriginalIndex(diffs, index, length);
@@ -960,8 +963,10 @@ class PDFFindController {
    *   page.
    */
   match(query, pageContent, pageIndex) {
-    const hasDiacritics = this._hasDiacritics[pageIndex];
+    return this.#match(query, pageContent, this._hasDiacritics[pageIndex]);
+  }
 
+  #match(query, pageContent, hasDiacritics) {
     let isUnicode = false;
     if (typeof query === "string") {
       [isUnicode, query] = this.#convertToRegExpString(query, hasDiacritics);
@@ -1135,7 +1140,7 @@ class PDFFindController {
       return;
     }
     // If we're waiting on a page, we return since we can't do anything else.
-    if (this._resumePageIdx) {
+    if (this._resumePageIdx !== null) {
       return;
     }
 
@@ -1359,7 +1364,7 @@ class PDFFindController {
       // view *after* the findbar has been closed. In this case `this._offset`
       // will most likely differ from `this._selected`, hence we also ensure
       // that any new search operation will always start with a clean slate.
-      if (this._resumePageIdx) {
+      if (this._resumePageIdx !== null) {
         this._resumePageIdx = null;
         this._dirtyMatch = true;
       }
