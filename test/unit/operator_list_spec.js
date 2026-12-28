@@ -585,6 +585,24 @@ describe("operator list", function () {
     expectBBox(bboxes, fnArray.indexOf(OPS.showText), [9, 3, 36, 72]);
   });
 
+  it("should bound the outline of stretched text in user space", function () {
+    const operatorList = createTextOperatorList(
+      embeddedFont(() => [0, 0, 1, 1])
+    );
+    operatorList.addOp(OPS.setLineWidth, [20]);
+    operatorList.addOp(OPS.setLineJoin, [1]);
+    operatorList.addOp(OPS.setHScale, [10]);
+    operatorList.addOp(OPS.setTextRenderingMode, [1]);
+    beginText(operatorList, { matrix: [1, 0, 0, 1, 50, 50] });
+    operatorList.addOp(OPS.showText, [
+      [{ fontChar: "a", isInFont: true, isSpace: false, width: 1000 }],
+    ]);
+    operatorList.addOp(OPS.endText);
+
+    const { bboxes, fnArray } = flushBBoxes(operatorList);
+    expectBBox(bboxes, fnArray.indexOf(OPS.showText), [40, 40, 61, 70]);
+  });
+
   it("should not clip with text in optional content", function () {
     const operatorList = createTextOperatorList();
     operatorList.addOp(OPS.beginMarkedContentProps, [

@@ -730,10 +730,23 @@ class OperatorListBBoxTracker {
       if (state.lineWidth === 0 || scale === 0) {
         paintBBox = this.#getClipBBox();
       } else {
-        const extra = this.#getStrokeExtra() / scale;
+        // The canvas strokes stretched text in user space, except when the
+        // font is missing.
+        const extra = this.#getStrokeExtra();
+        const { ctm } = state;
         const m = this.#baseTransform;
-        const paddingX = extra * (Math.abs(m[0]) + Math.abs(m[2]));
-        const paddingY = extra * (Math.abs(m[1]) + Math.abs(m[3]));
+        const paddingX =
+          extra *
+          Math.max(
+            Math.abs(ctm[0]) + Math.abs(ctm[2]),
+            (Math.abs(m[0]) + Math.abs(m[2])) / scale
+          );
+        const paddingY =
+          extra *
+          Math.max(
+            Math.abs(ctm[1]) + Math.abs(ctm[3]),
+            (Math.abs(m[1]) + Math.abs(m[3])) / scale
+          );
         runBBox[0] -= paddingX;
         runBBox[1] -= paddingY;
         runBBox[2] += paddingX;
