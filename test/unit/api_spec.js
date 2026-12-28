@@ -2399,11 +2399,16 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
-    it("shows the attachments of a portfolio (issue 4282)", async function () {
-      for (const [entries, expected] of [
-        ["/Collection << /View /D >>", "UseAttachments"],
-        ["/Collection << /View /H >>", "UseNone"],
-        ["/Collection << /View /D >> /PageMode /UseThumbs", "UseThumbs"],
+    it("gets the page mode of a portfolio (issue 4282)", async function () {
+      // Our viewer shows the attachments.
+      for (const [entries, expected, viewerExpected] of [
+        ["/Collection << /View /D >>", "UseNone", "UseAttachments"],
+        ["/Collection << /View /H >>", "UseNone", "UseNone"],
+        [
+          "/Collection << /View /D >> /PageMode /UseThumbs",
+          "UseThumbs",
+          "UseThumbs",
+        ],
       ]) {
         const loadingTask = getDocument({
           data: assemblePdf([
@@ -2416,6 +2421,9 @@ describe("api", function () {
         expect(await pdfDoc.getPageMode())
           .withContext(entries)
           .toEqual(expected);
+        expect(await pdfDoc._getViewerPageMode())
+          .withContext(entries)
+          .toEqual(viewerExpected);
         await loadingTask.destroy();
       }
     });

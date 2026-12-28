@@ -875,6 +875,14 @@ class PDFDocumentProxy {
   }
 
   /**
+   * Same as `getPageMode`, but show the attachments of a portfolio.
+   * @private
+   */
+  _getViewerPageMode() {
+    return this._transport.getViewerPageMode();
+  }
+
+  /**
    * @returns {Promise<Map | null>} A promise that is resolved with a {Map}
    *   containing the viewer preferences, or `null` when no viewer preferences
    *   are present in the PDF file.
@@ -3292,6 +3300,10 @@ class WorkerTransport {
 
   getPageMode() {
     return this.messageHandler.sendWithPromise("GetPageMode", null);
+  }
+
+  getViewerPageMode() {
+    return this.messageHandler.sendWithPromise("GetViewerPageMode", null);
   }
 
   getViewerPreferences() {

@@ -425,6 +425,10 @@ class WorkerMessageHandler {
       return pdfManager.ensureCatalog("pageMode");
     });
 
+    handler.on("GetViewerPageMode", function () {
+      return pdfManager.ensureCatalog("viewerPageMode");
+    });
+
     handler.on("GetViewerPreferences", function () {
       return pdfManager.ensureCatalog("viewerPreferences");
     });

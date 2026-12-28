@@ -1001,11 +1001,7 @@ class Catalog {
 
   get pageMode() {
     const obj = this.#catDict.get("PageMode");
-    // The page of a portfolio only says that another reader is needed.
-    let pageMode =
-      this.collection && !isName(this.collection.get("View"), "H")
-        ? "UseAttachments"
-        : "UseNone"; // Default value.
+    let pageMode = "UseNone"; // Default value.
 
     if (obj instanceof Name) {
       switch (obj.name) {
@@ -1019,6 +1015,16 @@ class Catalog {
       }
     }
     return shadow(this, "pageMode", pageMode);
+  }
+
+  // The page of a portfolio only says that another reader is needed, hence our
+  // viewer shows its attachments.
+  get viewerPageMode() {
+    const showsPortfolio =
+      this.collection &&
+      !this.#catDict.has("PageMode") &&
+      !isName(this.collection.get("View"), "H");
+    return showsPortfolio ? "UseAttachments" : this.pageMode;
   }
 
   get viewerPreferences() {

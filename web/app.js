@@ -1861,7 +1861,7 @@ const PDFViewerApplication = {
     // fetch them early to avoid delaying initial rendering of the document.
     // Note: To avoid breaking initial rendering, ignore any errors.
     const pageLayoutPromise = pdfDocument.getPageLayout().catch(noopFn);
-    const pageModePromise = pdfDocument.getPageMode().catch(noopFn);
+    const pageModePromise = pdfDocument._getViewerPageMode().catch(noopFn);
     const openActionPromise = pdfDocument.getOpenAction().catch(noopFn);
 
     this.toolbar?.setPagesCount(pdfDocument.numPages, false);
