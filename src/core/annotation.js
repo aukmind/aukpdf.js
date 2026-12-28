@@ -1415,8 +1415,10 @@ class Annotation {
 
     const initialState = new EvalState();
     initialState.ctm = Util.transform(transform, matrix);
+    // A cancelled rendering can leave the streams half read.
+    this.reset();
     await evaluator.getOperatorList({
-      stream: appearance,
+      stream: this.#copyAppearance(appearance),
       task,
       resources,
       operatorList: opList,
@@ -1428,7 +1430,6 @@ class Annotation {
     if (optionalContent !== undefined) {
       opList.addOp(OPS.endMarkedContent, []);
     }
-    this.reset();
     return { opList, separateForm: false, separateCanvas: isUsingOwnCanvas };
   }
 
@@ -1444,9 +1445,8 @@ class Annotation {
     return false;
   }
 
-  // The appearance can be rendered while its text is extracted.
-  #getAppearanceForText() {
-    const { appearance } = this;
+  // The appearance can be rendered twice, or while its text is extracted.
+  #copyAppearance(appearance) {
     if (appearance.isAsync) {
       return appearance; // The evaluator reads a copy.
     }
@@ -1488,7 +1488,7 @@ class Annotation {
     });
 
     await evaluator.getTextContent({
-      stream: this.#getAppearanceForText(),
+      stream: this.#copyAppearance(this.appearance),
       task,
       resources,
       keepWhiteSpace: true,
@@ -1532,7 +1532,7 @@ class Annotation {
       lookupMatrix(dict.getArray("Matrix"), IDENTITY_MATRIX)
     );
     const xobjects = new Dict(dict.xref);
-    xobjects.set("Annot", this.#getAppearanceForText());
+    xobjects.set("Annot", this.#copyAppearance(this.appearance));
     const resources = new Dict(dict.xref);
     resources.set("XObject", xobjects);
     return {

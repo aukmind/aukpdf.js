@@ -8241,6 +8241,34 @@ describe("annotation", function () {
       }
     });
 
+    it("should draw an annotation twice at the same time", async function () {
+      const content = "0 0 1 1 re f";
+      const apDict = new Dict();
+      apDict.set("N", new StringStream(content, new Dict()));
+      const dict = new Dict();
+      dict.set("Subtype", Name.get("Ink"));
+      dict.set("Rect", [0, 0, 30, 30]);
+      dict.set("AP", apDict);
+      const { annotation } = await createWidget(dict);
+
+      const drawn = [];
+      const evaluator = {
+        async getOperatorList({ stream }) {
+          let str = "";
+          for (let c; (c = stream.getByte()) !== -1; await null) {
+            str += String.fromCharCode(c);
+          }
+          drawn.push(str);
+        },
+      };
+      await Promise.all(
+        [RenderingIntentFlag.DISPLAY, RenderingIntentFlag.PRINT].map(intent =>
+          annotation.getOperatorList(evaluator, null, intent, null)
+        )
+      );
+      expect(drawn).toEqual([content, content]);
+    });
+
     it("should read a null opacity", async function () {
       for (const [ca, opacity] of [
         [0, 0],
