@@ -443,9 +443,14 @@ class Catalog {
         items: [],
       };
 
-      const actions = collectActions(xref, outlineDict, /* eventType = */ {});
-      if (actions) {
-        outlineItem.actions = actions.get("Action");
+      const { actions, _actions } = collectActions(
+        xref,
+        outlineDict,
+        /* eventType = */ {}
+      );
+      if (actions || _actions) {
+        // Internal, only for the viewer.
+        outlineItem.actions = (_actions || actions).get("Action");
       }
 
       if (options.keepRawDict) {
@@ -1309,22 +1314,33 @@ class Catalog {
     return javaScript;
   }
 
-  get jsActions() {
+  get #allActions() {
     const javaScript = this.#collectJavaScript();
-    let actions = collectActions(
+    const result = collectActions(
       this.xref,
       this.#catDict,
       DocumentActionEventType
     );
 
     if (javaScript) {
-      actions ??= new Map();
+      result.actions ??= new Map();
 
       for (const [key, val] of javaScript) {
-        actions.getOrInsertComputed(key, makeArr).push(val);
+        result.actions.getOrInsertComputed(key, makeArr).push(val);
+        result._actions?.getOrInsertComputed(key, makeArr).push(val);
       }
     }
-    return shadow(this, "jsActions", actions);
+    return result;
+  }
+
+  get jsActions() {
+    return shadow(this, "jsActions", this.#allActions.actions);
+  }
+
+  // The JavaScript and the /Hide actions.
+  get scripts() {
+    const { actions, _actions } = this.#allActions;
+    return shadow(this, "scripts", _actions || actions);
   }
 
   async cleanup(manuallyTriggered = false) {

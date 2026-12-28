@@ -108,6 +108,50 @@ describe("Scripting", function () {
       return combos;
     }
 
+    it("should run the /Hide actions", async () => {
+      const ids = ["button", "total", "subtotal", "first", "second"];
+      const [button, total, subtotal, first, second] = ids.map(() => getId());
+      const hide = {
+        hidden: true,
+        ids: [total, second],
+        names: ["unknown", "tal"],
+      };
+      const actions = [
+        hide,
+        'getField("button").value = "hidden=" + getField("total").hidden',
+      ];
+      const text = { type: "text", value: "", hidden: false, actions: null };
+      sandbox.createSandbox({
+        appInfo: { language: "en-US", platform: "Linux x86_64" },
+        objects: {
+          button: [
+            {
+              ...text,
+              id: button,
+              name: "button",
+              _actions: { Action: actions },
+            },
+          ],
+          total: [{ ...text, id: total, name: "total" }],
+          subtotal: [{ ...text, id: subtotal, name: "subtotal" }],
+          shared: [
+            { ...text, id: first, name: "shared" },
+            { ...text, id: second, name: "shared" },
+          ],
+        },
+        calculationOrder: [],
+      });
+      send_queue.clear();
+      await sandbox.dispatchEventInSandbox({ id: button, name: "Action" });
+      expect(send_queue.get(total).hidden).toBeTrue();
+      expect(send_queue.get(button).value).toEqual("hidden=true");
+      // Only the wanted widget, and no other field with a similar name.
+      expect(send_queue.get(second)).toEqual({ id: second, hidden: true });
+      expect(send_queue.has(first)).toBeFalse();
+      expect(send_queue.has(subtotal)).toBeFalse();
+      send_queue.clear();
+    });
+
     it("should not accept custom values in a combo made editable", async () => {
       const [{ id }] = createCombos([false], {
         value: "US",

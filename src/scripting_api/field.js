@@ -151,7 +151,7 @@ class Field {
 
     // Each widget has its own actions and page.
     this.#widgetActions = [data, ...otherWidgets].map(w =>
-      createMap(w.actions)
+      createMap(w._actions || w.actions)
     );
     this.#widgetPages = [data, ...otherWidgets].map(w => w.page || 0);
     this.#appObjects = data.appObjects;

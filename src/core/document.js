@@ -982,12 +982,22 @@ class Page {
   }
 
   get jsActions() {
-    const actions = collectActions(
+    const { actions } = collectActions(
       this.xref,
       this.pageDict,
       PageActionEventType
     );
     return shadow(this, "jsActions", actions);
+  }
+
+  // The JavaScript and the /Hide actions.
+  get scripts() {
+    const { actions, _actions } = collectActions(
+      this.xref,
+      this.pageDict,
+      PageActionEventType
+    );
+    return shadow(this, "scripts", _actions || actions);
   }
 
   async collectAnnotationsByType(
@@ -2044,8 +2054,12 @@ class PDFDocument {
         .then(annotation => {
           const fieldObject = annotation?.getFieldObject();
           const submitName = field.get("TM");
+          // The next two properties are internal, only for the sandbox.
           if (fieldObject && typeof submitName === "string") {
             fieldObject.submitName = stringToPDFString(submitName);
+          }
+          if (fieldObject && annotation.data._actions) {
+            fieldObject._actions = annotation.data._actions;
           }
           return fieldObject;
         })
@@ -2430,6 +2444,23 @@ class PDFDocument {
     });
 
     return shadow(this, "hasJSActions", promise);
+  }
+
+  // Whether something can change the fields: JavaScript or a /Hide action.
+  get hasScripts() {
+    const promise = Promise.all([
+      this.hasJSActions,
+      this.pdfManager.ensureCatalog("scripts"),
+      this.pdfManager.ensureDoc("fieldObjects"),
+    ]).then(
+      ([hasJSActions, catalogScripts, fieldObjects]) =>
+        hasJSActions ||
+        !!catalogScripts ||
+        !!fieldObjects?.allFields
+          ?.values()
+          .some(fieldObj => fieldObj.some(obj => obj._actions))
+    );
+    return shadow(this, "hasScripts", promise);
   }
 
   get calculationOrderIds() {

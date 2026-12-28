@@ -26,11 +26,11 @@ function createMap(val) {
 }
 
 function getFieldType(actions) {
-  let format = actions.get("Format");
-  if (!format) {
-    return FieldType.none;
+  let format = actions.get("Format")?.[0];
+  if (typeof format !== "string") {
+    return FieldType.none; // E.g. a /Hide action.
   }
-  format = format[0].trim();
+  format = format.trim();
 
   if (format.startsWith("AFNumber_")) {
     return FieldType.number;

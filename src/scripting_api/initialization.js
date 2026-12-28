@@ -77,7 +77,9 @@ function initSandbox(params) {
 
   // Keep the original eval in case a script replaces it.
   // eslint-disable-next-line no-eval
-  const globalEval = globalThis.eval.bind(globalThis);
+  const nativeEval = globalThis.eval.bind(globalThis);
+  const globalEval = action =>
+    typeof action === "string" ? nativeEval(action) : runHideAction(action);
   const send = data => externalCall("send", [data]);
   const { data } = params;
   // Map widget and container IDs to fields.
@@ -86,6 +88,25 @@ function initSandbox(params) {
     userActivation: false,
     disablePrinting: false,
     disableSaving: false,
+  };
+
+  const fields = new Map();
+  // Widgets sharing their field with others.
+  const sharedWidgets = new Set();
+  const runHideAction = ({ hidden, ids, names }) => {
+    for (const id of ids) {
+      if (sharedWidgets.has(id)) {
+        send({ id, hidden });
+      } else if (appObjects[id]) {
+        appObjects[id].hidden = hidden;
+      }
+    }
+    for (const name of names) {
+      const field = fields.get(name);
+      if (field) {
+        field.hidden = hidden;
+      }
+    }
   };
 
   let eventDispatcher = null;
@@ -143,6 +164,12 @@ function initSandbox(params) {
 
     const field = exposeObject(new Field(obj, annotations.slice(1)));
     DocInternals.addField(doc, name, field);
+    fields.set(name, field);
+    if (annotations.length > 1) {
+      for (const { id } of annotations) {
+        sharedWidgets.add(id);
+      }
+    }
     for (const object of objs) {
       appObjects[object.id] = field;
     }

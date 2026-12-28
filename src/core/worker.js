@@ -463,6 +463,15 @@ class WorkerMessageHandler {
       return pdfManager.ensureCatalog("jsActions");
     });
 
+    handler.on("GetDocScripts", function () {
+      return pdfManager.ensureCatalog("scripts");
+    });
+
+    handler.on("GetPageScripts", async function ({ pageIndex }) {
+      const page = await pdfManager.getPage(pageIndex);
+      return pdfManager.ensure(page, "scripts");
+    });
+
     handler.on("GetPageJSActions", async function ({ pageIndex }) {
       const page = await pdfManager.getPage(pageIndex);
       return pdfManager.ensure(page, "jsActions");

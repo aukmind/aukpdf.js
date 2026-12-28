@@ -721,6 +721,11 @@ class AnnotationElement {
     });
   }
 
+  // The scripts and the /Hide actions.
+  get _actions() {
+    return this.data._actions || this.data.actions;
+  }
+
   /**
    * Dispatch in the sandbox an event triggered by a DOM event.
    * @param {object} detail
@@ -1212,7 +1217,7 @@ class LinkAnnotationElement extends AnnotationElement {
     const hasJSAction =
       this.enableScripting &&
       (this.hasJSActions || this.#isLink) &&
-      JS_EVENTS.keys().some(name => data.actions?.has(name));
+      JS_EVENTS.keys().some(name => this._actions?.has(name));
     if (isBound) {
       if (hasJSAction) {
         this.#bindJSEvents(link, data, /* skipClick = */ true);
@@ -1371,7 +1376,8 @@ class LinkAnnotationElement extends AnnotationElement {
     this.#setInternalLink();
   }
 
-  #bindJSEvents(link, { actions, id }, skipClick = false) {
+  #bindJSEvents(link, { id }, skipClick = false) {
+    const actions = this._actions;
     for (const name of actions.keys()) {
       const jsName = JS_EVENTS.get(name);
       if (!jsName || (skipClick && name === "Action")) {
@@ -1393,14 +1399,13 @@ class LinkAnnotationElement extends AnnotationElement {
    * @private
    * @param {object} link
    * @param {object} data
-   * @param {Map<string, Array<string>>} data.actions
    * @param {string} data.id
    * @param {string} [data.overlaidText]
    * @memberof LinkAnnotationElement
    */
-  _bindJSAction(link, { actions, id, overlaidText }) {
+  _bindJSAction(link, { id, overlaidText }) {
     link.href = this.linkService.getAnchorUrl("");
-    this.#bindJSEvents(link, { actions, id });
+    this.#bindJSEvents(link, { id });
     if (overlaidText) {
       link.title = overlaidText;
     }
@@ -1628,7 +1633,7 @@ class WidgetAnnotationElement extends AnnotationElement {
   }
 
   _setEventListeners(element, elementData, names, getter) {
-    const { actions } = this.data;
+    const actions = this._actions;
 
     for (const [baseName, eventName] of names) {
       if (eventName === "Action" || actions?.has(eventName)) {
@@ -1929,7 +1934,7 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
           // Equal labels can have different export values.
           elementData.lastCommittedValue = this._toStorageValue(target.value);
           elementData.commitKey = 1;
-          if (!this.data.actions?.has("Focus")) {
+          if (!this._actions?.has("Focus")) {
             elementData.focused = true;
           }
         });
@@ -2066,7 +2071,7 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
           if (!elementData.focused || !event.relatedTarget) {
             return;
           }
-          if (!this.data.actions?.has("Blur")) {
+          if (!this._actions?.has("Blur")) {
             elementData.focused = false;
           }
           const { target } = event;
@@ -2115,7 +2120,7 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
           _blurListener(event);
         });
 
-        if (this.data.actions?.has("Keystroke")) {
+        if (this._actions?.has("Keystroke")) {
           element.addEventListener("beforeinput", event => {
             elementData.lastCommittedValue = null;
             const { data, target } = event;

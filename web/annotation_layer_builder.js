@@ -162,7 +162,8 @@ class AnnotationLayerBuilder {
     const hasJSActions =
       docHasJSActions ||
       annotations.some(
-        ({ actions, fieldType }) => actions || (fieldType && !fieldObjects)
+        ({ actions, _actions, fieldType }) =>
+          actions || _actions || (fieldType && !fieldObjects)
       );
     if (hasJSActions && !docHasJSActions && this.enableScripting) {
       this._eventBus?.dispatch("scriptingneeded", { source: this });

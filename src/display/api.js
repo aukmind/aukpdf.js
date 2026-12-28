@@ -932,6 +932,14 @@ class PDFDocumentProxy {
   }
 
   /**
+   * Same as `getJSActions`, but with the /Hide actions.
+   * @private
+   */
+  _getScripts() {
+    return this._transport.getDocScripts();
+  }
+
+  /**
    * @typedef {object} OutlineNode
    * @property {string} title
    * @property {boolean} bold
@@ -1565,6 +1573,14 @@ class PDFPageProxy {
    */
   getJSActions() {
     return this._transport.getPageJSActions(this._pageIndex);
+  }
+
+  /**
+   * Same as `getJSActions`, but with the /Hide actions.
+   * @private
+   */
+  _getScripts() {
+    return this._transport.getPageScripts(this._pageIndex);
   }
 
   /**
@@ -3333,6 +3349,16 @@ class WorkerTransport {
 
   getDocJSActions() {
     return this.#cacheSimpleMethod("GetDocJSActions");
+  }
+
+  getDocScripts() {
+    return this.#cacheSimpleMethod("GetDocScripts");
+  }
+
+  getPageScripts(pageIndex) {
+    return this.messageHandler.sendWithPromise("GetPageScripts", {
+      pageIndex: this.pagesMapper.getPageId(pageIndex + 1) - 1,
+    });
   }
 
   getPageJSActions(pageIndex) {

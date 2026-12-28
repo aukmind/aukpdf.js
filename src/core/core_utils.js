@@ -460,33 +460,35 @@ function getFieldName(dict) {
 }
 
 /**
- * Convert a /Hide action into a script, in order to run it in sequence with the
- * JavaScript actions of the same event.
+ * Convert a /Hide action into an object which the sandbox runs in sequence with
+ * the JavaScript actions of the same event.
  */
-function getHideScript(action, xref) {
-  const targets = action.get("T");
-  const names = [];
-  for (const rawTarget of Array.isArray(targets) ? targets : [targets]) {
-    const target = xref.fetchIfRef(rawTarget);
-    if (typeof target === "string") {
-      names.push(stringToPDFString(target));
-    } else if (
-      target instanceof Dict &&
-      getInheritableProperty({ dict: target, key: "FT" })
-    ) {
-      names.push(getFieldName(target));
-    } else {
-      warn("Hide action: only the form fields are supported.");
+function parseHideAction(action, xref) {
+  const ids = [],
+    names = [];
+  const targets = [action.getRaw("T")];
+  for (const target of targets) {
+    try {
+      const obj = xref.fetchIfRef(target);
+      if (Array.isArray(obj) && targets.length === 1) {
+        targets.push(...obj);
+      } else if (typeof obj === "string") {
+        names.push(stringToPDFString(obj));
+      } else if (target instanceof Ref && obj instanceof Dict) {
+        ids.push(target.toString());
+      } else {
+        warn("Hide action: unsupported target.");
+      }
+    } catch (ex) {
+      if (ex instanceof MissingDataException) {
+        throw ex;
+      }
+      warn(`Hide action: ignoring a broken target: "${ex}".`);
     }
   }
-  if (names.length === 0) {
-    return null;
-  }
-  return (
-    `for (const name of ${JSON.stringify(names)}) { ` +
-    "const field = this.getField(name); " +
-    `if (field) { field.hidden = ${action.get("H") !== false}; } }`
-  );
+  return ids.length || names.length
+    ? { hidden: action.get("H") !== false, ids, names }
+    : null;
 }
 
 function _collectJS(entry, xref, list, parents) {
@@ -510,9 +512,9 @@ function _collectJS(entry, xref, list, parents) {
     }
   } else if (entry instanceof Dict) {
     if (isName(entry.get("S"), "Hide")) {
-      const script = getHideScript(entry, xref);
-      if (script) {
-        list.push(script);
+      const hideAction = parseHideAction(entry, xref);
+      if (hideAction) {
+        list.push(hideAction);
       }
     } else if (isName(entry.get("S"), "JavaScript")) {
       const js = entry.get("JS");
@@ -546,6 +548,10 @@ function _collectAction(dict, name, xref, actions) {
   }
 }
 
+/**
+ * @returns {object} The JavaScript `actions`, or null without any. With /Hide
+ *   actions, the internal `_actions` has those too, in the order to run them.
+ */
 function collectActions(xref, dict, eventType) {
   const actions = new Map();
   const additionalActionsDicts = getInheritableProperty({
@@ -576,7 +582,20 @@ function collectActions(xref, dict, eventType) {
   if (dict.has("A")) {
     _collectAction(dict.get("A"), "Action", xref, actions);
   }
-  return actions.size ? actions : null;
+
+  const jsActions = new Map();
+  let hasHide = false;
+  for (const [name, list] of actions) {
+    const scripts = list.filter(action => typeof action === "string");
+    hasHide ||= scripts.length < list.length;
+    if (scripts.length) {
+      jsActions.set(name, scripts);
+    }
+  }
+  return {
+    actions: jsActions.size ? jsActions : null,
+    ...(hasHide && { _actions: actions }),
+  };
 }
 
 const XMLEntities = {

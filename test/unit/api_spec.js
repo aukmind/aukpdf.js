@@ -2737,6 +2737,64 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    it("keeps the /Hide actions out of the public actions", async function () {
+      const loadingTask = getDocument({
+        data: buildSinglePagePdf(
+          "/MediaBox [0 0 100 100] /Annots [4 0 R 5 0 R] " +
+            "/AA << /O << /S /Hide /T (text) >> >>",
+          [
+            "<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 65536 /T (button) " +
+              "/Rect [10 10 40 30] /A << /S /Hide /T [(text) 5 0 R 9 0 R null] >> >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (text) " +
+              "/Rect [50 10 80 30] >>",
+          ],
+          "/AcroForm << /Fields [4 0 R 5 0 R] >> " +
+            "/AA << /WP << /S /Hide /H false /T (text) >> >>"
+        ),
+      });
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+
+      expect(await pdfDoc.hasJSActions()).toBeFalse();
+      expect(await pdfDoc.getJSActions()).toBeNull();
+      expect(await pdfPage.getJSActions()).toBeNull();
+      const [button] = await pdfPage.getAnnotations();
+      const [field] = (await pdfDoc.getFieldObjects()).get("button");
+      expect(button.actions).toBeNull();
+      expect(field.actions).toBeNull();
+
+      const hideAction = { hidden: true, ids: ["5R"], names: ["text"] };
+      const actions = new Map([["Action", [hideAction]]]);
+      expect(button._actions).toEqual(actions);
+      expect(field._actions).toEqual(actions);
+      expect(await pdfPage._getScripts()).toEqual(
+        new Map([["PageOpen", [{ ...hideAction, ids: [] }]]])
+      );
+      expect(await pdfDoc._getScripts()).toEqual(
+        new Map([["WillPrint", [{ hidden: false, ids: [], names: ["text"] }]]])
+      );
+
+      await loadingTask.destroy();
+    });
+
+    it("keeps a button whose /Hide action has a broken target", async function () {
+      // The entry of object 5 points into another object.
+      const data = bytesToString(
+        buildSinglePagePdf("/MediaBox [0 0 100 100] /Annots [4 0 R]", [
+          "<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 65536 /T (button) " +
+            "/Rect [10 10 40 30] /A << /S /Hide /T 5 0 R >> >>",
+          "(text)",
+        ])
+      ).replace("5 0 obj", "6 0 obj");
+      const loadingTask = getDocument({ data: stringToBytes(data) });
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+      expect((await pdfPage.getAnnotations()).map(({ id }) => id)).toEqual([
+        "4R",
+      ]);
+      await loadingTask.destroy();
+    });
+
     it("gets non-existent fieldObjects", async function () {
       const fieldObjects = await pdfDocument.getFieldObjects();
       expect(fieldObjects).toBeNull();

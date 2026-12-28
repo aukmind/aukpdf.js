@@ -899,7 +899,10 @@ class Annotation {
         }
       }
 
-      this.data.actions = collectActions(xref, dict, AnnotationActionEventType);
+      Object.assign(
+        this.data,
+        collectActions(xref, dict, AnnotationActionEventType)
+      );
       this.data.fieldName = getFieldName(dict);
       this.data.pageIndex = params.pageIndex;
     }
@@ -2069,7 +2072,10 @@ class WidgetAnnotation extends Annotation {
     }
 
     if (data.actions === undefined) {
-      data.actions = collectActions(xref, dict, AnnotationActionEventType);
+      Object.assign(
+        data,
+        collectActions(xref, dict, AnnotationActionEventType)
+      );
     }
 
     const fieldType = getInheritableProperty({ dict, key: "FT" });
@@ -3250,8 +3256,10 @@ class TextWidgetAnnotation extends WidgetAnnotation {
       actionsToVisit.push(...aKeystroke);
     }
     if (canUseHTMLDateTime) {
-      actions.delete("Keystroke");
-      actions.set("Format", actionsToVisit);
+      for (const map of [actions, this.data._actions]) {
+        map?.delete("Keystroke");
+        map?.set("Format", actionsToVisit);
+      }
     }
 
     for (const formatAction of actionsToVisit) {
@@ -3835,7 +3843,7 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
       !data.hidden &&
       !!appearance &&
       evaluator.hasBlendModes(appearance.dict.get("Resources"), new RefSet()) &&
-      !(await this.#pdfManager.ensureDoc("hasJSActions"))
+      !(await this.#pdfManager.ensureDoc("hasScripts"))
     );
   }
 
@@ -5010,9 +5018,16 @@ class LinkAnnotation extends Annotation {
       docAttachments: annotationGlobals.attachments,
     });
 
-    const actions = collectActions(xref, dict, AnnotationActionEventType);
+    const { actions, _actions } = collectActions(
+      xref,
+      dict,
+      AnnotationActionEventType
+    );
     if (actions) {
       this.data.actions = actions;
+    }
+    if (_actions) {
+      this.data._actions = _actions;
     }
   }
 

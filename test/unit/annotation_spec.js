@@ -5033,9 +5033,9 @@ describe("annotation", function () {
       buttonWidgetDict.set("F", AnnotationFlag.PRINT);
 
       // A script can hide it.
-      pdfManagerMock.pdfDocument.hasJSActions = true;
+      pdfManagerMock.pdfDocument.hasScripts = true;
       expect(await hasSeparateCanvas()).toBeTrue();
-      delete pdfManagerMock.pdfDocument.hasJSActions;
+      delete pdfManagerMock.pdfDocument.hasScripts;
 
       graphicState.setIfName("BM", "Normal");
       expect(await hasSeparateCanvas()).toBeTrue();

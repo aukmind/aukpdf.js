@@ -169,7 +169,7 @@ class PDFScriptingManager {
     const [objects, calculationOrder, docActions] = await Promise.all([
       pdfDocument.getFieldObjects(),
       pdfDocument.getCalculationOrderIds(),
-      pdfDocument.getJSActions(),
+      pdfDocument._getScripts(),
     ]);
 
     if (pdfDocument !== this.#pdfDocument) {
@@ -715,7 +715,7 @@ class PDFScriptingManager {
     const actionsPromise = (async () => {
       // Avoid sending, and thus serializing, the `actions` data more than once.
       const actions = await (!visitedPages.has(pageNumber)
-        ? pageView.pdfPage?.getJSActions()
+        ? pageView.pdfPage?._getScripts()
         : null);
       if (pdfDocument !== this.#pdfDocument) {
         return; // The document was closed while the actions resolved.
