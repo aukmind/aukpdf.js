@@ -229,15 +229,6 @@ function createComb({ border, comb }, maxChars, input) {
   return container;
 }
 
-function parseDate(str) {
-  if (!str) {
-    return null;
-  }
-  const date = new Date(str);
-  // It can be a text which has already been formatted.
-  return isNaN(date) ? str : date;
-}
-
 // A SVG shape can't be filled with a CSS gradient, but the svg element can.
 function moveGradientToSvg(shapeStyle, svgStyle, borderRadius) {
   if (shapeStyle.fill.includes("gradient(")) {
@@ -245,6 +236,16 @@ function moveGradientToSvg(shapeStyle, svgStyle, borderRadius) {
     svgStyle.borderRadius = borderRadius;
     shapeStyle.fill = "transparent";
   }
+}
+
+function formatNumber(str) {
+  str = str.trim().replace(/\.0*$/, "");
+  if (/^(?:0|-?[1-9]\d*)(?:\.\d*[1-9])?$/.test(str)) {
+    // Don't parse it, a long number would lose some digits.
+    return str;
+  }
+  const number = parseFloat(str);
+  return isNaN(number) ? "" : number.toString();
 }
 
 function* getContainedChildren(node) {
@@ -1613,8 +1614,8 @@ class CheckButton extends XFAObject {
         field.items.children[0][$toHTML]().html) ||
       [];
     const exportedValue = {
-      on: (items[0] ?? "on").toString(),
-      off: (items[1] ?? "off").toString(),
+      on: items[0] ?? "on",
+      off: items[1] ?? "off",
     };
 
     const value = field.value?.[$text]() || "off";
@@ -1716,16 +1717,17 @@ class ChoiceList extends XFAObject {
 
       let selected = false;
       const value = field.value?.[$text]() || "";
+      const choices = this.open === "multiSelect" ? value.split("\n") : [value];
       for (let i = 0, ii = displayed.length; i < ii; i++) {
         const option = {
           name: "option",
           attributes: {
-            value: values[i] || displayed[i],
+            value: values[i] ?? displayed[i],
             style: optionStyle,
           },
           value: displayed[i],
         };
-        if (values[i] === value) {
+        if (choices.includes(values[i])) {
           option.attributes.selected = selected = true;
         }
         children.push(option);
@@ -1737,8 +1739,9 @@ class ChoiceList extends XFAObject {
           attributes: {
             hidden: true,
             selected: true,
+            value: value || undefined,
           },
-          value: " ",
+          value: value || " ",
         });
       }
     }
@@ -1923,7 +1926,7 @@ class Corner extends XFAObject {
   }
 }
 
-class DateElement extends ContentObject {
+class DateElement extends StringObject {
   constructor(attributes) {
     super(TEMPLATE_NS_ID, "date");
     this.id = attributes.id || "";
@@ -1932,16 +1935,12 @@ class DateElement extends ContentObject {
     this.usehref = attributes.usehref || "";
   }
 
-  [$finalize]() {
-    this[$content] = parseDate(this[$content].trim());
-  }
-
   [$toHTML](availableSpace) {
-    return valueToHtml(this[$content] ? this[$content].toString() : "");
+    return valueToHtml(this[$content]);
   }
 }
 
-class DateTime extends ContentObject {
+class DateTime extends StringObject {
   constructor(attributes) {
     super(TEMPLATE_NS_ID, "dateTime");
     this.id = attributes.id || "";
@@ -1950,12 +1949,8 @@ class DateTime extends ContentObject {
     this.usehref = attributes.usehref || "";
   }
 
-  [$finalize]() {
-    this[$content] = parseDate(this[$content].trim());
-  }
-
   [$toHTML](availableSpace) {
-    return valueToHtml(this[$content] ? this[$content].toString() : "");
+    return valueToHtml(this[$content]);
   }
 }
 
@@ -3268,8 +3263,7 @@ class Field extends XFAObject {
 
         if (value) {
           if (this.ui.numericEdit) {
-            value = parseFloat(value);
-            value = isNaN(value) ? "" : value.toString();
+            value = formatNumber(value);
           }
 
           if (ui.children[0].name === "textarea") {
@@ -3877,7 +3871,7 @@ class Items extends XFAObject {
   [$toHTML]() {
     const output = [];
     for (const child of this[$getChildren]()) {
-      output.push(child[$text]());
+      output.push(child[$text]()?.toString());
     }
     return HTMLResult.success(output);
   }
@@ -6162,13 +6156,8 @@ class Time extends StringObject {
     this.usehref = attributes.usehref || "";
   }
 
-  [$finalize]() {
-    // TODO: need to handle the string as a time and not as a date.
-    this[$content] = parseDate(this[$content].trim());
-  }
-
   [$toHTML](availableSpace) {
-    return valueToHtml(this[$content] ? this[$content].toString() : "");
+    return valueToHtml(this[$content]);
   }
 }
 
@@ -6384,7 +6373,7 @@ class Value extends XFAObject {
       }
       const obj = this[name];
       if (obj instanceof XFAObject) {
-        return (obj[$content] || "").toString().trim();
+        return (obj[$content] ?? "").toString().trim();
       }
     }
     return null;

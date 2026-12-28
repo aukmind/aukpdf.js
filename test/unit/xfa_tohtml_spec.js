@@ -1762,6 +1762,94 @@ describe("XFAFactory", function () {
     expect([xfaOn, xfaOff]).toEqual(["on", "off"]);
   });
 
+  it("should show the value of a choice list", async () => {
+    const getOptions = async (attributes, items, value) => {
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a")}</pageSet>
+        <field w="100pt" h="10pt">
+          <ui><choiceList ${attributes}/></ui>
+          <value>${value}</value>
+          ${items}
+        </field>`);
+      const pages = await factory._createPagesHelper();
+      return searchHtmlNode(pages, "name", "select").children.map(
+        ({ attributes: { selected, value: saved }, value: displayed }) =>
+          `${selected ? "*" : ""}${displayed}=${saved}`
+      );
+    };
+    const texts = "<items><text>A</text><text>B</text><text>C</text></items>";
+
+    expect(
+      await getOptions(
+        "",
+        `<items><text>No</text><text>Yes</text><text>?</text></items>
+        <items save="1"><integer>0</integer><integer>1</integer><text/></items>`,
+        "<text>0</text>"
+      )
+    ).toEqual(["*No=0", "Yes=1", "?="]);
+    expect(
+      await getOptions('open="multiSelect"', texts, "<text>A\nC</text>")
+    ).toEqual(["*A=A", "B=B", "*C=C"]);
+    expect(
+      await getOptions('textEntry="1"', texts, "<text>Other</text>")
+    ).toEqual(["*Other=Other", "A=A", "B=B", "C=C"]);
+    expect(await getOptions("", texts, "<text/>")).toEqual([
+      "* =undefined",
+      "A=A",
+      "B=B",
+      "C=C",
+    ]);
+  });
+
+  it("should not take a zero for an empty value", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <field w="10pt" h="10pt">
+        <ui><checkButton/></ui>
+        <value><integer>0</integer></value>
+        <items><integer>0</integer><integer>1</integer></items>
+      </field>
+      <draw><value><integer>0</integer></value></draw>`);
+
+    const pages = await factory._createPagesHelper();
+    expect(
+      searchHtmlNode(pages, "name", "input").attributes.checked
+    ).toBeTrue();
+    const draw = searchHtmlNode(pages, "class", "xfaDraw,xfaWrapped", true);
+    expect(draw).not.toBeNull();
+    const wrappers = [0, 1].map(nth =>
+      searchHtmlNode(pages, "class", "xfaWrapper", true, [nth + 1])
+    );
+    expect(wrappers[1].attributes.style.height).not.toEqual("0px");
+  });
+
+  it("should keep the digits of the long numbers", async () => {
+    for (const [value, expected] of Object.entries({
+      "12345678901234567890": "12345678901234567890",
+      "12345678901234567890.00": "12345678901234567890",
+      "0.1234567890123456789": "0.1234567890123456789",
+      "-0012.500": "-12.5",
+      "5.00000000": "5",
+      "+100": "100",
+      ".5": "0.5",
+      "-0.0": "0",
+      "1e3": "1000",
+      "12 EUR": "12",
+      foo: "",
+    })) {
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a")}</pageSet>
+        <field w="100pt" h="10pt">
+          <ui><numericEdit/></ui>
+          <value><text>${value}</text></value>
+        </field>`);
+      const pages = await factory._createPagesHelper();
+      expect(searchHtmlNode(pages, "name", "input").attributes.value)
+        .withContext(value)
+        .toEqual(expected);
+    }
+  });
+
   it("should keep the blank lines of a value", async () => {
     const factory = createFactory(
       `<pageSet>${createPageArea("a")}</pageSet>
@@ -1775,16 +1863,20 @@ describe("XFAFactory", function () {
     expect(attributes.textContent).toEqual("a\n\nb");
   });
 
-  it("should show a date which has already been formatted", async () => {
+  it("should show the dates and the times as they are written", async () => {
     const factory = createFactory(`
       <pageSet>${createPageArea("a")}</pageSet>
-      <draw w="100pt" h="10pt">
-        <value><date>1. April 2025 - 11:47</date></value>
-      </draw>`);
-    const pages = await factory._createPagesHelper();
-    expect(
-      searchHtmlNode(pages, "value", "1. April 2025 - 11:47")
-    ).not.toBeNull();
+      ${[
+        "<date>2026-01-02</date>",
+        "<date>1. April 2025 - 11:47</date>",
+        "<dateTime> 2026-01-02T10:30:00 </dateTime>",
+        "<time>103000</time>",
+      ]
+        .map(value => `<draw w="100pt" h="10pt"><value>${value}</value></draw>`)
+        .join("")}`);
+    expect(await getLayout(factory)).toEqual([
+      "a{2026-01-02 1. April 2025 - 11:47 2026-01-02T10:30:00 103000}",
+    ]);
   });
 
   it("should show the rich text of the data made of div elements", async () => {
