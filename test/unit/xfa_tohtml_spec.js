@@ -1433,6 +1433,39 @@ describe("XFAFactory", function () {
     expect(await getLayout(factory)).toEqual(["a{foo end}"]);
   });
 
+  it("should ignore the font sizes and line heights without a length", async () => {
+    const getStyle = async css => {
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a")}</pageSet>
+        <draw w="50pt" h="20pt">
+          <value>
+            <exData contentType="text/html">
+              <body xmlns="http://www.w3.org/1999/xhtml">
+                <p style="${css}">foo</p>
+              </body>
+            </exData>
+          </value>
+        </draw>`);
+      const pages = await factory._createPagesHelper();
+      return searchHtmlNode(pages, "name", "p").attributes.style;
+    };
+
+    for (const css of [
+      "line-height:normal",
+      "line-height:1.5",
+      "font-size:80%",
+      "font-size:small",
+    ]) {
+      const { lineHeight, fontSize } = await getStyle(css);
+      expect([lineHeight, fontSize])
+        .withContext(css)
+        .toEqual([undefined, undefined]);
+    }
+    const style = await getStyle("line-height:12pt;font-size:10pt");
+    expect(style.lineHeight).toEqual("12px");
+    expect(style.fontSize).toContain("9.90px");
+  });
+
   it("should show the fields embedded in a rich text", async () => {
     const factory = createFactory(
       `<pageSet>${createPageArea("a")}</pageSet>

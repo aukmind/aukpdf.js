@@ -200,6 +200,11 @@ function checkStyle(node) {
       if (key === "font-family") {
         node[$globalData].usedTypefaces.add(value);
       }
+      if (key === "font-size" || key === "line-height") {
+        // Skip the keywords, the percentages and the line height factors.
+        const unit = /^[+-]?[\d.]+\s*(pt|cm|mm|in|px|$)/i.exec(value)?.[1];
+        return !!unit || (unit === "" && key === "font-size");
+      }
       return VALID_STYLES.has(key);
     })
     .map(kv => kv.join(":"))
