@@ -52,10 +52,9 @@ async function fetchData(url, type = "text") {
     request.open("GET", url, /* async = */ true);
     request.responseType = type === "bytes" ? "arraybuffer" : type;
 
-    request.onreadystatechange = () => {
-      if (request.readyState !== XMLHttpRequest.DONE) {
-        return;
-      }
+    // Firefox has an empty `ArrayBuffer` as the response of a failed request.
+    request.onerror = () => reject(new Error(request.statusText));
+    request.onload = () => {
       // A `file:` request has the status 0, whether it succeeds or not.
       if (
         request.status === 200 ||
