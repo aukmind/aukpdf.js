@@ -644,6 +644,28 @@ describe("evaluator", function () {
       expect(font1.loadedName).not.toEqual(font2.loadedName);
     });
 
+    it("should not use the fallback font of another document", async function () {
+      const load = (evaluator, font) =>
+        evaluator.loadFont("Missing", font, Dict.empty);
+      const createEvaluator = docId => {
+        const idFactory = Object.create(createIdFactory(/* pageIndex = */ 0));
+        idFactory.getDocId = () => docId;
+        return createFontEvaluator({ idFactory }).clone({ ignoreErrors: true });
+      };
+      await load(createEvaluator("g_d1"), null);
+
+      const evaluator = createEvaluator("g_d2");
+      const inlineFont = await load(
+        evaluator,
+        makeDict({
+          Subtype: Name.get("Type1"),
+          BaseFont: Name.get("Courier"),
+        })
+      );
+      const fallback = await load(evaluator, null);
+      expect(fallback.dict).not.toBe(inlineFont.dict);
+    });
+
     it("should not alias fonts with different default metrics", function () {
       const evaluator = createFontEvaluator();
       const descriptor = makeDict({ Type: Name.get("FontDescriptor") });

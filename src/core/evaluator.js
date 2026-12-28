@@ -1456,6 +1456,8 @@ class PartialEvaluator {
       fontID?.startsWith("f"),
       'The "fontID" must be (correctly) defined.'
     );
+    // Keep names local: fallback loads share a dictionary.
+    const loadedName = `${this.idFactory.getDocId()}_${fontID}`;
 
     // Workaround for bad PDF generators that reference fonts incorrectly,
     // where `fontRef` is a `Dict` rather than a `Ref` (fixes bug946506.pdf).
@@ -1475,12 +1477,10 @@ class PartialEvaluator {
     if (fontRefIsRef) {
       this.fontCache.put(fontRef, promise);
     } else {
-      font.cacheKey = `cacheKey_${fontID}`;
+      // The fallback dictionary is shared by all documents.
+      font.cacheKey = `cacheKey_${loadedName}`;
       this.fontCache.put(font.cacheKey, promise);
     }
-
-    // Keep names local: fallback loads share a dictionary.
-    const loadedName = `${this.idFactory.getDocId()}_${fontID}`;
 
     this.translateFont(preEvaluatedFont, loadedName)
       .then(async translatedFont => {
