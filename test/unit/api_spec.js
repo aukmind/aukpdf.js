@@ -14641,6 +14641,20 @@ small scripts as well as for`);
     });
 
     describe("Named destinations", function () {
+      it("renames the destination of an inline annotation", async function () {
+        const data = await extract(
+          buildSinglePagePdf(
+            "/MediaBox [0 0 100 100] /Annots [<< /Type /Annot " +
+              "/Subtype /Link /Rect [0 0 20 10] /Dest (c1) >>]",
+            [],
+            "/Names << /Dests << /Names [(c1) [3 0 R /Fit]] >> >>"
+          ),
+          [{ document: null }, { document: null }]
+        );
+        expect((await getAnnotationsOf(data, 1))[0].dest).toEqual("c1");
+        expect((await getAnnotationsOf(data, 2))[0].dest).toEqual("c1_p2");
+      });
+
       it("preserves name destinations and remote actions", async function () {
         const objects = [
           "1 0 obj\n<< /Type /Catalog /Pages 2 0 R " +
@@ -15422,6 +15436,16 @@ small scripts as well as for`);
     });
 
     describe("Extract pages and reorganize them", function () {
+      it("ignores the invalid entries of Annots", async function () {
+        const data = await extract(
+          buildSinglePagePdf(
+            "/MediaBox [0 0 100 100] /Annots [99 0 R null 4 0 R]",
+            ["<< /Type /Annot /Subtype /Text /Rect [0 0 20 10] >>"]
+          )
+        );
+        expect((await getAnnotationsOf(data)).length).toEqual(1);
+      });
+
       it("doesn't keep anything from the removed pages", async function () {
         const widget = "/Type /Annot /Subtype /Widget /Rect [0 0 20 10]";
         const pdfData = buildPdf([

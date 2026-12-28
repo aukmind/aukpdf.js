@@ -1385,14 +1385,19 @@ class PDFEditor {
     for (const annotationRef of annotations) {
       const newAnnotationIndex = newIndex++;
       promises.push(
-        xref.fetchIfRefAsync(annotationRef).then(async annotationDict => {
+        xref.fetchIfRefAsync(annotationRef).then(annotationDict => {
+          if (!(annotationDict instanceof Dict)) {
+            return;
+          }
           if (!isName(annotationDict.get("Subtype"), "Link")) {
             if (isName(annotationDict.get("Subtype"), "Widget")) {
               hasSignatureAnnotations ||= isSignatureField(annotationDict);
               const parentRef = annotationDict.getRaw("Parent") || null;
               // The parent will be omitted from the annotation clone to avoid
               // visiting it, then restored by #mergeAcroForms.
-              fieldToParent.put(annotationRef, parentRef);
+              if (annotationRef instanceof Ref) {
+                fieldToParent.put(annotationRef, parentRef);
+              }
             }
 
             newAnnotations[newAnnotationIndex] = annotationRef;
@@ -1925,7 +1930,7 @@ class PDFEditor {
     };
 
     for (const annotRef of annotations) {
-      const annotDict = this.xref[annotRef.num];
+      const annotDict = this.xrefWrapper.fetchIfRef(annotRef);
       if (!isName(annotDict.get("Subtype"), "Link")) {
         continue;
       }
