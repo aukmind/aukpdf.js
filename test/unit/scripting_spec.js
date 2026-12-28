@@ -3188,6 +3188,28 @@ describe("Scripting", function () {
       });
     });
 
+    it("should keep the activation when the script of a timer throws", async () => {
+      createSandbox({ field: [createText()] });
+      send_queue.delete("error");
+      send_queue.delete("zoom");
+
+      await sandbox.dispatchEventInSandbox({ id: "page", name: "test" });
+      await myeval(
+        `(globalThis.kept = app.setTimeOut("throw new Error('timer');", 0), 0)`
+      );
+      for (let i = 0; i < 100 && !send_queue.has("error"); i++) {
+        await new Promise(resolve => {
+          setTimeout(resolve, 10);
+        });
+      }
+      expect(send_queue.get("error")?.value).toContain("timer");
+      send_queue.delete("error");
+
+      await myeval(`(zoom = 150, 0)`);
+      expect(send_queue.get("zoom")?.value).toEqual(1.5);
+      send_queue.delete("zoom");
+    });
+
     it("shouldn't consider a focus change made by a script as a user activation", async () => {
       const refId = createSandboxWithField({ Focus: [`app.alert("focus");`] });
 

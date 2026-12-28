@@ -127,8 +127,11 @@ class App {
       const saveUserActivation = this.#userActivationData.userActivation;
       // Timer callbacks do not carry user activation.
       this.#userActivationData.userActivation = false;
-      this.#globalEval(expr);
-      this.#userActivationData.userActivation = saveUserActivation;
+      try {
+        this.#globalEval(expr);
+      } finally {
+        this.#userActivationData.userActivation = saveUserActivation;
+      }
     }
   }
 
