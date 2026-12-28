@@ -171,6 +171,16 @@ class AnnotationStorage {
   }
 
   /**
+   * Set a value while rendering, which isn't a change of the document.
+   * @param {string} key
+   * @param {object} value
+   * @private
+   */
+  _setInitialValue(key, value) {
+    this.#storage.set(key, Object.assign(this.#storage.get(key) ?? {}, value));
+  }
+
+  /**
    * Set the properties given by a script, with the names and the values which
    * are used to render, print and save.
    * @param {string} key

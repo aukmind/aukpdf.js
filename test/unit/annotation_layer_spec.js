@@ -428,5 +428,55 @@ describe("AnnotationLayer", function () {
         expect(input.title).toEqual("Name");
       }
     });
+
+    describe("radio buttons", function () {
+      const getRadio = (state, y) =>
+        "<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 32768 /T (a) /F 4 " +
+        `/Rect [10 ${y} 20 ${y + 10}] /AS /${state} ` +
+        "/AP << /N << /On 6 0 R /Off 6 0 R >> >> >>";
+      const appearance = streamObject(
+        "",
+        "/Type /XObject /Subtype /Form /BBox [0 0 10 10]"
+      );
+
+      it("doesn't mark the storage as modified when only rendering", async function () {
+        const data = await openPage([
+          getRadio("On", 10),
+          getRadio("Off", 30),
+          appearance,
+        ]);
+        const annotationStorage = new AnnotationStorage();
+        annotationStorage.onSetModified = jasmine.createSpy("onSetModified");
+        await renderLayer(data, { annotationStorage });
+        expect(getElement("4R").checked).toBeTrue();
+        expect(getElement("5R").checked).toBeFalse();
+        expect(annotationStorage.onSetModified).not.toHaveBeenCalled();
+      });
+
+      it("only checks the first one of the checked ones", async function () {
+        const data = await openPage([
+          getRadio("On", 10),
+          getRadio("On", 30),
+          appearance,
+        ]);
+        await renderLayer(data);
+        expect(getElement("4R").checked).toBeTrue();
+        expect(getElement("5R").checked).toBeFalse();
+      });
+    });
+
+    it("checks the boxes with the same value together without `fieldObjects`", async function () {
+      const data = await openPage([
+        getWidget("/FT /Btn /T (a)"),
+        getWidget("/FT /Btn /T (a)", 40),
+      ]);
+      data.fieldObjects = null;
+      for (const annotation of data.annotations) {
+        annotation.exportValue = "Yes";
+      }
+      await renderLayer(data);
+      getElement("4R").click();
+      expect(getElement("5R").checked).toBeTrue();
+    });
   });
 });

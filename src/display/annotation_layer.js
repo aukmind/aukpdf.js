@@ -1027,7 +1027,7 @@ class AnnotationElement {
     // Fallback to a regular DOM lookup, to ensure that the standalone
     // viewer components won't break.
     for (const domElement of document.getElementsByName(name)) {
-      const { exportValue } = domElement;
+      const exportValue = domElement.getAttribute("exportValue");
       const id = domElement.getAttribute("data-element-id");
       if (id === skipId || !GetElementsByNameSet.has(domElement)) {
         continue;
@@ -2878,7 +2878,7 @@ class RadioButtonWidgetAnnotationElement extends WidgetAnnotationElement {
         /* skipId = */ id
       )) {
         if (!this.#isInUnison(radio)) {
-          storage.setValue(radio.id, { value: false });
+          storage._setInitialValue(radio.id, { value: false });
         }
       }
     }
