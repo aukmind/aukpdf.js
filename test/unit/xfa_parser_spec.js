@@ -551,6 +551,16 @@ describe("XFAParser", function () {
       expect(items.children.map(item => item[$text]())).toEqual(["1", "2"]);
     });
 
+    it("should merge the repeated children of a prototype by position", function () {
+      const root = parse(
+        '<subform><border id="P"><edge thickness="2pt"><color value="1,2,3"/></edge><edge thickness="1pt"/></border><field><border use="#P"><edge thickness="3pt"/></border></field></subform>'
+      );
+      const { edge } =
+        root.template.subform.children[0].field.children[0].border;
+      expect(edge.children.map(({ thickness }) => thickness)).toEqual([3, 1]);
+      expect(edge.children[0].color.value).toEqual({ r: 1, g: 2, b: 3 });
+    });
+
     it("should ignore the prototypes which are not in the document", function () {
       const root = parse(
         '<subform><field usehref="other.xdp#id"/><field use="#"/></subform>'

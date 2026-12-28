@@ -601,8 +601,12 @@ class XFAObject {
       const protoValue = proto[name];
 
       if (value instanceof XFAObjectArray) {
-        for (const child of value[_children]) {
+        for (const [i, child] of value[_children].entries()) {
           child[_resolvePrototypesHelper](ids, ancestors);
+          const protoChild = protoValue[_children][i];
+          if (protoChild) {
+            child[_applyPrototype](protoChild, ids, ancestors);
+          }
         }
 
         for (
