@@ -227,6 +227,15 @@ function createComb({ border, comb }, maxChars, input) {
   return container;
 }
 
+function parseDate(str) {
+  if (!str) {
+    return null;
+  }
+  const date = new Date(str);
+  // It can be a text which has already been formatted.
+  return isNaN(date) ? str : date;
+}
+
 // A SVG shape can't be filled with a CSS gradient, but the svg element can.
 function moveGradientToSvg(shapeStyle, svgStyle, borderRadius) {
   if (shapeStyle.fill.includes("gradient(")) {
@@ -1713,8 +1722,7 @@ class DateElement extends ContentObject {
   }
 
   [$finalize]() {
-    const date = this[$content].trim();
-    this[$content] = date ? new Date(date) : null;
+    this[$content] = parseDate(this[$content].trim());
   }
 
   [$toHTML](availableSpace) {
@@ -1732,8 +1740,7 @@ class DateTime extends ContentObject {
   }
 
   [$finalize]() {
-    const date = this[$content].trim();
-    this[$content] = date ? new Date(date) : null;
+    this[$content] = parseDate(this[$content].trim());
   }
 
   [$toHTML](availableSpace) {
@@ -5758,13 +5765,9 @@ class Text extends ContentObject {
   }
 
   [$getExtra]() {
-    if (typeof this[$content] === "string") {
-      return this[$content]
-        .split(/[\u2029\u2028\n]/)
-        .filter(Boolean)
-        .join("\n");
-    }
-    return this[$content][$text]();
+    return typeof this[$content] === "string"
+      ? this[$content].replaceAll(/[\u2029\u2028]/g, "\n")
+      : this[$content][$text]();
   }
 
   [$toHTML](availableSpace) {
@@ -5917,8 +5920,7 @@ class Time extends StringObject {
 
   [$finalize]() {
     // TODO: need to handle the string as a time and not as a date.
-    const date = this[$content].trim();
-    this[$content] = date ? new Date(date) : null;
+    this[$content] = parseDate(this[$content].trim());
   }
 
   [$toHTML](availableSpace) {

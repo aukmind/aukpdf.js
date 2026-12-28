@@ -40,7 +40,7 @@ describe("XFAFactory", function () {
     return null;
   }
 
-  function createFactory(template) {
+  function createFactory(template, { data = "" } = {}) {
     const xml = `
 <?xml version="1.0"?>
 <xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">
@@ -50,7 +50,7 @@ describe("XFAFactory", function () {
     </subform>
   </template>
   <xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/">
-    <xfa:data></xfa:data>
+    <xfa:data>${data}</xfa:data>
   </xfa:datasets>
 </xdp:xdp>`;
     const factory = new XFAFactory(new Map([["xdp:xdp", xml]]));
@@ -1336,5 +1336,30 @@ describe("XFAFactory", function () {
         `calc(100cqw / ${cells} - 1ch)`
       );
     }
+  });
+
+  it("should keep the blank lines of a value", async () => {
+    const factory = createFactory(
+      `<pageSet>${createPageArea("a")}</pageSet>
+      <field name="foo" w="100pt" h="50pt">
+        <ui><textEdit multiLine="1"/></ui>
+      </field>`,
+      { data: "<root><foo>a\n\nb</foo></root>" }
+    );
+    const pages = await factory._createPagesHelper();
+    const { attributes } = searchHtmlNode(pages, "name", "textarea");
+    expect(attributes.textContent).toEqual("a\n\nb");
+  });
+
+  it("should show a date which has already been formatted", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <draw w="100pt" h="10pt">
+        <value><date>1. April 2025 - 11:47</date></value>
+      </draw>`);
+    const pages = await factory._createPagesHelper();
+    expect(
+      searchHtmlNode(pages, "value", "1. April 2025 - 11:47")
+    ).not.toBeNull();
   });
 });
