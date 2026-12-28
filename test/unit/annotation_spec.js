@@ -2877,6 +2877,20 @@ describe("annotation", function () {
       );
     });
 
+    it("should not draw a huge number of cells", async function () {
+      textWidgetDict.set("Ff", AnnotationFieldFlag.COMB);
+      textWidgetDict.set("MaxLen", 100000);
+      textWidgetDict.set("Rect", [0, 0, 100000, 10]);
+      const mk = new Dict();
+      mk.set("BC", [0, 0, 0]);
+      textWidgetDict.set("MK", mk);
+      const { annotation } = await createWidget(textWidgetDict, [helvRefObj]);
+
+      expect(
+        annotation.getBorderAndBackgroundAppearances(null).length
+      ).toBeLessThan(100);
+    });
+
     it("should render comb with Japanese text for printing", async function () {
       textWidgetDict.set("Ff", AnnotationFieldFlag.COMB);
       textWidgetDict.set("MaxLen", 4);
@@ -9017,6 +9031,21 @@ describe("annotation", function () {
       expect(data.quadPoints).toEqual(
         Float32Array.from([10, 20, 20, 20, 10, 10, 20, 10])
       );
+    });
+
+    it("should limit the length of the generated line", async function () {
+      const squigglyDict = new Dict();
+      squigglyDict.set("Subtype", Name.get("Squiggly"));
+      squigglyDict.set("Rect", [0, 0, 1e5, 10]);
+      squigglyDict.set("QuadPoints", [0, 10, 1e5, 10, 0, 0, 1e5, 0]);
+      const { annotation } = await createWidget(squigglyDict);
+
+      const line = annotation.appearance.dict
+        .get("Resources")
+        .get("XObject")
+        .get("Fm0")
+        .getString();
+      expect(line.split(" l").length).toBeLessThan(10010);
     });
   });
 

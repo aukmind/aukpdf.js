@@ -2319,7 +2319,7 @@ class WidgetAnnotation extends Annotation {
       const { style } = this.borderStyle;
       if (
         comb &&
-        maxLen <= width &&
+        maxLen <= Math.min(width, 1000) &&
         (style === AnnotationBorderStyleType.SOLID ||
           style === AnnotationBorderStyleType.DASHED)
       ) {
@@ -6104,11 +6104,13 @@ class SquigglyAnnotation extends MarkupAnnotation {
             const y = points[5];
             const xEnd = points[6];
             buffer.push(`${x} ${y + shift} m`);
+            // Huge coordinates don't change when 2 is added.
+            let steps = 10000;
             do {
               x += 2;
               shift = shift === 0 ? dy : 0;
               buffer.push(`${x} ${y + shift} l`);
-            } while (x < xEnd);
+            } while (x < xEnd && --steps > 0);
             buffer.push("S");
             return [points[4], y - 2 * dy, xEnd, y + 2 * dy];
           },
