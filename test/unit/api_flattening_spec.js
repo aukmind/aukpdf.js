@@ -748,6 +748,37 @@ describe("api flattening", function () {
       await loadingTask.destroy();
     });
 
+    it("save the pdf flattened and check that the XFA data of the removed fields is removed from the kept form", async function () {
+      // The form is kept for its signatures.
+      const data = buildSinglePagePdf(
+        "/MediaBox [0 0 200 200] /Annots [5 0 R]",
+        [
+          "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+          "<< /Type /Annot /Subtype /Widget /FT /Tx /T (Text) /V (OLD) /F 4 " +
+            "/Rect [0 0 100 20] >>",
+          "<< /Fields [5 0 R] /SigFlags 1 /XFA [(datasets) 7 0 R] " +
+            "/DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv 4 0 R >> >> >>",
+          streamObject(
+            "<xfa:datasets xmlns:xfa='http://www.xfa.org/schema/xfa-data/1.0/'>" +
+              "<xfa:data><Text>OLD</Text></xfa:data></xfa:datasets>"
+          ),
+        ],
+        "/AcroForm 6 0 R"
+      );
+      const { length } = data;
+      const loadingTask = getDocument({ data });
+      const pdfDoc = await loadingTask.promise;
+      pdfDoc.annotationStorage.setValue("5R", { value: "NEWVAL" });
+
+      const savedData = await pdfDoc.saveDocument({ flatten: true });
+      await loadingTask.destroy();
+
+      const newObjects = bytesToString(savedData.subarray(length));
+      expect(newObjects).toContain("/SigFlags 1");
+      expect(newObjects).not.toContain("/XFA");
+      expect(newObjects).not.toContain("OLD");
+    });
+
     it("save the pdf flattened and check that a field without remaining widgets is removed from the kept form, indirect or direct", async function () {
       for (const isDirect of [false, true]) {
         const acroForm =

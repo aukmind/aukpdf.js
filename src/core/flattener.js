@@ -923,6 +923,8 @@ function pruneFields({
   }
   acroForm = acroForm.clone();
   acroForm.set("Fields", newFields);
+  // The XFA data describes fields which no longer exist.
+  acroForm.delete("XFA");
   if (Array.isArray(newCO)) {
     acroForm.set("CO", newCO);
   }
