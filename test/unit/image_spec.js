@@ -210,6 +210,22 @@ describe("image", function () {
       expect(length).toEqual(4);
     });
 
+    it("should decode an image again at another size", async function () {
+      const stream = createJpx(GRAY_JPX, {
+        ColorSpace: Name.get("DeviceGray"),
+      });
+      for (const [targetSize, width, height] of [
+        [{ width: 4, height: 2 }, 4, 2],
+        [null, 8, 4],
+      ]) {
+        const image = await buildImage(xref, stream, { targetSize });
+        expect([image.width, image.height]).toEqual([width, height]);
+        const { length } = await image.getImageBytes(width * height, {});
+        expect(length).toEqual(width * height);
+        stream.stream.reset();
+      }
+    });
+
     it("should not average palette indices or non-premultiplied colors", async function () {
       const indexed = [
         Name.get("Indexed"),

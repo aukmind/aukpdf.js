@@ -192,6 +192,8 @@ class PDFImage {
           offsetY,
         } = JpxImage.parseImageProperties(image.stream));
         image.stream.reset();
+        // An earlier attempt may have decoded it at another size.
+        image.eof = false;
         const smaskInData = dict.get("SMaskInData");
         // Reducing averages the samples: that's wrong for palette indices, and
         // for colors that aren't premultiplied with their alpha.
