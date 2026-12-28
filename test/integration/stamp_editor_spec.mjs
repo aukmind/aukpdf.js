@@ -1900,7 +1900,8 @@ describe("Stamp Editor", () => {
               })
           );
           expect(errors).withContext(`In ${browserName}`).toEqual([]);
-        }
+        },
+        { sequential: true }
       );
     });
   });
@@ -2351,6 +2352,7 @@ describe("Guess the alt text without the dialog", () => {
           .toEqual([]);
       },
       {
+        sequential: true,
         options: {
           enableAltText: true,
           enableUpdatedAddImage: true,
@@ -2418,6 +2420,7 @@ describe("Delete an image while it's added", () => {
           await page.waitForSelector(`${getEditorSelector(0)} canvas`);
         },
         {
+          sequential: true,
           options: {
             enableAltText: true,
             enableUpdatedAddImage: true,

@@ -3479,7 +3479,8 @@ describe("FreeText Editor", () => {
               .withContext(`In ${browserName}, ${keys}`)
               .toEqual(expected);
           }
-        }
+        },
+        { sequential: true }
       );
     });
 

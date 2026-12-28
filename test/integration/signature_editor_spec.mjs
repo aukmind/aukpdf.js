@@ -754,7 +754,8 @@ describe("Signature Editor", () => {
               .withContext(`In ${browserName}, ${id}`)
               .toEqual(expected);
           }
-        }
+        },
+        { sequential: true }
       );
     });
   });

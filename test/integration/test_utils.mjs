@@ -165,7 +165,7 @@ async function withPages(
   filename,
   selector,
   callback,
-  { zoom, setups, options } = {}
+  { zoom, setups, options, sequential = false } = {}
 ) {
   const pages = await loadAndWait(
     filename,
@@ -174,6 +174,13 @@ async function withPages(
     { ...setups, onPageCreated: page => openedPages.push(page) },
     options
   );
+  if (sequential) {
+    // The clipboard and the focus are shared by the browsers.
+    for (const [browserName, page] of pages) {
+      await callback(browserName, page);
+    }
+    return;
+  }
   await Promise.all(
     pages.map(([browserName, page]) => callback(browserName, page))
   );
