@@ -11964,6 +11964,34 @@ have written that much by now. So, here’s to squashing bugs.`);
       });
     });
 
+    describe("tiling patterns", function () {
+      const tiling = (content, entries) =>
+        streamObject(
+          content,
+          "/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] " +
+            `/Resources << >> ${entries}`
+        );
+
+      it("draws a single tile with negative steps", async function () {
+        const getPixel = await renderContent(
+          "/Pattern cs /P scn 22 12 6 6 re f",
+          "/Pattern << /P 5 0 R >>",
+          [tiling("0 0 10 10 re f", "/XStep -10 /YStep -10")]
+        );
+        expect(getPixel(25, 85)).toEqual([0, 0, 0]);
+      });
+
+      it("stays sharp when the matrix isn't uniform", async function () {
+        const getPixel = await renderContent(
+          "/Pattern cs /P scn 0 0 100 100 re f",
+          "/Pattern << /P 5 0 R >>",
+          [tiling("0 0 10 5 re f", "/XStep 10 /YStep 10 /Matrix [1 0 0 4 0 0]")]
+        );
+        expect(getPixel(50, 79)).toEqual([255, 255, 255]);
+        expect(getPixel(50, 80)).toEqual([0, 0, 0]);
+      });
+    });
+
     const renderShading = (...objects) =>
       renderContent("/S sh", "/Shading << /S 5 0 R >>", objects);
 

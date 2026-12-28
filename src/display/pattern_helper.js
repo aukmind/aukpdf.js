@@ -616,8 +616,9 @@ class TilingPattern {
     this.operatorList = IR[2];
     this.matrix = IR[3];
     this.bbox = IR[4];
-    this.xstep = IR[5];
-    this.ystep = IR[6];
+    // The tiles are the same with negative steps.
+    this.xstep = Math.abs(IR[5]);
+    this.ystep = Math.abs(IR[6]);
     this.paintType = IR[7];
     this.tilingType = IR[8];
     this.needsIsolation = IR[9] ?? true;
@@ -634,20 +635,19 @@ class TilingPattern {
   // null otherwise.
   canSkipPatternCanvas([width, height, offsetX, offsetY]) {
     const [x0, y0, x1, y1] = this.bbox;
-    const absXStep = Math.abs(this.xstep);
-    const absYStep = Math.abs(this.ystep);
+    const { xstep, ystep } = this;
 
     // dims is in pattern space, so compare directly with xstep/ystep.
-    if (width > absXStep + 1e-6 || height > absYStep + 1e-6) {
+    if (width > xstep + 1e-6 || height > ystep + 1e-6) {
       return null;
     }
 
     // Tile n covers [x0+n·xstep, x1+n·xstep]; find the range intersecting
     // [offsetX, offsetX+width].
-    const nXFirst = Math.floor((offsetX - x1) / absXStep) + 1;
-    const nXLast = Math.ceil((offsetX + width - x0) / absXStep) - 1;
-    const nYFirst = Math.floor((offsetY - y1) / absYStep) + 1;
-    const nYLast = Math.ceil((offsetY + height - y0) / absYStep) - 1;
+    const nXFirst = Math.floor((offsetX - x1) / xstep) + 1;
+    const nXLast = Math.ceil((offsetX + width - x0) / xstep) - 1;
+    const nYFirst = Math.floor((offsetY - y1) / ystep) + 1;
+    const nYLast = Math.ceil((offsetY + height - y0) / ystep) - 1;
     return nXLast <= nXFirst && nYLast <= nYFirst ? [nXFirst, nYFirst] : null;
   }
 
@@ -730,11 +730,8 @@ class TilingPattern {
   }
 
   _getCombinedScales() {
-    const scale = new Float32Array(2);
-    Util.singularValueDecompose2dScale(this.matrix, scale);
-    const [matrixScaleX, matrixScaleY] = scale;
-    Util.singularValueDecompose2dScale(this.baseTransform, scale);
-    return [matrixScaleX * scale[0], matrixScaleY * scale[1]];
+    const [a, b, c, d] = this.patternBaseMatrix;
+    return [Math.hypot(a, b), Math.hypot(c, d)];
   }
 
   // Draws a single tile directly onto owner, clipped to path.
@@ -798,9 +795,7 @@ class TilingPattern {
     const [x0, y0, x1, y1] = this.bbox;
     const width = x1 - x0;
     const height = y1 - y0;
-    let { xstep, ystep } = this;
-    xstep = Math.abs(xstep);
-    ystep = Math.abs(ystep);
+    const { xstep, ystep } = this;
 
     info("TilingType: " + this.tilingType);
 
