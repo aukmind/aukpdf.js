@@ -5182,6 +5182,24 @@ describe("api", function () {
       ]);
     });
 
+    it("must drop the rich text of a changed field (issue 16854)", async function () {
+      const loadingTask = getDocument(
+        buildGetDocumentParams("issue16854_reduced.pdf")
+      );
+      const pdfDoc = await loadingTask.promise;
+      const { length } = await pdfDoc.getData();
+      const pdfPage = await pdfDoc.getPage(1);
+      const [{ hasOwnCanvas, id }] = await pdfPage.getAnnotations();
+      expect(hasOwnCanvas).toBeTrue();
+
+      pdfDoc.annotationStorage.setValue(id, { value: "foo" });
+      const saved = bytesToString((await pdfDoc.saveDocument()).slice(length));
+      expect(saved).toContain("/V (foo)");
+      expect(saved).not.toContain("/RV");
+
+      await loadingTask.destroy();
+    });
+
     it("must not use a canvas for a huge annotation (issue 16197)", async function () {
       const loadingTask = getDocument(
         buildGetDocumentParams("issue16197_reduced.pdf")

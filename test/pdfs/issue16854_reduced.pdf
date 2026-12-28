@@ -1,0 +1,37 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DR << /Font << /Helv 6 0 R >> >> /DA (/Helv 12 Tf 0 g) >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Annots [4 0 R] >>
+endobj
+4 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (rich) /Ff 33554432 /F 4 /P 3 0 R /Rect [20 40 180 64] /V (Red Blue) /DA (/Helv 12 Tf 0 g)
+/RV (<body xmlns="http://www.w3.org/1999/xhtml"><p><span style="color:#FF0000">Red </span><span style="color:#0000FF">Blue</span></p></body>) /AP << /N 5 0 R >> >>
+endobj
+5 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 160 24] /Resources << /Font << /Helv 6 0 R >> >> /Length 74 >>
+stream
+/Tx BMC BT /Helv 12 Tf 4 8 Td 1 0 0 rg (Red ) Tj 0 0 1 rg (Blue) Tj ET EMC
+endstream
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000146 00000 n 
+0000000203 00000 n 
+0000000290 00000 n 
+0000000604 00000 n 
+0000000818 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+888
+%%EOF

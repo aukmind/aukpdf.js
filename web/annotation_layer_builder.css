@@ -157,10 +157,16 @@
      element hidden. Once the field is modified the canvas is outdated, so it's
      hidden and the element is shown instead. */
   .hasOwnCanvas:not(.sandboxModified) :is(input, textarea) {
-    display: none;
+    &:disabled {
+      display: none;
+    }
+
+    &:not(:focus) {
+      opacity: 0;
+    }
   }
 
-  .hasOwnCanvas.sandboxModified canvas.annotationContent {
+  .hasOwnCanvas:is(.sandboxModified, :focus-within) canvas.annotationContent {
     display: none;
   }
 

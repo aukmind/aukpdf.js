@@ -2502,7 +2502,11 @@ class WidgetAnnotation extends Annotation {
 
     const dict = new Dict(xref);
     for (const [key, rawVal] of originalDict.getRawEntries()) {
-      if (key !== "AP") {
+      if (
+        key !== "AP" &&
+        // The rich text must not replace the new value.
+        (key !== "RV" || value === this.data.fieldValue)
+      ) {
         dict.set(key, rawVal);
       }
     }
@@ -3157,7 +3161,10 @@ class TextWidgetAnnotation extends WidgetAnnotation {
       warn("Barcodes are not supported");
     }
 
-    this.data.hasOwnCanvas = this.data.readOnly && !this.data.noHTML;
+    // The formatting of a rich text is only in its appearance.
+    this.data.hasOwnCanvas =
+      (this.data.readOnly || this.hasFieldFlag(AnnotationFieldFlag.RICHTEXT)) &&
+      !this.data.noHTML;
     this._hasText = true;
 
     // The field value is always a string.

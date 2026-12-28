@@ -187,4 +187,51 @@ describe("Text field", () => {
       );
     });
   });
+
+  describe("Rich text (issue 16854)", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait("issue16854_reduced.pdf", getSelector("4R"));
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must show the formatting until the text is changed", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          const selector = getSelector("4R");
+          await page.waitForSelector(".textWidgetAnnotation canvas");
+          const isFormatted = () =>
+            page.$eval(selector, el => {
+              const canvas = el
+                .closest(".textWidgetAnnotation")
+                .querySelector("canvas");
+              const isCanvasVisible = canvas.checkVisibility();
+              const isInputVisible = getComputedStyle(el).opacity !== "0";
+              return isCanvasVisible !== isInputVisible
+                ? isCanvasVisible
+                : null;
+            });
+          const expectFormatted = async expected =>
+            expect(await isFormatted())
+              .withContext(`In ${browserName}`)
+              .toBe(expected);
+
+          await expectFormatted(true);
+          await page.click(selector);
+          await expectFormatted(false);
+          await page.keyboard.press("Tab");
+          await expectFormatted(true);
+
+          await page.click(selector);
+          await page.keyboard.type("!");
+          await page.keyboard.press("Tab");
+          await expectFormatted(false);
+        })
+      );
+    });
+  });
 });

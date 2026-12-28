@@ -1860,6 +1860,7 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
         const displayValue = event.target.value;
         const value = this._toStorageValue(displayValue);
         storage.setValue(id, { value });
+        this.container.classList.add("sandboxModified");
         for (const sibling of this._getElementsByName(element.name, id)) {
           if (sibling.domElement) {
             sibling.domElement.value = displayValue;
