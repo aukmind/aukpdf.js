@@ -1813,10 +1813,6 @@ describe("Scripting", function () {
       value = await myeval(`this.getField("B.C").value`);
       expect(value).toEqual(3);
 
-      // path has been cached so try again
-      value = await myeval(`this.getField("B.C").value`);
-      expect(value).toEqual(3);
-
       value = await myeval(`this.getField("B.C.D#0").value`);
       expect(value).toEqual(5);
 
@@ -1830,6 +1826,30 @@ describe("Scripting", function () {
         `this.getField("A.B.C.D").getArray().map((x) => x.value)`
       );
       expect(value).toEqual([4, 5, 6, 7]);
+    });
+
+    it("should not find a field with an unrelated or incomplete name", async () => {
+      createSandbox({
+        "form.SubTotal": [createText({ value: 1 })],
+        "form.#area[0].x[0]": [createText({ value: 2 })],
+        foo: [createText({ value: 3 })],
+        "foo.a": [createText({ value: 4 })],
+        "foo.b": [createText({ value: 5 })],
+      });
+      expect(
+        await myeval(
+          `[
+            "",
+            "Total",
+            "SubTotal",
+            "#area[0].x[0]",
+            "#area[1].x[0]",
+            "foo#1",
+            "foo#9",
+            "foo",
+          ].map(name => getField(name)?.value ?? null)`
+        )
+      ).toEqual([null, null, 1, 2, null, 5, 4, 3]);
     });
 
     it("should reset the descendants of a non-terminal field", async () => {

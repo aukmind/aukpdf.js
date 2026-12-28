@@ -1065,31 +1065,19 @@ class Doc {
       return searchedField;
     }
 
-    const parts = cName.split("#");
-    let childIndex = NaN;
-    if (parts.length === 2) {
-      childIndex = Math.floor(parseFloat(parts[1]));
-      cName = parts[0];
+    if (!cName) {
+      return null;
     }
-
-    for (const [name, field] of this.#fields) {
-      if (name.endsWith(cName)) {
-        if (!isNaN(childIndex)) {
-          const children = this.#getChildren(name);
-          if (childIndex < 0 || childIndex >= children.length) {
-            childIndex = 0;
-          }
-          if (childIndex < children.length) {
-            this.#fields.set(cName, children[childIndex]);
-            return children[childIndex];
-          }
-        }
-        this.#fields.set(cName, field);
-        return field;
-      }
+    const [, baseName = cName, childIndex] = /^(.+)#(\d+)$/.exec(cName) || [];
+    const partialName = `.${baseName}`;
+    const name = this.#fields.has(baseName)
+      ? baseName
+      : this.#fieldNames.find(fieldName => fieldName.endsWith(partialName));
+    if (name === undefined) {
+      return null;
     }
-
-    return null;
+    const children = childIndex ? this.#getChildren(name) : [];
+    return children[childIndex] ?? children[0] ?? this.#fields.get(name);
   }
 
   #getChildren(fieldName) {
