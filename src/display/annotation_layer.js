@@ -31,7 +31,10 @@
 /** @typedef {import("../../web/base_download_manager.js").BaseDownloadManager} BaseDownloadManager */
 
 /**
- * @import { CatalogAttachmentContent } from "../src/core/catalog.js";
+ * @import {
+ *   CatalogAttachment,
+ *   CatalogAttachmentContent
+ * } from "../core/catalog.js";
  */
 
 import {
@@ -4560,34 +4563,9 @@ class UnderlineAnnotationElement extends HighlightAnnotationElement {
   }
 }
 
-class SquigglyAnnotationElement extends AnnotationElement {
-  constructor(parameters) {
-    super(parameters, {
-      isRenderable: true,
-      ignoreBorder: true,
-      createQuadrilaterals: true,
-    });
-  }
-
+class SquigglyAnnotationElement extends HighlightAnnotationElement {
   render() {
-    const {
-      data: { overlaidText, popupRef },
-    } = this;
-    if (!popupRef && this.hasPopupData) {
-      this.hasOwnCommentButton = true;
-      this._createPopup();
-    }
-
-    this.container.classList.add("squigglyAnnotation");
-
-    if (overlaidText) {
-      const underline = document.createElement("u");
-      underline.classList.add("overlaidText");
-      underline.textContent = overlaidText;
-      this.container.append(underline);
-    }
-
-    return this.container;
+    return super.render("squigglyAnnotation", "u");
   }
 }
 
@@ -5397,8 +5375,9 @@ class AnnotationLayer {
   /**
    * Show the comment popup of the annotation with the given id.
    * @param {string} id
+   * @private
    */
-  showComment(id) {
+  _showComment(id) {
     const element = this.#elements.find(el => el.data.id === id);
     (element?.extraPopupElement?.popup || element?.popup)?.showComment();
   }

@@ -444,7 +444,7 @@ class AnnotationEditorLayer {
 
   /** @private */
   _showAnnotationComment(id) {
-    this.#annotationLayer?.showComment(id);
+    this.#annotationLayer?._showComment(id);
   }
 
   /**
