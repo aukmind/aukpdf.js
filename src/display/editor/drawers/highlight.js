@@ -31,9 +31,7 @@ function getHighlightSVGProperties(outline) {
       highlight: true,
       free: outline.isFree,
     },
-    path: {
-      d: outline.toSVGPath(),
-    },
+    ...outline.getPathResizedSVGProperties(),
   };
 }
 
@@ -441,10 +439,7 @@ class HighlightOutline extends Outline {
 
   /** @inheritdoc */
   get defaultSVGProperties() {
-    return {
-      ...getHighlightSVGProperties(this),
-      ...this.getPathResizedSVGProperties(),
-    };
+    return getHighlightSVGProperties(this);
   }
 
   /** @inheritdoc */

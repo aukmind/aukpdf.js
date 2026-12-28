@@ -24,7 +24,8 @@ const POINTS_PROPERTIES_NUMBER = 3;
 const COLOR_FLAG = 0x1000000;
 
 /**
- * Basic text editor in order to create a Signature annotation.
+ * Extract the outlines of a signature from an image, a text or drawn lines, and
+ * (de)compress them.
  */
 class SignatureExtractor {
   static #PARAMETERS = {
@@ -100,11 +101,9 @@ class SignatureExtractor {
     }
 
     let nbd = 1;
-    let lnbd;
     const contours = [];
 
     for (let i = 1; i < height - 1; i++) {
-      lnbd = 1;
       for (let j = 1; j < width - 1; j++) {
         const ij = i * width + j;
         const pix = types[ij];
@@ -123,48 +122,16 @@ class SignatureExtractor {
           // Hole border.
           nbd += 1;
           j2 += 1;
-          if (pix > 1) {
-            lnbd = pix;
-          }
         } else {
-          if (pix !== 1) {
-            lnbd = Math.abs(pix);
-          }
           continue;
         }
 
         const points = [j, i];
-        const isHole = j2 === j + 1;
-        const contour = {
-          isHole,
-          points,
-          id: nbd,
-          parent: 0,
-        };
-        contours.push(contour);
-
-        let contour0;
-        for (const c of contours) {
-          if (c.id === lnbd) {
-            contour0 = c;
-            break;
-          }
-        }
-
-        if (!contour0) {
-          contour.parent = isHole ? lnbd : 0;
-        } else if (contour0.isHole) {
-          contour.parent = isHole ? contour0.parent : lnbd;
-        } else {
-          contour.parent = isHole ? lnbd : contour0.parent;
-        }
+        contours.push({ points });
 
         const k = this.#clockwiseNonZero(types, width, i, j, i2, j2, 0);
         if (k === -1) {
           types[ij] = -nbd;
-          if (types[ij] !== 1) {
-            lnbd = Math.abs(types[ij]);
-          }
           continue;
         }
 
@@ -200,9 +167,6 @@ class SignatureExtractor {
           }
 
           if (i4 === i && j4 === j && i3 === i1 && j3 === j1) {
-            if (types[ij] !== 1) {
-              lnbd = Math.abs(types[ij]);
-            }
             break;
           } else {
             i2 = i3;
@@ -718,13 +682,13 @@ class SignatureExtractor {
       }
     }
 
-    let bufferType;
+    let BufferCtor;
     if (minDiff >= -128 && maxDiff <= 127) {
-      bufferType = Int8Array;
+      BufferCtor = Int8Array;
     } else if (minDiff >= -32768 && maxDiff <= 32767) {
-      bufferType = Int16Array;
+      BufferCtor = Int16Array;
     } else {
-      bufferType = Int32Array;
+      BufferCtor = Int32Array;
     }
 
     const len = outlines.length;
@@ -734,7 +698,7 @@ class SignatureExtractor {
     let offset = 0;
     header[offset++] =
       headerLength * Uint32Array.BYTES_PER_ELEMENT +
-      (outlinesLength - 2 * len) * bufferType.BYTES_PER_ELEMENT;
+      (outlinesLength - 2 * len) * BufferCtor.BYTES_PER_ELEMENT;
     header[offset++] = 0; // Version.
     header[offset++] = width;
     header[offset++] = height;
@@ -743,7 +707,7 @@ class SignatureExtractor {
       ? COLOR_FLAG | parseInt(color.slice(1), 16)
       : Math.max(0, Math.floor(thickness ?? 0));
     header[offset++] = len;
-    header[offset++] = bufferType.BYTES_PER_ELEMENT;
+    header[offset++] = BufferCtor.BYTES_PER_ELEMENT;
     for (const points of outlines) {
       header[offset++] = points.length - 2;
       header[offset++] = points[0];
@@ -755,7 +719,6 @@ class SignatureExtractor {
     await writer.ready;
 
     writer.write(header);
-    const BufferCtor = bufferType.prototype.constructor;
     for (const points of outlines) {
       const diffs = new BufferCtor(points.length - 2);
       for (let i = 2, ii = points.length; i < ii; i++) {
