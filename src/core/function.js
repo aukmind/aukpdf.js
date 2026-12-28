@@ -99,6 +99,17 @@ function setArity(fn, numInputs, numOutputs) {
   return fn;
 }
 
+// Clip `count` values to their [min, max] pairs, e.g. /Domain or /Range.
+function clip(values, offset, count, limits) {
+  for (let i = 0; i < count; i++) {
+    values[offset + i] = MathClamp(
+      values[offset + i],
+      limits[2 * i],
+      limits[2 * i + 1]
+    );
+  }
+}
+
 // ISO 32000-1:2008, 7.10.2.
 function interpolate(x, xmin, xmax, ymin, ymax) {
   // A degenerate `Domain` entry, e.g. `[0 0]`, occurs in real-world PDFs.
@@ -329,6 +340,7 @@ class PDFFunction {
 
   static constructInterpolated(factory, dict) {
     const domain = toNumberArray(dict.getArray("Domain"));
+    const range = toNumberArray(dict.getArray("Range"));
     const c0 = toNumberArray(dict.getArray("C0")) || [0];
     const c1 = toNumberArray(dict.getArray("C1")) || [1];
     const n = dict.get("N");
@@ -340,10 +352,19 @@ class PDFFunction {
     const length = diff.length;
 
     function constructInterpolatedFn(src, srcOffset, dest, destOffset) {
-      const x = n === 1 ? src[srcOffset] : src[srcOffset] ** n;
+      let x = src[srcOffset];
+      if (domain) {
+        x = MathClamp(x, domain[0], domain[1]);
+      }
+      if (n !== 1) {
+        x **= n;
+      }
 
       for (let j = 0; j < length; ++j) {
         dest[destOffset + j] = c0[j] + x * diff[j];
+      }
+      if (range) {
+        clip(dest, destOffset, length, range);
       }
     }
     return setArity(
@@ -387,6 +408,7 @@ class PDFFunction {
       throw new FormatError("Incompatible sub-functions for stitched function");
     }
 
+    const range = toNumberArray(dict.getArray("Range"));
     const bounds = toNumberArray(dict.getArray("Bounds"));
     const encode = toNumberArray(dict.getArray("Encode"));
     const tmpBuf = new Float32Array(1);
@@ -416,6 +438,9 @@ class PDFFunction {
       );
       // call the appropriate function
       fns[i](tmpBuf, 0, dest, destOffset);
+      if (range) {
+        clip(dest, destOffset, numOutputs, range);
+      }
     }
     return setArity(constructStitchedFn, inputSize, numOutputs);
   }
@@ -439,11 +464,22 @@ class PDFFunction {
     const numInputs = domain.length / 2,
       numOutputs = range.length / 2;
 
-    return setArity(
-      buildPostScriptFunction(psCode, domain, range, factory.useWasm),
-      numInputs,
-      numOutputs
+    const psFn = buildPostScriptFunction(
+      psCode,
+      domain,
+      range,
+      factory.useWasm
     );
+    const input = new Float64Array(numInputs);
+
+    function constructPostScriptFn(src, srcOffset, dest, destOffset) {
+      for (let i = 0; i < numInputs; i++) {
+        input[i] = src[srcOffset + i];
+      }
+      clip(input, 0, numInputs, domain);
+      psFn(input, 0, dest, destOffset);
+    }
+    return setArity(constructPostScriptFn, numInputs, numOutputs);
   }
 }
 

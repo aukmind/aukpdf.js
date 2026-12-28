@@ -78,13 +78,24 @@ describe("function", function () {
     return dict;
   }
 
-  function createStitchedFunction(fns) {
+  function createCalculatorFunction(code, domain, range) {
+    const dict = new Dict();
+    dict.set("FunctionType", FunctionType.POSTSCRIPT_CALCULATOR);
+    dict.set("Domain", domain);
+    dict.set("Range", range);
+    return factory.create(new StringStream(code, dict));
+  }
+
+  function createStitchedFunction(fns, entries = {}) {
     const dict = new Dict();
     dict.set("FunctionType", 3);
     dict.set("Domain", [0, 1]);
     dict.set("Functions", fns);
     dict.set("Bounds", [0.5]);
     dict.set("Encode", [0, 1, 0, 1]);
+    for (const [key, value] of Object.entries(entries)) {
+      dict.set(key, value);
+    }
     return factory.create(dict);
   }
 
@@ -179,6 +190,38 @@ describe("function", function () {
       const sampleMul = 1 / (2 ** 32 - 1);
       expect(evaluate(fn, 0)).toEqual([0x80000000 * sampleMul]);
       expect(evaluate(fn, 1)).toEqual([1]);
+    });
+  });
+
+  describe("Clipping", function () {
+    it("must clip the inputs to the /Domain", async function () {
+      const exponential = await factory.create(
+        createExponentialFunction([0], [0.5])
+      );
+      expect(evaluate(exponential, 2)).toEqual([0.5]);
+      expect(evaluate(exponential, -1)).toEqual([0]);
+
+      const calculator = await createCalculatorFunction(
+        "{ 2 div }",
+        [0, 1],
+        [0, 10]
+      );
+      expect(evaluate(calculator, 4)).toEqual([0.5]);
+    });
+
+    it("must clip the outputs to the /Range", async function () {
+      const dict = createExponentialFunction([0, 0], [1, 1]);
+      dict.set("Range", [0, 0.5, 0.75, 1]);
+      expect(evaluate(await factory.create(dict), 0.6)).toEqual([0.5, 0.75]);
+
+      const stitched = await createStitchedFunction(
+        [
+          createExponentialFunction([0], [1]),
+          createExponentialFunction([1], [0]),
+        ],
+        { Range: [0, 0.5] }
+      );
+      expect(evaluate(stitched, 0.4)).toEqual([0.5]);
     });
   });
 
