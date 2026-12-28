@@ -452,15 +452,8 @@ function handleBreak(node) {
   const { currentPageArea, currentContentArea } = root[$extra];
 
   if (node.targetType === "pageArea") {
-    if (node.startNew) {
-      node[$extra].target = target || currentPageArea;
-      return true;
-    } else if (target && target !== currentPageArea) {
-      node[$extra].target = target;
-      return true;
-    }
-
-    return false;
+    node[$extra].target = target;
+    return !!node.startNew || (!!target && target !== currentPageArea);
   }
 
   const pageArea = target && target[$getParent]();
@@ -655,6 +648,31 @@ class Arc extends XFAObject {
 
 function getPageAreas({ pageArea, pageSet }) {
   return [...pageArea.children, ...pageSet.children.flatMap(getPageAreas)];
+}
+
+/**
+ * The next page area is the one after this one.
+ */
+function setCurrentPageArea(pageArea) {
+  const pageSet = pageArea[$getParent]();
+  const pageIndex = pageSet.pageArea.children.indexOf(pageArea);
+  pageSet[$extra] = { numberOfUse: 1, pageSetIndex: -1, ...pageSet[$extra] };
+  if (pageSet[$extra].pageIndex !== pageIndex) {
+    Object.assign(pageSet[$extra], { pageIndex, pageSetIndex: -1 });
+  }
+
+  for (
+    let node = pageSet, parent = node[$getParent]();
+    parent instanceof PageSet;
+    node = parent, parent = node[$getParent]()
+  ) {
+    parent[$extra] = {
+      numberOfUse: 1,
+      ...parent[$extra],
+      pageIndex: parent.pageArea.children.length - 1,
+      pageSetIndex: parent.pageSet.children.indexOf(node),
+    };
+  }
 }
 
 function canBeUsed(pageArea) {
@@ -5654,6 +5672,7 @@ class Template extends XFAObject {
     let pageArea = root.pageSet[$getNextPage]();
 
     let targetPageArea;
+    let isPageBreak;
     let leader = null;
     let trailer = null;
     let hasSomething = true;
@@ -5674,6 +5693,7 @@ class Template extends XFAObject {
       }
 
       targetPageArea = null;
+      isPageBreak = false;
       this[$extra].currentPageArea = pageArea;
       const page = pageArea[$toHTML]().html;
       mainHtml.children.push(page);
@@ -5753,6 +5773,7 @@ class Template extends XFAObject {
 
           if (node.targetType === "pageArea") {
             targetPageArea = node[$extra].target;
+            isPageBreak = true;
             i = Infinity;
           } else if (!node[$extra].target) {
             // We stay on the same page.
@@ -5760,6 +5781,7 @@ class Template extends XFAObject {
           } else {
             targetPageArea = node[$extra].target;
             startIndex = node[$extra].index + 1;
+            isPageBreak = true;
             i = Infinity;
           }
 
@@ -5822,10 +5844,16 @@ class Template extends XFAObject {
         flush(i);
       }
 
-      this[$extra].pageNumber += 1;
+      if (isPageBreak && !hasSomething) {
+        // The page is going to be removed.
+        pageArea[$extra].numberOfUse -= 1;
+      } else {
+        this[$extra].pageNumber += 1;
+      }
       if (targetPageArea) {
         if (targetPageArea[$isUsable]()) {
           targetPageArea[$extra].numberOfUse += 1;
+          setCurrentPageArea(targetPageArea);
         } else {
           targetPageArea = null;
           startIndex = 0;

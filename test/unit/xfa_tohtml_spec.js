@@ -1644,6 +1644,36 @@ describe("XFAFactory", function () {
     ]);
   });
 
+  it("should go on with the page area after the targeted one", async () => {
+    const pageAreas = ["a", "b", "c"]
+      .map(name => createPageArea(name, [20], '<occur max="1"/>'))
+      .join("");
+    const getSubform = target => `
+      <subform layout="tb">
+        <breakBefore targetType="pageArea" startNew="1" ${target}/>
+        ${createDraw("2")}${createDraw("3")}
+      </subform>`;
+
+    for (const [content, expected] of [
+      // Skip a page area.
+      [createDraw("1") + getSubform('target="c"'), ["a{1}", "c{2}", "d{3}"]],
+      // The first page is empty, so its page area isn't used.
+      [getSubform('target="a"'), ["a{2}", "b{3}"]],
+      [getSubform(""), ["a{2}", "b{3}"]],
+      // In a nested page set.
+      [createDraw("1") + getSubform('target="e"'), ["a{1}", "e{2}", "e{3}"]],
+    ]) {
+      const factory = createFactory(`
+        <pageSet>
+          ${pageAreas}
+          <pageSet>${createPageArea("d", [20])}</pageSet>
+          <pageSet>${createPageArea("e", [20])}</pageSet>
+        </pageSet>
+        ${content}`);
+      expect(await getLayout(factory)).toEqual(expected);
+    }
+  });
+
   it("should find the bound nodes by their id", async () => {
     const factory = createFactory(
       `
