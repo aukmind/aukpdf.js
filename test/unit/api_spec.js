@@ -15013,6 +15013,40 @@ small scripts as well as for`);
     });
 
     describe("Struct trees", function () {
+      it("renames the conflicting roles and IDs everywhere", async function () {
+        const buildTaggedPdf = roleMap =>
+          buildSinglePagePdf(
+            "/MediaBox [0 0 100 100] /StructParents 0",
+            [
+              "<< /Type /StructTreeRoot /K 5 0 R /Namespaces [8 0 R] " +
+                `/RoleMap << ${roleMap} >> /IDTree << /Names [<FEFF4E2D> 6 0 R] >> ` +
+                "/ParentTree << /Nums [0 [6 0 R 7 0 R]] >> >>",
+              "<< /Type /StructElem /S /TR /P 4 0 R /K [6 0 R 7 0 R] >>",
+              "<< /Type /StructElem /S /TH /P 5 0 R /Pg 3 0 R /K 0 " +
+                "/ID <FEFF4E2D> /NS 8 0 R >>",
+              "<< /Type /StructElem /S /TD /P 5 0 R /Pg 3 0 R /K 1 " +
+                "/A << /O /Table /Headers [<FEFF4E2D>] >> >>",
+              "<< /Type /Namespace /NS <FEFF4E2D> >>",
+            ],
+            "/StructTreeRoot 4 0 R"
+          );
+        const pdfData = buildTaggedPdf("/Title /P");
+
+        let data = await extract(pdfData);
+        expect(await countInflated(data, "/Type /Namespace")).toEqual(1);
+
+        data = await extract(pdfData, [
+          { document: null },
+          { document: buildTaggedPdf("/Chapter /Title /Title /H1") },
+        ]);
+        expect(await countInflated(data, "/Title_1 /H1")).toEqual(1);
+        expect(await countInflated(data, "/Chapter /Title_1")).toEqual(1);
+        // In the ID tree, the element and the headers of the cell.
+        expect(await countInflated(data, "\xfe\xff\x4e\x2d\x00_\x001")).toEqual(
+          3
+        );
+      });
+
       it("keeps the empty cells of a table", async function () {
         const pdfData = buildPdf([
           "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R >>",

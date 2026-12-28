@@ -852,8 +852,10 @@ class PDFEditor {
     const id = node.get("ID");
     if (typeof id === "string") {
       const stringId = stringToPDFString(id, /* keepEscapeSequence = */ false);
-      const newId = dedupIDs.get(stringId);
-      newNode.set("ID", newId ? stringToAsciiOrUTF16BE(newId) : id);
+      newNode.set(
+        "ID",
+        stringToAsciiOrUTF16BE(dedupIDs.get(stringId) || stringId)
+      );
     }
 
     // Table headers may contain IDs that need to be deduplicated.
@@ -877,12 +879,13 @@ class PDFEditor {
               if (typeof header !== "string") {
                 continue;
               }
-              const newId = dedupIDs.get(
-                stringToPDFString(header, /* keepEscapeSequence = */ false)
+              const stringId = stringToPDFString(
+                header,
+                /* keepEscapeSequence = */ false
               );
-              if (newId) {
-                headers[i] = newId;
-              }
+              headers[i] = stringToAsciiOrUTF16BE(
+                dedupIDs.get(stringId) || stringId
+              );
             }
           }
         }
@@ -1423,7 +1426,10 @@ class PDFEditor {
       const idTree = rootDict.get("IDTree");
       if (idTree) {
         const nameTree = new NameTree(idTree, xref);
-        documentData.idTree = nameTree.getAll(/* isRaw = */ true);
+        documentData.idTree = new Map();
+        for (const [id, ref] of nameTree.getAll(/* isRaw = */ true)) {
+          documentData.idTree.set(stringToPDFString(id), ref);
+        }
       }
       documentData.roleMap = rootDict.get("RoleMap") || null;
       documentData.classMap = rootDict.get("ClassMap") || null;
@@ -1766,10 +1772,12 @@ class PDFEditor {
       const dedupRoles = new Map();
       if (roleMap?.size > 0) {
         // Deduplicate RoleMap entries.
+        const addedRoles = [];
         for (const [roleName, mappedName] of roleMap) {
           const newMappedName = newRoleMap.get(roleName);
           if (!newMappedName) {
             newRoleMap.set(roleName, mappedName);
+            addedRoles.push(roleName);
             continue;
           }
           if (newMappedName === mappedName) {
@@ -1780,9 +1788,17 @@ class PDFEditor {
             if (!newRoleMap.has(newRoleName)) {
               dedupRoles.set(roleName, newRoleName);
               newRoleMap.set(newRoleName, mappedName);
+              addedRoles.push(newRoleName);
               break;
             }
           }
+        }
+        // A role can be mapped to a renamed one.
+        for (const roleName of addedRoles) {
+          newRoleMap.setIfName(
+            roleName,
+            dedupRoles.get(newRoleMap.get(roleName)?.name)
+          );
         }
       }
 
@@ -1790,12 +1806,15 @@ class PDFEditor {
         for (const namespaceRef of namespaces) {
           const namespace = await xref.fetchIfRefAsync(namespaceRef);
           let ns = namespace.get("NS");
-          if (!ns || newNamespaces.has(ns)) {
+          if (!ns) {
             continue;
           }
           ns = stringToPDFString(ns, /* keepEscapeSequence = */ false);
+          if (newNamespaces.has(ns)) {
+            continue;
+          }
           const newNamespace = await this.#collectDependencies(
-            namespace,
+            namespaceRef,
             true,
             xref
           );
@@ -3339,7 +3358,10 @@ class PDFEditor {
     }
     if (this.idTree.size > 0) {
       const idTreeRef = this.#makeNameNumTree(
-        Array.from(this.idTree.entries()),
+        Array.from(this.idTree, ([id, ref]) => [
+          stringToAsciiOrUTF16BE(id),
+          ref,
+        ]),
         /* areNames = */ true
       );
       const idTree = this.xref[idTreeRef.num];
