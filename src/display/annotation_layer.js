@@ -4866,6 +4866,8 @@ class AnnotationLayer {
 
   #popups = [];
 
+  #enableScripting = false;
+
   #hasAriaAttributesFromStructTree = false;
 
   zIndex = 0;
@@ -4920,6 +4922,7 @@ class AnnotationLayer {
     const layer = this.div;
     setLayerDimensions(layer, this.viewport);
 
+    this.#enableScripting = params.enableScripting === true;
     const popupToElements = new Map();
     const popupAnnotations = [];
     const elementParams = {
@@ -4932,7 +4935,7 @@ class AnnotationLayer {
       annotationStorage: this.#annotationStorage,
       enableComment: params.enableComment === true,
       enableAnnotationEditing: params.enableAnnotationEditing !== false,
-      enableScripting: params.enableScripting === true,
+      enableScripting: this.#enableScripting,
       hasJSActions: params.hasJSActions,
       fieldObjects: params.fieldObjects,
       parent: this,
@@ -5231,6 +5234,7 @@ class AnnotationLayer {
       data: null,
       layer: this.div,
       linkService: this.#linkService,
+      enableScripting: this.#enableScripting,
       parent: this,
     };
     for (const data of annotations) {

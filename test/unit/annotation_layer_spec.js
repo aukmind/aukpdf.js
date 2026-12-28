@@ -500,5 +500,26 @@ describe("AnnotationLayer", function () {
       await renderLayer(data, { ...params, annotationStorage });
       expect(commentManager.openPopup).toHaveBeenCalledTimes(1);
     });
+
+    it("checks the clicks on the added links", async function () {
+      const data = await openPage([getWidget("/FT /Tx /T (a)")]);
+      const layer = await renderLayer(data, scripting);
+      await layer.addLinkAnnotations([
+        {
+          annotationType: AnnotationType.LINK,
+          id: "link",
+          rect: [80, 10, 90, 20],
+          rotation: 0,
+          url: "https://example.com/",
+        },
+      ]);
+      let isRefused;
+      pageDiv.addEventListener("click", event => {
+        isRefused = event.defaultPrevented;
+        event.preventDefault();
+      });
+      getElement("link").click();
+      expect(isRefused).toBeTrue();
+    });
   });
 });
