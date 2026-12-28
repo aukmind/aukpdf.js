@@ -363,6 +363,12 @@ class StructTreeRoot {
       warn("Cannot update the struct tree: nums isn't an array.");
       return false;
     }
+    // Some files, e.g. saved by an older version, have a too small next key.
+    for (let i = 0, ii = nums.length; i < ii; i += 2) {
+      if (nums[i] >= nextKey) {
+        nextKey = nums[i] + 1;
+      }
+    }
     const numberTree = new NumberTree(parentTree, this.xref);
 
     for (const pageIndex of newAnnotationsByPage.keys()) {
@@ -456,7 +462,7 @@ class StructTreeRoot {
       cache,
     });
 
-    if (newNextKey === -1) {
+    if (newNextKey === 0) {
       // No new tags were added.
       return;
     }

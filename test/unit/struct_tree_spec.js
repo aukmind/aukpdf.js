@@ -13,8 +13,12 @@
  * limitations under the License.
  */
 
-import { AnnotationEditorType } from "../../src/shared/util.js";
-import { buildGetDocumentParams } from "./test_utils.js";
+import { AnnotationEditorType, bytesToString } from "../../src/shared/util.js";
+import {
+  assemblePdf,
+  buildGetDocumentParams,
+  streamObject,
+} from "./test_utils.js";
 import { getDocument } from "../../src/display/api.js";
 
 function equalTrees(rootA, rootB) {
@@ -34,6 +38,86 @@ function equalTrees(rootA, rootB) {
   }
   return walk(rootA, rootB);
 }
+
+// A page with a tagged text (8R), and a stamp (6R) tagged as a figure (9R).
+function buildTaggedPdf({
+  parentTree = "<< /Nums [0 [8 0 R] 1 9 0 R] >>",
+  nextKey = 2,
+  rootKids = "/K [8 0 R 9 0 R]",
+  rootEntries = "",
+  structParent = 1,
+  objects = [],
+} = {}) {
+  return assemblePdf(
+    [
+      "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 7 0 R " +
+        "/MarkInfo << /Marked true >> >>",
+      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] " +
+        "/StructParents 0 /Resources << /Font << /F1 4 0 R >> >> " +
+        "/Contents 5 0 R /Annots [6 0 R] >>",
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+      streamObject(
+        "/P <</MCID 0>> BDC BT /F1 10 Tf 10 100 Td (Text) Tj ET EMC"
+      ),
+      "<< /Type /Annot /Subtype /Stamp /F 4 /Rect [10 10 20 20] " +
+        `/StructParent ${structParent} /AP << /N 10 0 R >> >>`,
+      `<< /Type /StructTreeRoot ${rootKids} /ParentTree ${parentTree} ` +
+        `/ParentTreeNextKey ${nextKey} ${rootEntries} >>`,
+      "<< /Type /StructElem /S /P /P 7 0 R /Pg 3 0 R /K 0 >>",
+      "<< /Type /StructElem /S /Figure /Alt (Old alt) /P 7 0 R /Pg 3 0 R " +
+        "/K << /Type /OBJR /Obj 6 0 R >> >>",
+      streamObject(
+        "0 0 10 10 re f",
+        "/Type /XObject /Subtype /Form /BBox [0 0 10 10]"
+      ),
+      ...objects,
+    ].map((object, i) => `${i + 1} 0 obj\n${object}\nendobj\n`)
+  );
+}
+
+const editedStamp = (alt, structParent) => ({
+  annotationType: AnnotationEditorType.STAMP,
+  pageIndex: 0,
+  rect: [10, 10, 20, 20],
+  rotation: 0,
+  isSvg: false,
+  structTreeParentId: null,
+  accessibilityData: { type: "Figure", alt, structParent },
+  id: "6R",
+});
+
+const newNote = alt => ({
+  annotationType: AnnotationEditorType.FREETEXT,
+  pageIndex: 0,
+  rect: [10, 40, 80, 55],
+  rotation: 0,
+  fontSize: 10,
+  color: [0, 0, 0],
+  value: alt,
+  structTreeParentId: null,
+  accessibilityData: { type: "Note", alt },
+});
+
+async function saveEditor(data, editor, options) {
+  const loadingTask = getDocument({ data });
+  const pdfDoc = await loadingTask.promise;
+  pdfDoc.annotationStorage.setValue("pdfjs_internal_editor_0", editor);
+  const saved = await pdfDoc.saveDocument(options);
+  await loadingTask.destroy();
+  return saved;
+}
+
+async function getTree(data) {
+  const loadingTask = getDocument({ data });
+  const pdfDoc = await loadingTask.promise;
+  const tree = await (await pdfDoc.getPage(1)).getStructTree();
+  await loadingTask.destroy();
+  return tree;
+}
+
+const getAlts = async data =>
+  (await getTree(data)).children.map(({ role, alt }) => [role, alt]);
 
 describe("struct tree", function () {
   describe("getStructTree", function () {
@@ -437,6 +521,30 @@ describe("struct tree", function () {
     });
 
     await loadingTask.destroy();
+  });
+
+  it("adds an annotation after saving the edited alt text of another one", async function () {
+    let data = await saveEditor(buildTaggedPdf(), editedStamp("New alt", 1));
+    expect(bytesToString(data)).not.toContain("/ParentTreeNextKey 0");
+
+    data = await saveEditor(data, newNote("A note"));
+    expect(await getAlts(data)).toEqual([
+      ["P", undefined],
+      ["Figure", "New alt"],
+      ["Note", "A note"],
+    ]);
+  });
+
+  it("adds an annotation when the next key of the parent tree is too small", async function () {
+    const data = await saveEditor(
+      buildTaggedPdf({ nextKey: 0 }),
+      newNote("A note")
+    );
+    expect(await getAlts(data)).toEqual([
+      ["P", undefined],
+      ["Figure", "Old alt"],
+      ["Note", "A note"],
+    ]);
   });
 
   it("parses form-local MCIDs with shared resources", async function () {
