@@ -32,7 +32,9 @@ class DataHandler {
   }
 
   serialize(storage) {
-    const stack = [[-1, this.data[$getChildren]()]];
+    // A field can also be bound to a node which isn't in the data.
+    const roots = new Set(this.dataset?.[$getChildren]()).add(this.data);
+    const stack = [[-1, [...roots]]];
 
     while (stack.length > 0) {
       const last = stack.at(-1);

@@ -285,6 +285,31 @@ describe("Data serializer", function () {
     expect(parse(saved).field[$text]()).toEqual("foo");
   });
 
+  it("should save the value of a field bound outside of the data", function () {
+    const root = new XFAParser().parse(`
+<?xml version="1.0"?>
+<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">
+  <template xmlns="http://www.xfa.org/schema/xfa-template/3.3">
+    <subform name="root">
+      <field name="A"><bind match="dataRef" ref="xfa.datasets.foo.bar"/><value><text/></value></field>
+      <field name="B"><bind match="dataRef" ref="xfa.datasets.foo.b"/><value><text/></value></field>
+    </subform>
+  </template>
+  <xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"><foo b="2"><bar>1</bar></foo><xfa:data><root/></xfa:data></xfa:datasets>
+</xdp:xdp>`);
+    const binder = new Binder(root);
+    const form = binder.bind();
+    const storage = new Map(
+      ["A", "B"].map(name => {
+        const [field] = searchNode(form, form, `root.${name}`);
+        return [field[$data][$uid], { value: `new ${name}` }];
+      })
+    );
+    expect(
+      new DataHandler(root, binder.getData()).serialize(storage)
+    ).toContain('<foo b="new B"><bar>new A</bar>');
+  });
+
   describe("values which aren't in the data", function () {
     const bind = form => {
       const field = (name, items = "") =>
