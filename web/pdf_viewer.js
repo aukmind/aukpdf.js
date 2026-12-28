@@ -93,6 +93,8 @@ function isValidAnnotationEditorMode(mode) {
 /**
  * @typedef {object} PDFViewerOptions
  * @property {HTMLDivElement} container - The container for the viewer element.
+ *   It must be positioned, i.e. not be `position: static`, and it must scroll:
+ *   without a limited height every page is visible, and hence rendered.
  * @property {HTMLDivElement} [viewer] - The viewer element.
  * @property {EventBus} eventBus - The application event bus.
  * @property {PDFLinkService} [linkService] - The navigation/linking service.
@@ -344,9 +346,11 @@ class PDFViewer {
 
       if (
         this.container.offsetParent &&
-        getComputedStyle(this.container).position !== "absolute"
+        getComputedStyle(this.container).position === "static"
       ) {
-        throw new Error("The `container` must be absolutely positioned.");
+        throw new Error(
+          'The `container` must be positioned, e.g. with "position: relative".'
+        );
       }
     }
     this.#resizeObserver.observe(this.container);

@@ -132,6 +132,36 @@ describe("Simple viewer", () => {
       );
     });
 
+    it("must only render the visible pages in a relative container (issue 11626)", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await page.$eval("#viewerContainer0", el => {
+            el.style.position = "relative";
+            el.style.height = "600px";
+          });
+          await initializeViewer(page, 0);
+          const getRendered = () =>
+            page.$$eval("#viewerContainer0 .page:has(canvas)", divs =>
+              divs.map(div => Number(div.dataset.pageNumber))
+            );
+          expect(await getRendered())
+            .withContext(`In ${browserName}`)
+            .not.toContain(10);
+
+          await page.$eval("#viewerContainer0", el => {
+            const { offsetTop } = el.querySelector("[data-page-number='10']");
+            el.scrollTop = offsetTop;
+          });
+          await page.waitForSelector(
+            "#viewerContainer0 [data-page-number='10'] .textLayer .endOfContent"
+          );
+          expect(await getRendered())
+            .withContext(`In ${browserName}`)
+            .not.toContain(5);
+        })
+      );
+    });
+
     it("must handle text selection in a viewer created after another one was destroyed", async () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {
