@@ -170,10 +170,7 @@ class FreeDrawOutliner {
 
     this.#last.set([x0, y0, x1, y1, x2, y2], 6);
 
-    const angle = Math.abs(
-      Math.atan2(y0 - y1, x0 - x1) - Math.atan2(shiftY, shiftX)
-    );
-    if (angle < Math.PI / 2) {
+    if ((x0 - x1) * shiftX + (y0 - y1) * shiftY > 0) {
       // In order to avoid some possible artifacts, we're going to use the a
       // straight line instead of a quadratic Bézier curve.
       [x1, y1, x2, y2] = this.#last.subarray(2, 6);

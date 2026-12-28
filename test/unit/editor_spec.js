@@ -24,6 +24,7 @@ import {
   InkDrawOutliner,
 } from "../../src/display/editor/drawers/inkdraw.js";
 import { AnnotationEditor } from "../../src/display/editor/editor.js";
+import { FreeDrawOutliner } from "../../src/display/editor/drawers/freedraw.js";
 import { FreeTextEditor } from "../../src/display/editor/freetext.js";
 import { HighlightEditor } from "../../src/display/editor/highlight.js";
 import { HighlightOutline } from "../../src/display/editor/drawers/highlight.js";
@@ -653,6 +654,29 @@ describe("editor", function () {
         expect(smoother.pendingPoints).toEqual([25, 15, 35, 25, 40, 40]);
         expect(smoother.end()).toEqual([25, 15, 35, 25, 40, 40]);
       }
+    });
+  });
+
+  describe("Free Draw Outliner", function () {
+    it("must detect a sharp turn when the angle wraps", function () {
+      const countCurves = slope => {
+        const outliner = new FreeDrawOutliner(
+          100,
+          500,
+          [0, 0, 1000, 1000],
+          1,
+          5,
+          true
+        );
+        for (let i = 1; i <= 5; i++) {
+          outliner.add(100 + 40 * i, 500);
+        }
+        for (let i = 1; i <= 5; i++) {
+          outliner.add(300 - 40 * i, 500 + slope * i);
+        }
+        return outliner.toSVGPath().split("C").length - 1;
+      };
+      expect(countCurves(2)).toEqual(countCurves(-2));
     });
   });
 
