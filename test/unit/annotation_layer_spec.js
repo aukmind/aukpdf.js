@@ -614,6 +614,27 @@ describe("AnnotationLayer", function () {
       expect(image.getAttribute("src")).toEqual("images/annotation-note.svg");
     });
 
+    it("keeps the font size of an edited popup", async function () {
+      const data = await openPage([
+        "<< /Type /Annot /Subtype /FreeText /F 4 /Contents (Hello) " +
+          "/DA (/Helv 10 Tf) /Rect [10 10 30 30] " +
+          '/RC (<body xmlns="http://www.w3.org/1999/xhtml" ' +
+          'style="font-size:20pt"><p>Hello</p></body>) >>',
+      ]);
+      const layer = await renderLayer(data);
+      const element = layer.getEditableAnnotation("4R");
+      element.updateEdited({
+        rect: [10, 10, 40, 40],
+        popup: { text: "Edited", date: "D:20270102030405Z" },
+      });
+      element.container.click();
+      const span = pageDiv.querySelector(".popupContent span");
+      expect(span.textContent).toEqual("Edited");
+      expect(span.style.fontSize).toEqual(
+        "calc(19.80px * var(--total-scale-factor))"
+      );
+    });
+
     it("restores the date of a popup, and keeps it open while hidden", async function () {
       const data = await openPage([
         "<< /Type /Annot /Subtype /FreeText /F 4 /Contents (Hello) " +

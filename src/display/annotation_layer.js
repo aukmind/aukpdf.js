@@ -3865,7 +3865,7 @@ class PopupElement {
   }
 
   get #fontSize() {
-    return this.#html?.attributes?.style?.fontSize || 0;
+    return this.#html?.attributes?.style?.fontSize || "";
   }
 
   get #fontColor() {
@@ -3876,9 +3876,7 @@ class PopupElement {
     const attributes = {
       style: {
         color: this.#fontColor,
-        fontSize: this.#fontSize
-          ? `calc(${this.#fontSize}px * var(--total-scale-factor))`
-          : "",
+        fontSize: this.#fontSize,
       },
     };
     return {
