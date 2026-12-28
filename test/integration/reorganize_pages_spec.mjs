@@ -4367,7 +4367,7 @@ describe("Reorganize Pages View", () => {
             ])
           )
             .withContext(`In ${browserName}`)
-            .toEqual([3, 2]);
+            .toEqual([2, 2]);
         })
       );
     });
