@@ -135,7 +135,7 @@ class XFAObject {
     return false;
   }
 
-  createNodes(path) {
+  createNodes(path, attributes) {
     if (
       path.some(({ index }) => isFinite(index) && index > MAX_CREATED_NODES)
     ) {
@@ -148,7 +148,7 @@ class XFAObject {
       for (let i = 0, ii = isFinite(index) ? index : 0; i <= ii; i++) {
         const nsId =
           root[$namespaceId] === NS_DATASETS ? -1 : root[$namespaceId];
-        node = new XmlObject(nsId, name);
+        node = new XmlObject(nsId, name, attributes);
         root[$appendChild](node);
       }
       root = node;

@@ -21,7 +21,8 @@ import {
 } from "./symbol_utils.js";
 import { makeMap, warn } from "../../shared/util.js";
 
-const namePattern = /^[^.[]+/;
+const namePattern = /^(?:\\.|[^.[])+/;
+const xmlNamePattern = /^[\p{L}_:][\p{L}\p{M}\p{N}_:.·-]*$/u;
 const indexPattern = /^[^\]]+/;
 const operators = {
   dot: 0,
@@ -31,13 +32,11 @@ const operators = {
   dotParen: 4,
 };
 
+const getData = root => (root.datasets ? root.datasets.data : root);
+
 const shortcuts = new Map([
-  ["$data", (root, current) => (root.datasets ? root.datasets.data : root)],
-  [
-    "$record",
-    (root, current) =>
-      (root.datasets ? root.datasets.data : root)[$getChildren]()[0],
-  ],
+  ["$data", getData],
+  ["$record", root => getData(root)?.[$getChildren]()[0]],
   ["$template", (root, current) => root.template],
   ["$connectionSet", (root, current) => root.connectionSet],
   ["$form", (root, current) => root.form],
@@ -55,7 +54,22 @@ const somCache = new WeakMap();
 
 function parseIndex(index) {
   index = index.trim();
-  return index === "*" ? Infinity : parseInt(index, 10) || 0;
+  if (index === "*") {
+    return Infinity;
+  }
+  return /^\+?\d+$/.test(index) ? parseInt(index, 10) : null;
+}
+
+function createStep(name, cacheName, operator) {
+  return {
+    name: name.replaceAll(/\\(.)/g, "$1"),
+    cacheName,
+    // ".*" is for all the children.
+    index: name === "*" ? Infinity : 0,
+    js: null,
+    formCalc: null,
+    operator,
+  };
 }
 
 // For now expressions containing .[...] or .(...) are not
@@ -68,16 +82,7 @@ function parseExpression(expr, dotDotAllowed, noExpr = true) {
   }
 
   let [name] = match;
-  const parsed = [
-    {
-      name,
-      cacheName: "." + name,
-      index: 0,
-      js: null,
-      formCalc: null,
-      operator: operators.dot,
-    },
-  ];
+  const parsed = [createStep(name, "." + name, operators.dot)];
 
   let pos = name.length;
 
@@ -90,7 +95,12 @@ function parseExpression(expr, dotDotAllowed, noExpr = true) {
         warn("XFA - Invalid index in SOM expression");
         return null;
       }
-      parsed.at(-1).index = parseIndex(match[0]);
+      const index = parseIndex(match[0]);
+      if (index === null) {
+        warn(`XFA - Unsupported index in SOM expression: ${match[0]}.`);
+        return null;
+      }
+      parsed.at(-1).index = index;
       pos += match[0].length + 1;
       continue;
     }
@@ -143,16 +153,22 @@ function parseExpression(expr, dotDotAllowed, noExpr = true) {
 
     [name] = match;
     pos += name.length;
-    parsed.push({
-      name,
-      cacheName: expr.slice(spos, pos),
-      operator,
-      index: 0,
-      js: null,
-      formCalc: null,
-    });
+    parsed.push(createStep(name, expr.slice(spos, pos), operator));
   }
   return parsed;
+}
+
+function getStepNodes(node, { name, operator }) {
+  if (operator === operators.dotHash) {
+    const nodes = node[$getChildrenByClass](name);
+    // The other properties and the unknown classes aren't nodes.
+    return (nodes?.isXFAObjectArray ? nodes.children : [nodes].flat()).filter(
+      x => x?.[$getParent]
+    );
+  }
+  return name === "*"
+    ? node[$getChildren]()
+    : node[$getChildrenByName](name, operator === operators.dotDot);
 }
 
 function searchNode(
@@ -173,6 +189,9 @@ function searchNode(
   if (fn) {
     isQualified = true;
     root = [fn(root, container)];
+    if (!root[0]) {
+      return null;
+    }
     i = 1;
   } else {
     isQualified = container === null;
@@ -180,7 +199,7 @@ function searchNode(
   }
 
   for (let ii = parsed.length; i < ii; i++) {
-    const { name, cacheName, operator, index } = parsed[i];
+    const { cacheName, index } = parsed[i];
     const nodes = [];
     for (const node of root) {
       if (!node.isXFAObject) {
@@ -195,27 +214,7 @@ function searchNode(
       }
 
       if (!children) {
-        switch (operator) {
-          case operators.dot:
-            children = node[$getChildrenByName](name, false);
-            break;
-          case operators.dotDot:
-            children = node[$getChildrenByName](name, true);
-            break;
-          case operators.dotHash:
-            children = node[$getChildrenByClass](name);
-            if (!children) {
-              // The node has no property of this class.
-              children = [];
-            } else if (children.isXFAObjectArray) {
-              children = children.children;
-            } else {
-              children = [children];
-            }
-            break;
-          default:
-            break;
-        }
+        children = getStepNodes(node, parsed[i]);
         if (useCache) {
           cached.set(cacheName, children);
         }
@@ -248,9 +247,9 @@ function searchNode(
   return root.length === 0 ? null : root;
 }
 
-function createDataNode(root, container, expr) {
+function createDataNode(root, container, expr, attributes) {
   const parsed = parseExpression(expr);
-  if (!parsed || parsed.some(x => x.operator === operators.dotDot)) {
+  if (!parsed) {
     return null;
   }
 
@@ -262,32 +261,25 @@ function createDataNode(root, container, expr) {
   } else {
     root = container || root;
   }
+  if (
+    !root ||
+    !parsed.slice(i).every(({ name }) => xmlNamePattern.test(name))
+  ) {
+    warn(`XFA - Cannot create a node for: ${expr}.`);
+    return null;
+  }
 
   for (let ii = parsed.length; i < ii; i++) {
-    const { name, operator, index } = parsed[i];
+    const { index } = parsed[i];
     if (!isFinite(index)) {
       parsed[i].index = 0;
-      return root.createNodes(parsed.slice(i));
+      return root.createNodes(parsed.slice(i), attributes);
     }
 
-    let children;
-    switch (operator) {
-      case operators.dot:
-        children = root[$getChildrenByName](name, false);
-        break;
-      case operators.dotDot:
-        children = root[$getChildrenByName](name, true);
-        break;
-      case operators.dotHash:
-        children = root[$getChildrenByClass](name);
-        children = children.isXFAObjectArray ? children.children : [children];
-        break;
-      default:
-        break;
-    }
+    const children = getStepNodes(root, parsed[i]);
 
     if (children.length === 0) {
-      return root.createNodes(parsed.slice(i));
+      return root.createNodes(parsed.slice(i), attributes);
     }
 
     if (index < children.length) {
@@ -299,7 +291,7 @@ function createDataNode(root, container, expr) {
       root = child;
     } else {
       parsed[i].index = index - children.length;
-      return root.createNodes(parsed.slice(i));
+      return root.createNodes(parsed.slice(i), attributes);
     }
   }
   return null;

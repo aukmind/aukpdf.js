@@ -21,6 +21,7 @@ import {
   $text,
 } from "../../src/core/xfa/symbol_utils.js";
 import { Binder } from "../../src/core/xfa/bind.js";
+import { DataHandler } from "../../src/core/xfa/data.js";
 import { searchNode } from "../../src/core/xfa/som.js";
 import { XFAParser } from "../../src/core/xfa/parser.js";
 
@@ -655,6 +656,79 @@ describe("XFAParser", function () {
         "n1",
         "n1",
       ]);
+    });
+  });
+
+  describe("Unusual bindings", function () {
+    const bind = (template, data = null, attributes = "") => {
+      const datasets =
+        data === null
+          ? ""
+          : `<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/">${data}</xfa:datasets>`;
+      const root = new XFAParser()
+        .parse(`<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">
+  <template xmlns="http://www.xfa.org/schema/xfa-template/3.3"><subform name="r" ${attributes}>${template}</subform></template>
+  ${datasets}
+</xdp:xdp>`);
+      const binder = new Binder(root);
+      const form = binder.bind();
+      return {
+        root,
+        form,
+        data: new DataHandler(root, binder.getData()).serialize(new Map()),
+        getValues: path =>
+          searchNode(form, form, path)?.map(node => node[$text]() ?? "") ?? [],
+      };
+    };
+    const getData = data => `<xfa:data>${data}</xfa:data>`;
+    const getField = ref =>
+      `<field name="a"><bind match="dataRef" ref='${ref}'/></field>`;
+    const matchTemplate = 'mergeMode="matchTemplate"';
+    const getRows = occur =>
+      `<subform name="s"><occur ${occur}/><field name="b"/></subform>`;
+
+    it("should support the escaped dots and the wildcards", function () {
+      let { getValues, data } = bind(
+        getField("$record.x\\.y"),
+        getData("<r><x.y>1</x.y></r>")
+      );
+      expect(getValues("r.a")).toEqual(["1"]);
+
+      ({ getValues } = bind(getField("$record.*"), getData("<r><x>1</x></r>")));
+      expect(getValues("r.a")).toEqual(["1"]);
+
+      ({ data } = bind(getField("$record.*"), getData("<r/>")));
+      expect(data).toContain("<r/>");
+    });
+
+    it("should not use a wrong node when an index isn't supported", function () {
+      for (const ref of ['$record.x[k=="2"].v', "$record.x[-1].v"]) {
+        const { getValues } = bind(
+          getField(ref),
+          getData("<r><x><k>1</k><v>one</v></x><x><k>2</k><v>two</v></x></r>")
+        );
+        expect(getValues("r.a")).withContext(ref).toEqual([""]);
+      }
+    });
+
+    it("should support the references to something missing", function () {
+      for (const [ref, data] of [
+        ["$record.x", "<foo/>"],
+        ["$data.x", "<foo/>"],
+        ["$host.x", getData("<r><y/></r>")],
+        ["$record.#x", getData("<r><y/></r>")],
+      ]) {
+        const { getValues } = bind(getField(ref), data);
+        expect(getValues("r.a")).withContext(ref).toEqual([""]);
+      }
+    });
+
+    it("should find the children of the data with their class", function () {
+      const { getValues } = bind(
+        getField("$record.#x"),
+        getData("<r><x>1</x></r>")
+      );
+      expect(getValues("r.a")).toEqual(["1"]);
     });
   });
 
