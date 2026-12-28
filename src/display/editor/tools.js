@@ -2629,7 +2629,12 @@ class AnnotationEditorUIManager {
               annotationType !== AnnotationType.INK || it === "InkHighlight" // filter for highlights which are saved as Ink annotations
           )
           .map(({ id }) => id)
-      ));
+      )
+      .catch(reason => {
+        warn(`getAllHighlightAnnotationIds: "${reason}".`);
+        this.#allHighlightAnnotationIds = null;
+        return [];
+      }));
   }
 
   enableWaiting(mustWait = false) {
@@ -2709,14 +2714,8 @@ class AnnotationEditorUIManager {
   addEditor(editor) {
     this.#allEditors.set(editor.id, editor);
 
-    // Hides a highlight editor of an existing annotation which is
-    // created after the highlights have been hidden (for example,
-    // when the layer of a not-yet-rendered page is built while scrolling)
-    if (
-      editor.editorType === "highlight" &&
-      editor.annotationElementId &&
-      this._highlightsAreHidden
-    ) {
+    // The highlights can be hidden when the layer of a page is built.
+    if (editor.editorType === "highlight" && this._highlightsAreHidden) {
       editor.show(false);
     }
   }

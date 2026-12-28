@@ -3912,6 +3912,48 @@ describe("Highlight Editor", () => {
     });
   });
 
+  describe("New highlights while they are hidden", () => {
+    it("must stay hidden when the page is rendered again", async () => {
+      await withHighlight("tracemonkey.pdf", async (browserName, page) => {
+        await highlightSpan(page, 1, "Abstract");
+        await waitForSerialized(page, 1);
+        await page.click("#editorHighlightShowAll");
+        await page.waitForSelector(`${getEditorSelector(0)}.hidden`);
+        const handle = await waitForPageRendered(page, 1);
+        await page.evaluate(() => {
+          const { pdfViewer } = window.PDFViewerApplication;
+          pdfViewer.getPageView(0).destroy();
+          pdfViewer.update();
+        });
+        await awaitPromise(handle);
+        await page.waitForSelector(`${getEditorSelector(0)}.hidden`);
+      });
+    });
+
+    it("must get the saved highlights again after an error", async () => {
+      await withHighlight("tracemonkey.pdf", async (browserName, page) => {
+        const calls = await page.evaluate(async () => {
+          const { pdfDocument, pdfViewer } = window.PDFViewerApplication;
+          const uiManager =
+            pdfViewer._layerProperties.annotationEditorUIManager;
+          let n = 0;
+          pdfDocument.getAnnotationsByType = async () => {
+            n++;
+            throw new Error("Failed");
+          };
+          for (let i = 0; i < 2; i++) {
+            uiManager.showAllEditors("highlight", false);
+            await new Promise(resolve => {
+              setTimeout(resolve, 10);
+            });
+          }
+          return n;
+        });
+        expect(calls).withContext(`In ${browserName}`).toEqual(2);
+      });
+    });
+  });
+
   describe("Underline and strikeout (issue 18683)", () => {
     const styleSelector = "#editorHighlightStyle";
     const getStyles = page => getSerialized(page, ({ style }) => style);
