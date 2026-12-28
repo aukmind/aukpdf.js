@@ -830,6 +830,34 @@ describe("Comment", () => {
         }
       );
     });
+
+    it("must let the browser handle the clipboard in the dialog", async () => {
+      await withComments(
+        [[{ text: "A", y: 300 }]],
+        async (browserName, page) => {
+          const isCopyPrevented = () =>
+            page.evaluate(() => {
+              const event = new ClipboardEvent("copy", {
+                bubbles: true,
+                cancelable: true,
+              });
+              document.activeElement.dispatchEvent(event);
+              return event.defaultPrevented;
+            });
+
+          await switchToComment(page);
+          await openDialog(page, 1);
+          expect(await isCopyPrevented())
+            .withContext(`In ${browserName}`)
+            .toBeFalse();
+          await page.click("#commentManagerCancelButton");
+          await page.waitForSelector("#commentManagerDialog", { hidden: true });
+          expect(await isCopyPrevented())
+            .withContext(`In ${browserName}`)
+            .toBeTrue();
+        }
+      );
+    });
   });
 
   describe("Comment sidebar with non-editable annotations", () => {

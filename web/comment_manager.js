@@ -63,6 +63,8 @@ class CommentManager {
 
   #sidebar;
 
+  #uiManager = null;
+
   static #hasForcedColors = null;
 
   constructor(
@@ -102,7 +104,14 @@ class CommentManager {
   }
 
   setSidebarUiManager(uiManager) {
+    this.#uiManager = uiManager;
     this.#sidebar.setUIManager(uiManager);
+  }
+
+  get #editingUIManager() {
+    return this.#uiManager?.getMode() > AnnotationEditorType.NONE
+      ? this.#uiManager
+      : null;
   }
 
   showSidebar(annotations) {
@@ -153,7 +162,13 @@ class CommentManager {
   }
 
   showDialog(uiManager, editor, posX, posY, options) {
-    return this.#dialog.open(uiManager, editor, posX, posY, options);
+    return this.#dialog.open(
+      uiManager || this.#editingUIManager,
+      editor,
+      posX,
+      posY,
+      options
+    );
   }
 
   makeCommentColor(color, opacity) {
@@ -173,6 +188,7 @@ class CommentManager {
     this.#dialog.destroy();
     this.#sidebar.hide();
     this.#popup.reset();
+    this.setSidebarUiManager(null);
   }
 }
 
