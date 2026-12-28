@@ -13,9 +13,10 @@
  * limitations under the License.
  */
 
-import { AnnotationStorage } from "../../src/display/annotation_storage.js";
 import { $globalData, $toPages } from "../../src/core/xfa/symbol_utils.js";
 import { FontFinder, getMetrics } from "../../src/core/xfa/fonts.js";
+import { getMeasurement, getRelevant } from "../../src/core/xfa/utils.js";
+import { AnnotationStorage } from "../../src/display/annotation_storage.js";
 import { convertTiffToBmp } from "../../src/core/xfa/tiff.js";
 import { isNodeJS } from "../../src/shared/util.js";
 import { PDFLinkService } from "../../web/pdf_link_service.js";
@@ -1237,6 +1238,27 @@ describe("XFAFactory", function () {
         getMetrics({ ...font, weight: "bold", posture: "italic" })
       ).toEqual(expected);
     });
+  });
+
+  it("should parse the measurements", function () {
+    for (const [str, expected] of [
+      [".5in", 36],
+      ["-.5in", -36],
+      ["0.5 in", 36],
+      ["+2pt", 2],
+      ["5.in", 360],
+      ["foo", 0],
+    ]) {
+      expect(getMeasurement(str)).withContext(str).toEqual(expected);
+    }
+  });
+
+  it("should parse the views without a sign", function () {
+    expect(getRelevant("print +print -print")).toEqual([
+      { excluded: false, viewname: "print" },
+      { excluded: false, viewname: "print" },
+      { excluded: true, viewname: "print" },
+    ]);
   });
 
   it("should ignore a class step on a node without that class", async () => {

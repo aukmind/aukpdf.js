@@ -23,7 +23,7 @@ const dimConverters = {
   in: x => x * 72,
   px: x => x,
 };
-const measurementPattern = /([+-]?\d+\.?\d*)(.*)/;
+const measurementPattern = /([+-]?(?:\d+\.?\d*|\.\d+))\s*(.*)/;
 
 function stripQuotes(str) {
   return str.startsWith("'") || str.startsWith('"') ? str.slice(1, -1) : str;
@@ -115,7 +115,7 @@ function getRelevant(data) {
     .split(/\s+/)
     .map(e => ({
       excluded: e[0] === "-",
-      viewname: e.substring(1),
+      viewname: e.replace(/^[+-]/, ""),
     }));
 }
 
