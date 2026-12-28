@@ -65,6 +65,18 @@ describe("Copy and paste", () => {
     );
   });
 
+  it("copies the text of the FreeText annotations", async () => {
+    await withPages(
+      "freetexts.pdf",
+      ".textLayer .endOfContent",
+      async (browserName, page) => {
+        expect(await copyAll(page))
+          .withContext(browserName)
+          .toContain("From Firefox");
+      }
+    );
+  });
+
   it("expands ligatures when copying text", async () => {
     await withPages(
       "copy_paste_ligatures.pdf",

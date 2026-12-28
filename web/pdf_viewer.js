@@ -879,6 +879,10 @@ class PDFViewer {
   }
 
   async getAllText(interruptSignal = null) {
+    return this.#getAllText(interruptSignal);
+  }
+
+  async #getAllText(interruptSignal, textContentParams) {
     const texts = [];
     const buffer = [];
     for (
@@ -893,7 +897,7 @@ class PDFViewer {
       const page = await this.pdfDocument.getPage(pageNum);
       // By default the text is normalized, which is fine because we want a
       // normalized string.
-      const { items } = await page.getTextContent();
+      const { items } = await page.getTextContent(textContentParams);
       for (const item of items) {
         if (item.str) {
           buffer.push(item.str);
@@ -952,7 +956,8 @@ class PDFViewer {
         { signal: keydownAC.signal }
       );
 
-      this.getAllText(interruptAC.signal)
+      // The same text as in the text layers.
+      this.#getAllText(interruptAC.signal, { _includeFreeTexts: true })
         .then(async text => {
           if (text !== null) {
             await navigator.clipboard.writeText(text);
