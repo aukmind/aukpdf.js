@@ -144,6 +144,19 @@ describe("util", function () {
       expect(typeof uuid).toEqual("string");
       expect(uuid.length).toBeGreaterThanOrEqual(32);
     });
+
+    it("should be usable in a list of ids in insecure contexts", function () {
+      Object.defineProperty(crypto, "randomUUID", {
+        value: undefined,
+        configurable: true,
+      });
+      try {
+        expect(getUuid()).toMatch(/^[\da-f]{32}$/);
+      } finally {
+        delete crypto.randomUUID;
+      }
+      expect(getUuid()).toContain("-");
+    });
   });
 
   describe("editor enums", function () {

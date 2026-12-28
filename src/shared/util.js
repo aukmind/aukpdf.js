@@ -1088,9 +1088,8 @@ function getUuid() {
   if (typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
-  const buf = new Uint8Array(32);
-  crypto.getRandomValues(buf);
-  return bytesToString(buf);
+  const buf = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(buf, byte => Util.hexNums[byte]).join("");
 }
 
 function _isValidExplicitDest(validRef, validName, dest) {
