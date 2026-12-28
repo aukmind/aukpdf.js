@@ -159,6 +159,23 @@ describe("image", function () {
       ]));
     });
 
+    it("should not modify the bytes of an uncompressed image", async function () {
+      const data = new Uint8Array([10, 20, 30, 40]);
+      const smaskData = new Uint8Array([0, 0, 255, 255]);
+      const smask = createSMask({ width: 4, height: 1, data: smaskData });
+      smask.dict.set("Decode", [1, 0]);
+
+      const pixels = await getGrayPixels(data, { data, decode: [1, 0], smask });
+      expect(pixels).toEqual(
+        // prettier-ignore
+        new Uint8ClampedArray([
+          245, 245, 245, 255, 235, 235, 235, 255, 0, 0, 0, 0, 0, 0, 0, 0,
+        ])
+      );
+      expect(data).toEqual(new Uint8Array([10, 20, 30, 40]));
+      expect(smaskData).toEqual(new Uint8Array([0, 0, 255, 255]));
+    });
+
     it("should apply a color key mask to 8 bpc DeviceGray images", async function () {
       const pixels = await getGrayPixels([42, 43], { mask: [42, 42] });
       expect(pixels).toEqual(

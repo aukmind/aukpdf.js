@@ -1407,8 +1407,9 @@ class PDFImage {
       this.jpxDecoderOptions
     );
 
-    if (internal || this.image instanceof DecodeStream) {
-      // Internal callers never transfer/return raw bytes out of the worker,
+    if ((internal && !this.needsDecode) || this.image instanceof DecodeStream) {
+      // Internal callers never transfer/return raw bytes out of the worker, and
+      // only modify them in `decodeBuffer`,
       // and DecodeStream-backed bytes are self-contained for the decode.
       return imageBytes;
     }
