@@ -23,6 +23,7 @@ import {
   MIN_SCALE,
   toggleExpandedBtn,
 } from "./ui_utils.js";
+import { ERASER_MODE } from "./internal_params.js";
 import { internalOpt } from "./internal_evt.js";
 
 /**
@@ -157,7 +158,7 @@ class Toolbar {
             const { classList } = options.editorEraserButton;
             return classList.contains("toggled")
               ? AnnotationEditorType.NONE
-              : AnnotationEditorType.ERASER;
+              : ERASER_MODE;
           },
         },
       },
@@ -388,7 +389,7 @@ class Toolbar {
     );
     toggleExpandedBtn(
       editorEraserButton,
-      mode === AnnotationEditorType.ERASER,
+      mode === ERASER_MODE,
       editorEraserParamsToolbar
     );
     toggleExpandedBtn(

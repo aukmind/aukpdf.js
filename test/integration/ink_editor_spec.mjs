@@ -54,6 +54,7 @@ import {
   withPages,
 } from "./test_utils.mjs";
 import { AnnotationEditorType } from "../../src/shared/util.js";
+import { ERASER_MODE } from "../../src/shared/internal_params.js";
 import fs from "fs";
 import nodePath from "path";
 
@@ -3026,7 +3027,7 @@ describe("Escape leaves the tool (issue 22088)", () => {
         await waitForBrowserTrip(page);
         expect(await getMode(page))
           .withContext(`In ${browserName}`)
-          .toEqual(AnnotationEditorType.ERASER);
+          .toEqual(ERASER_MODE);
         await page.mouse.up();
       })
     );

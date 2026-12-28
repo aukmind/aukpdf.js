@@ -14,6 +14,9 @@
  */
 
 import {
+  AnnotationEditorParamsType,
+  AnnotationEditorType,
+  AnnotationType,
   BaseException,
   bytesToString,
   createValidAbsoluteUrl,
@@ -21,6 +24,7 @@ import {
   stringToBytes,
   Util,
 } from "../../src/shared/util.js";
+import { EraserEditor } from "../../src/display/editor/eraser.js";
 
 describe("util", function () {
   describe("BaseException", function () {
@@ -139,6 +143,44 @@ describe("util", function () {
       const uuid = getUuid();
       expect(typeof uuid).toEqual("string");
       expect(uuid.length).toBeGreaterThanOrEqual(32);
+    });
+  });
+
+  describe("editor enums", function () {
+    it("have the same keys as in PDF.js", function () {
+      expect(Object.keys(AnnotationEditorType)).toEqual([
+        "DISABLE",
+        "NONE",
+        "FREETEXT",
+        "HIGHLIGHT",
+        "STAMP",
+        "INK",
+        "POPUP",
+        "SIGNATURE",
+        "COMMENT",
+      ]);
+      expect(Object.keys(AnnotationEditorParamsType)).toEqual([
+        "RESIZE",
+        "CREATE",
+        "FREETEXT_SIZE",
+        "FREETEXT_COLOR",
+        "FREETEXT_OPACITY",
+        "INK_COLOR",
+        "INK_THICKNESS",
+        "INK_OPACITY",
+        "INK_COLOR_AND_OPACITY",
+        "HIGHLIGHT_COLOR",
+        "HIGHLIGHT_THICKNESS",
+        "HIGHLIGHT_FREE",
+        "HIGHLIGHT_SHOW_ALL",
+        "DRAW_STEP",
+      ]);
+    });
+
+    it("don't give the number of an annotation type to the eraser", function () {
+      expect(Object.values(AnnotationType)).not.toContain(
+        EraserEditor._editorType
+      );
     });
   });
 

@@ -14,9 +14,9 @@
  */
 
 import {
-  AnnotationEditorParamsType,
-  AnnotationEditorType,
-} from "../../shared/util.js";
+  ERASER_MODE,
+  InternalParamsType,
+} from "../../shared/internal_params.js";
 import { noContextMenu, stopEvent } from "../dom_utils.js";
 import { AnnotationEditor } from "./editor.js";
 import { CurrentPointers } from "./tools.js";
@@ -35,7 +35,7 @@ class EraserEditor extends AnnotationEditor {
 
   static _type = "eraser";
 
-  static _editorType = AnnotationEditorType.ERASER;
+  static _editorType = ERASER_MODE;
 
   #cursor = null;
 
@@ -62,7 +62,7 @@ class EraserEditor extends AnnotationEditor {
   /** @inheritdoc */
   static updateDefaultParams(type, value) {
     switch (type) {
-      case AnnotationEditorParamsType.ERASER_THICKNESS:
+      case InternalParamsType.ERASER_THICKNESS:
         EraserEditor._defaultThickness = value;
         EraserEditor._thickness = value;
         break;
@@ -72,7 +72,7 @@ class EraserEditor extends AnnotationEditor {
   /** @inheritdoc */
   updateParams(type, value) {
     switch (type) {
-      case AnnotationEditorParamsType.ERASER_THICKNESS:
+      case InternalParamsType.ERASER_THICKNESS:
         this.updateThickness(value);
         break;
     }
@@ -80,10 +80,7 @@ class EraserEditor extends AnnotationEditor {
 
   static get defaultPropertiesToUpdate() {
     return [
-      [
-        AnnotationEditorParamsType.ERASER_THICKNESS,
-        EraserEditor._defaultThickness,
-      ],
+      [InternalParamsType.ERASER_THICKNESS, EraserEditor._defaultThickness],
     ];
   }
 
@@ -91,7 +88,7 @@ class EraserEditor extends AnnotationEditor {
   get propertiesToUpdate() {
     return [
       [
-        AnnotationEditorParamsType.ERASER_THICKNESS,
+        InternalParamsType.ERASER_THICKNESS,
         EraserEditor._thickness || EraserEditor._defaultThickness,
       ],
     ];
@@ -195,7 +192,7 @@ class EraserEditor extends AnnotationEditor {
       undo: setThickness.bind(this, savedThickness),
       post: this._uiManager.updateUI.bind(this._uiManager, this),
       mustExec: true,
-      type: AnnotationEditorParamsType.ERASER_THICKNESS,
+      type: InternalParamsType.ERASER_THICKNESS,
       overwriteIfSameType: true,
       keepUndo: true,
     });
@@ -334,7 +331,6 @@ class EraserEditor extends AnnotationEditor {
       cmd: () => cmds.forEach(f => f()),
       undo: () => undos.forEach(f => f()),
       mustExec: false,
-      type: AnnotationEditorParamsType.ERASER_STEP,
     });
   }
 

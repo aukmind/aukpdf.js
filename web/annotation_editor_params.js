@@ -259,7 +259,7 @@ class AnnotationEditorParams {
             case AnnotationEditorParamsType.INK_OPACITY:
               updateInkOpacity(value);
               break;
-            case AnnotationEditorParamsType.ERASER_THICKNESS:
+            case InternalParamsType.ERASER_THICKNESS:
               editorEraserThickness.value = value;
               break;
             case AnnotationEditorParamsType.HIGHLIGHT_COLOR:

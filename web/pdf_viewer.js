@@ -68,6 +68,7 @@ import {
   VERTICAL_PADDING,
   watchScroll,
 } from "./ui_utils.js";
+import { ERASER_MODE } from "./internal_params.js";
 import { GenericL10n } from "web-null_l10n";
 import { internalOpt } from "./internal_evt.js";
 import { PDFPageView } from "./pdf_page_view.js";
@@ -85,8 +86,9 @@ const PagesCountLimit = {
 
 function isValidAnnotationEditorMode(mode) {
   return (
-    Object.values(AnnotationEditorType).includes(mode) &&
-    mode !== AnnotationEditorType.DISABLE
+    mode === ERASER_MODE ||
+    (Object.values(AnnotationEditorType).includes(mode) &&
+      mode !== AnnotationEditorType.DISABLE)
   );
 }
 

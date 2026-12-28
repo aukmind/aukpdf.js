@@ -18,9 +18,13 @@
  * Keep this file in sync with `web/internal_params.js`.
  */
 
+// Not in the range of `AnnotationEditorType` and `AnnotationType`.
+const ERASER_MODE = 1001;
+
 const InternalParamsType = Object.freeze({
+  ERASER_THICKNESS: "eraserThickness",
   HIGHLIGHT_STYLE: "highlightStyle",
   INK_SHAPE: "inkShape",
 });
 
-export { InternalParamsType };
+export { ERASER_MODE, InternalParamsType };

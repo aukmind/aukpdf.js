@@ -32,6 +32,7 @@ import {
 } from "../../shared/util.js";
 import { setLayerDimensions, stopEvent } from "../dom_utils.js";
 import { AnnotationEditor } from "./editor.js";
+import { ERASER_MODE } from "../../shared/internal_params.js";
 import { EraserEditor } from "./eraser.js";
 import { FreeTextEditor } from "./freetext.js";
 import { HighlightEditor } from "./highlight.js";
@@ -178,7 +179,7 @@ class AnnotationEditorLayer {
         this.toggleAnnotationLayerPointerEvents(true);
         this.disableClick();
         return;
-      case AnnotationEditorType.ERASER:
+      case ERASER_MODE:
         this.disableTextSelection();
         this.togglePointerEvents(true);
         this.enableClick();
