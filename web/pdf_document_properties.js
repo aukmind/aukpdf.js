@@ -97,6 +97,13 @@ class PDFDocumentProperties {
       },
       internalOpt
     );
+    eventBus.on(
+      "pagesedited",
+      () => {
+        this.#fieldData = null;
+      },
+      internalOpt
+    );
   }
 
   /**
@@ -160,7 +167,7 @@ class PDFDocumentProperties {
       creator: metadata?.get("xmp:creatortool") || info.Creator,
       producer: metadata?.get("pdf:producer") || info.Producer,
       version: info.PDFFormatVersion,
-      pageCount: this.pdfDocument.numPages,
+      pageCount: pdfDocument.pagesMapper.pagesNumber,
       pageSize,
       linearized: this.#parseLinearization(info.IsLinearized),
       _currentPageNumber: currentPageNumber,

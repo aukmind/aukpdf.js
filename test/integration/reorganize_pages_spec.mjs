@@ -40,6 +40,7 @@ import {
   waitForStorageEntries,
   waitForTextToBe,
   waitForTooltipToBe,
+  withPages,
 } from "./test_utils.mjs";
 import fs from "fs";
 import path from "path";
@@ -3259,6 +3260,51 @@ describe("Reorganize Pages View", () => {
           );
           expect(inkEditors.length).withContext(`In ${browserName}`).toBe(1);
         })
+      );
+    });
+  });
+
+  describe("Number of pages after an edit", () => {
+    it("must be used by the End key, the menu and the properties", async () => {
+      await withPages(
+        "three_pages_with_number.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const getPageCount = () =>
+            page.evaluate(async () => {
+              const { pdfDocumentProperties } = window.PDFViewerApplication;
+              await pdfDocumentProperties.open();
+              await pdfDocumentProperties.close();
+              return document.getElementById("pageCountField").textContent;
+            });
+          expect(await getPageCount())
+            .withContext(`In ${browserName}`)
+            .toEqual("3");
+
+          await waitForThumbnailVisible(page, 1);
+          await waitAndClick(
+            page,
+            `.thumbnail:has(${getThumbnailSelector(3)}) input`
+          );
+          const handlePagesEdited = await waitForPagesEdited(page);
+          await waitAndClick(page, "#viewsManagerStatusActionButton");
+          await waitAndClick(page, "#viewsManagerStatusActionDelete");
+          await awaitPromise(handlePagesEdited);
+
+          await page.focus("#viewerContainer");
+          await page.keyboard.press("End");
+          await page.waitForFunction(
+            () => window.PDFViewerApplication.page === 2,
+            { timeout: 5000 }
+          );
+          expect(await page.$eval("#lastPage", el => el.disabled))
+            .withContext(`In ${browserName}`)
+            .toBeTrue();
+          expect(await getPageCount())
+            .withContext(`In ${browserName}`)
+            .toEqual("2");
+        },
+        { options: { enableSplitMerge: true } }
       );
     });
   });

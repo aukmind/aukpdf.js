@@ -1224,7 +1224,7 @@ const PDFViewerApplication = {
   },
 
   get pagesCount() {
-    return this.pdfDocument ? this.pdfDocument.numPages : 0;
+    return this.pdfDocument?.pagesMapper.pagesNumber || 0;
   },
 
   get page() {
@@ -2898,6 +2898,7 @@ const PDFViewerApplication = {
 
   onPagesEdited(data) {
     this.pdfViewer.onPagesEdited(data);
+    this.secondaryToolbar?.setPagesCount(this.pagesCount);
   },
 
   async onSaveExtractedPages(evt) {
