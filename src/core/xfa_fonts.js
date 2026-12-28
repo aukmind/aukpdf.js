@@ -92,7 +92,7 @@ const getXFAFontMap = getLookupTableFactory(function (t) {
       DEFAULT_METRICS,
     ],
     [
-      "Segoeui",
+      "SegoeUI",
       [
         SegoeuiRegularWidths,
         SegoeuiBoldWidths,
@@ -113,17 +113,19 @@ const getXFAFontMap = getLookupTableFactory(function (t) {
       }
       t[`${family}-${style}`] = font;
     }
+    t[family] = t[`${family}-Regular`];
   }
   for (const [style] of styles) {
     t[`PdfJS-Fallback-${style}`] = t[`MyriadPro-${style}`];
   }
   t["MyriadPro-It"] = t["MyriadPro-Italic"];
   t["MyriadPro-BoldIt"] = t["MyriadPro-BoldItalic"];
-  t.ArialMT = t.Arial = t["Arial-Regular"];
+  t.ArialMT = t["Arial-Regular"];
   t["Arial-BoldMT"] = t["Arial-Bold"];
   t["Arial-ItalicMT"] = t["Arial-Italic"];
   t["Arial-BoldItalicMT"] = t["Arial-BoldItalic"];
-  t.Helvetica = t["Helvetica-Regular"];
+  t["Helvetica-Oblique"] = t["Helvetica-Italic"];
+  t["Helvetica-BoldOblique"] = t["Helvetica-BoldItalic"];
 });
 
 function getXfaFontName(name) {
@@ -144,6 +146,8 @@ function getXfaFontDict(name) {
     newWidths.push(XfaFontCodePoints[i], widths.slice(j, j + count));
     j += count;
   }
+  // The tables have no non-breaking space, which is as wide as the space.
+  newWidths.splice(2, 0, 160, [widths[0]]);
   const dict = new Dict(null);
   dict.set("BaseFont", Name.get(name));
   dict.set("Type", Name.get("Font"));

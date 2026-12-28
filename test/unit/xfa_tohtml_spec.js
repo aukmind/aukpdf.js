@@ -16,6 +16,7 @@
 import { $globalData, $toPages } from "../../src/core/xfa/symbol_utils.js";
 import { FontFinder, getMetrics } from "../../src/core/xfa/fonts.js";
 import { getMeasurement, getRelevant } from "../../src/core/xfa/utils.js";
+import { getXfaFontDict, getXfaFontName } from "../../src/core/xfa_fonts.js";
 import { AnnotationStorage } from "../../src/display/annotation_storage.js";
 import { convertTiffToBmp } from "../../src/core/xfa/tiff.js";
 import { getRichTextAsHtml } from "../../src/core/xfa/rich_text.js";
@@ -91,6 +92,28 @@ describe("XFAFactory", function () {
         `${attributes.xfaName}{${children.map(child => getTexts(child).join(" ")).join(" | ")}}`
     );
   }
+
+  describe("substitute fonts", function () {
+    it("should find the fonts by their plain and PostScript names", function () {
+      for (const [name, expected] of [
+        ["Segoe UI-Regular", "Helvetica"],
+        ["Segoe UI-Bold", "Helvetica-Bold"],
+        ["Calibri", "Helvetica"],
+        ["MyriadPro", "Helvetica"],
+        ["Arial", "Helvetica"],
+        ["Helvetica", "Helvetica"],
+        ["Helvetica-Oblique", "Helvetica-Oblique"],
+        ["Helvetica-BoldOblique", "Helvetica-BoldOblique"],
+      ]) {
+        expect(getXfaFontName(name)?.name).withContext(name).toEqual(expected);
+      }
+    });
+
+    it("should give the width of the space to the non-breaking space", function () {
+      const widths = getXfaFontDict("MyriadPro-Regular").get("W");
+      expect(widths[widths.indexOf(160) + 1]).toEqual([widths[1][0]]);
+    });
+  });
 
   describe("toHTML", function () {
     it("should convert some basic properties to CSS", async () => {
