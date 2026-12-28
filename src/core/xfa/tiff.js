@@ -19,6 +19,9 @@ import { Stream } from "../stream.js";
 
 const MAX_PIXELS = 1e8;
 
+// The compressed data can't be smaller than that, see LZW.
+const MAX_COMPRESSION_RATIO = 4096;
+
 function readTags(view) {
   const littleEndian = view.getUint16(0) === 0x4949;
   const tags = new Map();
@@ -45,6 +48,14 @@ function readTags(view) {
     tags.set(view.getUint16(pos, littleEndian), values);
   }
   return tags;
+}
+
+function reverseBits(byte) {
+  let reversed = 0;
+  for (let i = 0; i < 8; i++) {
+    reversed |= ((byte >> i) & 1) << (7 - i);
+  }
+  return reversed;
 }
 
 /**
@@ -84,18 +95,33 @@ function convertTiffToBmp(bytes) {
   }
 
   const rowSize = Math.ceil((width * bits * samples) / 8);
+  if (rowSize * height > bytes.length * MAX_COMPRESSION_RATIO) {
+    return null;
+  }
+  if (get(266, 1) === 2) {
+    // The first pixel is in the lowest bit.
+    bytes = bytes.map(reverseBits);
+  }
   const rowsPerStrip = Math.min(get(278, height), height);
-  const bmpRowSize = (width * 3 + 3) & ~3;
-  const bmp = new Uint8Array(54 + bmpRowSize * height);
+  const bmpBits = isRGB ? 24 : bits;
+  const numColors = isRGB ? 0 : 1 << bits;
+  const bmpStart = 54 + 4 * numColors;
+  const bmpRowSize = Math.ceil((width * bmpBits) / 32) * 4;
+  const bmp = new Uint8Array(bmpStart + bmpRowSize * height);
   const header = new DataView(bmp.buffer);
   header.setUint16(0, 0x424d);
   header.setUint32(2, bmp.length, true);
-  header.setUint32(10, 54, true);
+  header.setUint32(10, bmpStart, true);
   header.setUint32(14, 40, true);
   header.setInt32(18, width, true);
   header.setInt32(22, -height, true); // The first row is the top one.
   header.setUint16(26, 1, true);
-  header.setUint16(28, 24, true);
+  header.setUint16(28, bmpBits, true);
+  for (let i = 0; i < numColors; i++) {
+    const gray =
+      (255 * (photometric === 0 ? numColors - 1 - i : i)) / (numColors - 1);
+    bmp.fill(gray, 54 + 4 * i, 57 + 4 * i);
+  }
 
   let strip, pos;
   for (let y = 0; y < height; y++) {
@@ -115,19 +141,17 @@ function convertTiffToBmp(bytes) {
         strip[i] += strip[i - samples];
       }
     }
-    for (let x = 0, dest = 54 + bmpRowSize * y; x < width; x++, dest += 3) {
-      if (isRGB) {
-        const src = pos + x * samples;
-        bmp[dest] = strip[src + 2];
-        bmp[dest + 1] = strip[src + 1];
-        bmp[dest + 2] = strip[src];
-        continue;
+    let dest = bmpStart + bmpRowSize * y;
+    if (samples === 1) {
+      bmp.set(strip.subarray(pos, pos + rowSize), dest);
+    } else {
+      for (let src = pos; src < pos + rowSize; src += samples) {
+        if (isRGB) {
+          bmp[dest++] = strip[src + 2];
+          bmp[dest++] = strip[src + 1];
+        }
+        bmp[dest++] = strip[src];
       }
-      const gray =
-        bits === 8
-          ? strip[pos + x * samples]
-          : ((strip[pos + (x >> 3)] >> (7 - (x & 7))) & 1) * 255;
-      bmp.fill(photometric === 0 ? 255 - gray : gray, dest, dest + 3);
     }
     pos += rowSize;
   }

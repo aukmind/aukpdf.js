@@ -152,7 +152,7 @@ const IMAGES_HEADERS = [
   [[0xff, 0xd8, 0xff], "image/jpeg"],
   [[0x49, 0x49, 0x2a, 0x00], "image/tiff"],
   [[0x4d, 0x4d, 0x00, 0x2a], "image/tiff"],
-  [[0x47, 0x49, 0x46, 0x38, 0x39, 0x61], "image/gif"],
+  [[0x47, 0x49, 0x46, 0x38], "image/gif"],
   [[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], "image/png"],
 ];
 
@@ -3765,16 +3765,22 @@ class Image extends StringObject {
     this.usehref = attributes.usehref || "";
   }
 
-  [$toHTML]() {
+  // Get the url of the image, which is the same one for all the pages.
+  [$getExtra]() {
+    if (this[$extra] !== undefined) {
+      return this[$extra];
+    }
+    this[$extra] = null;
+
     if (this.contentType && !MIMES.has(this.contentType.toLowerCase())) {
-      return HTMLResult.EMPTY;
+      return null;
     }
 
     let buffer = this[$globalData].images?.get(this.href);
     if (!buffer && (this.href || !this[$content])) {
       // In general, we don't get remote data and use what we have
       // in the pdf itself, so no picture for non null href.
-      return HTMLResult.EMPTY;
+      return null;
     }
 
     if (!buffer && this.transferEncoding === "base64") {
@@ -3786,7 +3792,7 @@ class Image extends StringObject {
     }
 
     if (!buffer) {
-      return HTMLResult.EMPTY;
+      return null;
     }
 
     if (!this.contentType) {
@@ -3800,12 +3806,12 @@ class Image extends StringObject {
         }
       }
       if (!this.contentType) {
-        return HTMLResult.EMPTY;
+        return null;
       }
     }
 
     let type = this.contentType;
-    if (/^image\/tiff?$/i.test(type)) {
+    if (/^(?:image\/tiff?|application\/octet-stream)$/i.test(type)) {
       try {
         const bmp = convertTiffToBmp(buffer);
         if (bmp) {
@@ -3817,6 +3823,15 @@ class Image extends StringObject {
       }
     }
     const blob = new Blob([buffer], { type });
+    return (this[$extra] = URL.createObjectURL(blob));
+  }
+
+  [$toHTML]() {
+    const src = this[$getExtra]();
+    if (!src) {
+      return HTMLResult.EMPTY;
+    }
+
     let style;
     switch (this.aspect) {
       case "fit":
@@ -3851,7 +3866,7 @@ class Image extends StringObject {
       attributes: {
         class: ["xfaImage"],
         style,
-        src: URL.createObjectURL(blob),
+        src,
         alt: parent ? ariaLabel(parent[$getParent]()) : null,
       },
     });

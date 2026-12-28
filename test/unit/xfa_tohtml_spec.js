@@ -3115,12 +3115,22 @@ second
     const getRows = tiff => {
       const bmp = convertTiffToBmp(tiff);
       const view = new DataView(bmp.buffer);
+      expect(view.getUint32(2, true)).toEqual(bmp.length);
+      const start = view.getUint32(10, true);
       const width = view.getInt32(18, true);
-      return Array.from({ length: -view.getInt32(22, true) }, (_, y) =>
-        Array.from(
-          bmp.subarray(54 + y * ((width * 3 + 3) & ~3)).slice(0, width * 3)
-        )
-      );
+      const bits = view.getUint16(28, true);
+      const rowSize = Math.ceil((width * bits) / 32) * 4;
+      return Array.from({ length: -view.getInt32(22, true) }, (_, y) => {
+        const row = bmp.subarray(start + y * rowSize).slice(0, rowSize);
+        if (bits === 24) {
+          return Array.from(row.subarray(0, 3 * width));
+        }
+        return Array.from({ length: width }, (__, x) => {
+          const color =
+            bits === 8 ? row[x] : (row[x >> 3] >> (7 - (x & 7))) & 1;
+          return Array.from(bmp.subarray(54 + 4 * color, 57 + 4 * color));
+        }).flat();
+      });
     };
 
     const [W, B] = [
@@ -3134,6 +3144,14 @@ second
       [W, B, W, W, W, W, W, W, B].flat(),
       [W, W, W, W, W, W, W, W, W].flat(),
     ]);
+    // The first pixel is in the lowest bit.
+    expect(getRows(createTiff({ 256: 9, 262: 1, 266: 2 }, [2, 1]))).toEqual([
+      [B, W, B, B, B, B, B, B, W].flat(),
+    ]);
+    // Gray with an extra sample.
+    expect(
+      getRows(createTiff({ 256: 2, 258: 8, 262: 0, 277: 2 }, [1, 9, 2, 9]))
+    ).toEqual([[254, 254, 254, 253, 253, 253]]);
     // Gray, PackBits.
     expect(
       getRows(createTiff({ 256: 3, 258: 8, 259: 32773, 262: 1 }, [254, 7]))
@@ -3150,6 +3168,48 @@ second
     ).toEqual([[3, 2, 1, 4, 3, 2]]);
     // JPEG compression.
     expect(convertTiffToBmp(createTiff({ 256: 1, 259: 7 }, [0]))).toBeNull();
+    // Too large for its data.
+    expect(
+      convertTiffToBmp(
+        createTiff({ 256: 65000, 258: 8, 262: 2, 277: 3 }, ...Array(5).fill([]))
+      )
+    ).toBeNull();
+  });
+
+  it("should only create one url for the image of a page area", async () => {
+    // One black pixel.
+    const tag = (id, value) =>
+      String.fromCharCode(id & 0xff, id >> 8, 3, 0, 1, 0, 0, 0, value, 0, 0, 0);
+    const tiff = btoa(
+      `II*\0\x08\0\0\0\x03\0${tag(256, 1)}${tag(257, 1)}${tag(273, 0)}`
+    );
+    const gif = btoa("GIF87a....");
+    const getImage = (data, contentType = "") => `
+      <draw w="9pt" h="9pt">
+        <value><image contentType="${contentType}">${data}</image></value>
+      </draw>`;
+    const factory = createFactory(`
+      <pageSet>
+        ${createPageArea(
+          "a",
+          [20],
+          getImage(gif) + getImage(tiff, "application/octet-stream")
+        )}
+      </pageSet>
+      ${createDraw("foo")}${createDraw("bar")}`);
+
+    const types = [];
+    spyOn(URL, "createObjectURL").and.callFake(
+      ({ type }) => `blob:${types.push(type)}`
+    );
+    const pages = await factory._createPagesHelper();
+    expect(pages.children.length).toEqual(2);
+    expect(types).toEqual(["image/gif", "image/bmp"]);
+    expect(
+      [0, 1, 2, 3].map(
+        nth => searchHtmlNode(pages, "name", "img", false, [nth]).attributes.src
+      )
+    ).toEqual(["blob:1", "blob:2", "blob:1", "blob:2"]);
   });
 
   it("should not fail on the images it cannot show", async () => {
