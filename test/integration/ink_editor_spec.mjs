@@ -31,11 +31,13 @@ import {
   getFirstSerialized,
   getRect,
   getSerialized,
+  highlightSpan,
   isCanvasMonochrome,
   kbBigMoveDown,
   kbDelete,
   kbRedo,
   kbSave,
+  kbSelectAll,
   kbUndo,
   loadAndWait,
   moveEditor,
@@ -1167,6 +1169,76 @@ describe("Ink Editor", () => {
           await waitForNoElement(page, ".inkEditor");
         },
         { file: "tracemonkey.pdf", zoom: "25" }
+      );
+    });
+
+    it("must stop to drag when the window loses the focus", async () => {
+      await withLines(1, async (browserName, page) => {
+        await selectEditor(page, ".inkEditor");
+        const { x, y, width, height } = await getRect(page, ".inkEditor");
+        const [centerX, centerY] = [x + width / 2, y + height / 2];
+        await page.mouse.move(centerX, centerY);
+        await page.mouse.down();
+        await page.mouse.move(centerX + 30, centerY + 30);
+        const moved = await getPositions(page);
+        await page.evaluate(() => {
+          window.dispatchEvent(new Event("blur"));
+        });
+        await page.mouse.move(centerX + 100, centerY + 100);
+        expect(await getPositions(page))
+          .withContext(`In ${browserName}`)
+          .toEqual(moved);
+        await page.mouse.up();
+      });
+    });
+
+    it("must be possible to draw after a deletion while resizing", async () => {
+      await withLines(1, async (browserName, page) => {
+        await selectEditor(page, ".inkEditor");
+        const { x, y } = await getRect(page, ".inkEditor .bottomRight");
+        await page.mouse.move(x + 3, y + 3);
+        await page.mouse.down();
+        await page.mouse.move(x + 30, y + 30);
+        await page.waitForSelector(".annotationEditorLayer.disabled");
+        await kbDelete(page);
+        await page.mouse.up();
+        await page.waitForSelector(".annotationEditorLayer:not(.disabled)");
+        await kbUndo(page);
+        await kbUndo(page);
+        await page.waitForSelector(".inkEditor");
+        await waitForSerialized(page, 1);
+      });
+    });
+
+    it("must not move the text highlights with the drawings", async () => {
+      await withLines(
+        0,
+        async (browserName, page) => {
+          await switchToEditor("Highlight", page);
+          await highlightSpan(page, 1, "Abstract");
+          await switchToInk(page);
+          const layer = await getRect(page, ".annotationEditorLayer");
+          await drawLine(
+            page,
+            layer.x + 60,
+            layer.y + 300,
+            layer.x + 160,
+            layer.y + 340
+          );
+          await commit(page);
+          await kbSelectAll(page);
+          await page.waitForSelector(".highlightEditor.selectedEditor");
+          const before = await getRect(page, ".highlightEditor");
+          const ink = await getRect(page, ".inkEditor");
+          await dragAndDrop(page, ".inkEditor", [[30, 30]], 5);
+          expect((await getRect(page, ".inkEditor")).x)
+            .withContext(`In ${browserName}`)
+            .toBeGreaterThan(ink.x + 20);
+          expect(await getRect(page, ".highlightEditor"))
+            .withContext(`In ${browserName}`)
+            .toEqual(before);
+        },
+        { file: "tracemonkey.pdf" }
       );
     });
   });

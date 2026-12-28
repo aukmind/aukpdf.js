@@ -3181,7 +3181,10 @@ class AnnotationEditorUIManager {
     this.disableUserSelect(true);
     this.#draggingEditors = new Map();
     for (const editor of this.#selectedEditors) {
-      this.#draggingEditors.set(editor, editor.dragState);
+      // The text highlights stay on their text.
+      if (editor._isDraggable) {
+        this.#draggingEditors.set(editor, editor.dragState);
+      }
     }
   }
 

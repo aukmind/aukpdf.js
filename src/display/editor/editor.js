@@ -1005,7 +1005,9 @@ class AnnotationEditor {
     const ac = new AbortController();
     const signal = this._uiManager.combinedSignal(ac);
 
-    this.parent.togglePointerEvents(false);
+    // The editor can be deleted while it's being resized.
+    const { parent } = this;
+    parent.togglePointerEvents(false);
     window.addEventListener(
       "pointermove",
       this.#resizerPointermove.bind(this, name),
@@ -1023,17 +1025,20 @@ class AnnotationEditor {
       savedWidth: this.width,
       savedHeight: this.height,
     };
-    const savedParentCursor = this.parent.div.style.cursor;
+    const savedParentCursor = parent.div.style.cursor;
     const savedCursor = this.div.style.cursor;
-    this.div.style.cursor = this.parent.div.style.cursor =
-      window.getComputedStyle(event.target).cursor;
+    this.div.style.cursor = parent.div.style.cursor = window.getComputedStyle(
+      event.target
+    ).cursor;
 
     const pointerUpCallback = () => {
       ac.abort();
-      this.parent.togglePointerEvents(true);
+      if (parent.div) {
+        parent.togglePointerEvents(true);
+        parent.div.style.cursor = savedParentCursor;
+      }
       this.#altText?.toggle(true);
       this._isDraggable = savedDraggable;
-      this.parent.div.style.cursor = savedParentCursor;
       this.div.style.cursor = savedCursor;
 
       this.#addResizeToUndoStack();
@@ -1735,7 +1740,11 @@ class AnnotationEditor {
     }
 
     const pointerUpCallback = e => {
-      if (!this.#dragPointerId || this.#dragPointerId === e.pointerId) {
+      if (
+        e.type === "blur" ||
+        !this.#dragPointerId ||
+        this.#dragPointerId === e.pointerId
+      ) {
         cancelDrag(e);
         return;
       }
