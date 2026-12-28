@@ -1370,6 +1370,26 @@ describe("Font", () => {
       });
     });
 
+    it("should keep the number of glyphs of an OpenType font when its CFF data can't be compiled", () => {
+      const { data } = createFont([0, 0, 1000, 1000]);
+      // Not "OTTO", to not only use the CFF data.
+      data.set([0, 1, 0, 0]);
+      const getNumGlyphs = fontData => {
+        const { tables, view } = new FontTestData(fontData);
+        return view.getUint16(tables.get("maxp").offset + 4);
+      };
+      const numGlyphs = getNumGlyphs(data);
+      const properties = { type: "TrueType", subtype: null };
+
+      expect(getNumGlyphs(loadFont(data.slice(), properties).data)).toEqual(
+        numGlyphs + 1
+      );
+      spyOn(CFFCompiler.prototype, "compile").and.throwError("Failed");
+      expect(getNumGlyphs(loadFont(data.slice(), properties).data)).toEqual(
+        numGlyphs
+      );
+    });
+
     function getHorizontalExtents(data) {
       const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
       const numTables = view.getUint16(4);

@@ -3085,6 +3085,8 @@ class Font {
         numGlyphsFromCFF = parsedCff.charStringCount;
       } catch {
         warn("Failed to compile font " + properties.loadedName);
+        // The original data doesn't have the copy of glyph 0.
+        parsedCff.charStrings.objects.length = parsedCff.charStringCount;
       }
     }
 
@@ -3141,9 +3143,9 @@ class Font {
       }
     }
 
-    // Glyph 0 is duplicated and appended.
-    let numGlyphsOut = numGlyphs + 1;
-    let dupFirstEntry = true;
+    // Glyph 0 is duplicated and appended, except in the original CFF data.
+    let dupFirstEntry = isTrueType || this.#isCFFCompiled;
+    let numGlyphsOut = dupFirstEntry ? numGlyphs + 1 : numGlyphs;
     if (numGlyphsOut > 0xffff) {
       dupFirstEntry = false;
       numGlyphsOut = numGlyphs;
