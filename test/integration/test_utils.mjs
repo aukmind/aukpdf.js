@@ -188,14 +188,11 @@ async function withPages(
   );
 }
 
-/**
- * Close the pages opened by `withPages`. This is called in a global `afterEach`
- * because, unlike a `finally` block in the test itself, it also runs right away
- * when a test times out.
- */
-function closeOpenedPages() {
-  return Promise.all(openedPages.splice(0).map(page => closeSinglePage(page)));
-}
+// Close the pages opened by `withPages`. A `finally` block in the test itself
+// wouldn't run right away when a test times out.
+afterEach(() =>
+  Promise.all(openedPages.splice(0).map(page => closeSinglePage(page)))
+);
 
 /**
  * @param {Page} page
@@ -1417,7 +1414,6 @@ export {
   awaitPromise,
   clearEditors,
   clearInput,
-  closeOpenedPages,
   closePages,
   closeSinglePage,
   commitFreeTextEditor,
