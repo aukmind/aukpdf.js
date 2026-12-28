@@ -16,6 +16,7 @@
 import { ConfigNamespace } from "./config.js";
 import { ConnectionSetNamespace } from "./connection_set.js";
 import { DatasetsNamespace } from "./datasets.js";
+import { FormNamespace } from "./form.js";
 import { LocaleSetNamespace } from "./locale_set.js";
 import { SignatureNamespace } from "./signature.js";
 import { StylesheetNamespace } from "./stylesheet.js";
@@ -27,6 +28,7 @@ const NamespaceSetUp = {
   config: ConfigNamespace,
   connection: ConnectionSetNamespace,
   datasets: DatasetsNamespace,
+  form: FormNamespace,
   localeSet: LocaleSetNamespace,
   signature: SignatureNamespace,
   stylesheet: StylesheetNamespace,

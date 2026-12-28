@@ -41,7 +41,7 @@ describe("XFAFactory", function () {
     return null;
   }
 
-  function createFactory(template, { data = "" } = {}) {
+  function createFactory(template, { data = "", form = "" } = {}) {
     const xml = `
 <?xml version="1.0"?>
 <xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">
@@ -53,6 +53,7 @@ describe("XFAFactory", function () {
   <xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/">
     <xfa:data>${data}</xfa:data>
   </xfa:datasets>
+  ${form}
 </xdp:xdp>`;
     const factory = new XFAFactory(new Map([["xdp:xdp", xml]]));
     factory.setFonts([]);
@@ -1757,5 +1758,66 @@ describe("XFAFactory", function () {
     ).toEqual([[3, 2, 1, 4, 3, 2]]);
     // JPEG compression.
     expect(convertTiffToBmp(createTiff({ 256: 1, 259: 7 }, [0]))).toBeNull();
+  });
+
+  it("should restore the saved state of a form", async () => {
+    const field = (name, extra = "") => `
+      <field name="${name}" w="100pt" h="10pt">
+        <ui><textEdit/></ui>${extra}
+      </field>`;
+    const row = `
+      <subform name="row" layout="tb">
+        <occur min="0" max="-1"/>${field("inRow", '<bind match="none"/>')}
+      </subform>`;
+    const factory = createFactory(
+      `<pageSet>${createPageArea("a")}</pageSet>
+      ${field("bound", '<caption reserve="50pt"><value><text>old caption</text></value></caption>')}
+      ${field("unbound", '<bind match="none"/><value><text maxChars="9">old</text></value>')}
+      <draw name="label" w="100pt" h="10pt">
+        <value><exData contentType="text/plain">old label</exData></value>
+      </draw>
+      <subform name="hidden" layout="tb">
+        <draw w="100pt" h="10pt"><value><text>hidden text</text></value></draw>
+      </subform>
+      ${row}`,
+      {
+        data: `<root><bound>new</bound><row><x/></row><row><x/></row></root>`,
+        form: `
+  <form checksum="foo" xmlns="http://www.xfa.org/schema/xfa-form/2.8/">
+    <subform name="root">
+      <field name="bound">
+        <value><text>old</text></value>
+        <caption><value><text>new caption</text></value></caption>
+      </field>
+      <field name="unbound" access="readOnly">
+        <value override="1"><text>saved</text></value>
+      </field>
+      <draw name="label"><value><text>new label</text></value></draw>
+      <instanceManager name="_hidden"/>
+      <subform name="hidden" presence="hidden"/>
+      <instanceManager name="_row"/>
+      <subform name="row">
+        <field name="inRow"><value><text>which row?</text></value></field>
+      </subform>
+      <subform name="missing"/>
+    </subform>
+  </form>`,
+      }
+    );
+
+    expect(await factory.getNumPages()).toEqual(1);
+    const pages = await factory.getPages();
+    const getInput = nth =>
+      searchHtmlNode(pages, "name", "input", false, [nth]);
+    expect(getInput(0).attributes.value).toEqual("new");
+    expect(getInput(1).attributes.value).toEqual("saved");
+    expect(getInput(1).attributes.maxLength).toEqual(9);
+    expect(getInput(1).attributes.readOnly).toBeUndefined();
+    expect(getInput(2).attributes.value).toBeUndefined();
+    expect(getInput(3).attributes.value).toBeUndefined();
+    expect(searchHtmlNode(pages, "value", "new caption")).not.toBeNull();
+    expect(searchHtmlNode(pages, "value", "new label")).not.toBeNull();
+    expect(searchHtmlNode(pages, "value", "old label")).toBeNull();
+    expect(searchHtmlNode(pages, "value", "hidden text")).toBeNull();
   });
 });

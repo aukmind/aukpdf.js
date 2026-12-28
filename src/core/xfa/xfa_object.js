@@ -23,6 +23,7 @@ import {
   $clone,
   $consumed,
   $content,
+  $data,
   $dump,
   $extra,
   $finalize,
@@ -63,6 +64,7 @@ import {
   $pushPara,
   $removeChild,
   $resolvePrototypes,
+  $restoreState,
   $root,
   $setId,
   $setSetAttributes,
@@ -93,6 +95,7 @@ const _hasChildren = Symbol();
 const _max = Symbol();
 const _options = Symbol();
 const _parent = Symbol("parent");
+const _replaceChildren = Symbol();
 const _resolvePrototypesHelper = Symbol();
 const _setAttributes = Symbol();
 const _validator = Symbol();
@@ -618,6 +621,69 @@ class XFAObject {
         this[_children].push(child);
         child[_resolvePrototypesHelper](ids, ancestors);
       }
+    }
+  }
+
+  /**
+   * Update the node with its state in the form packet, which contains what
+   * the scripts and the user changed the last time the form was saved.
+   * The access is ignored: no script would unlock the fields.
+   */
+  [$restoreState](saved) {
+    for (const name of saved[_setAttributes]) {
+      if (name !== "access" && this[_attributeNames].has(name)) {
+        this[name] = saved[name];
+      }
+    }
+    if (saved[$content]) {
+      this[$content] = saved[$content];
+    }
+
+    const getKey = node => `${node[$nodeName]}.${node.name}`;
+    const nodes = Map.groupBy(this[_children], getKey);
+    for (const [key, savedNodes] of Map.groupBy(saved[_children], getKey)) {
+      const siblings = nodes.get(key) || [];
+      const nodeName = savedNodes[0][$nodeName];
+      if (nodeName === "value" || nodeName === "items") {
+        // The data can be more recent than the saved state.
+        const isBound =
+          nodeName === "value" &&
+          (this[$data] ||
+            (this[_parent][$nodeName] === "exclGroup" && this[_parent][$data]));
+        const [savedContent] = savedNodes[0][_children];
+        const content = siblings[0]?.[savedContent?.[$nodeName]];
+        if (isBound || !savedContent) {
+          continue;
+        }
+        if (nodeName === "value" && content) {
+          // Keep its other properties, e.g. the maximum number of characters.
+          content[$restoreState](savedContent);
+          content[$content] = savedContent[$content];
+        } else {
+          this[_replaceChildren](nodeName, siblings, savedNodes);
+        }
+      } else if (siblings.length === savedNodes.length) {
+        // Without the same number of nodes we don't know which one is which.
+        for (const [i, node] of siblings.entries()) {
+          node[$restoreState](savedNodes[i]);
+        }
+      } else if (siblings.length === 0 && !("name" in savedNodes[0])) {
+        this[_replaceChildren](nodeName, siblings, savedNodes);
+      }
+    }
+  }
+
+  [_replaceChildren](name, oldNodes, newNodes) {
+    for (const node of oldNodes) {
+      this[$removeChild](node);
+    }
+    for (const node of newNodes) {
+      this[$appendChild](node);
+    }
+    if (this[name] instanceof XFAObjectArray) {
+      this[name][_children] = newNodes;
+    } else {
+      this[name] = newNodes[0];
     }
   }
 

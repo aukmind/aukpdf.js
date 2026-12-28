@@ -36,6 +36,7 @@ import {
   $nodeName,
   $nsAttributes,
   $removeChild,
+  $restoreState,
   $setValue,
   $text,
 } from "./symbol_utils.js";
@@ -74,6 +75,7 @@ class Binder {
     this.emptyMerge = this.data[$getChildren]().length === 0;
     this.consumedCount = 0;
 
+    this.savedState = root.form?.subform;
     this.root.form = this.form = root.template[$clone]();
   }
 
@@ -90,6 +92,9 @@ class Binder {
     const root = this.form.subform.children[0];
     if (root?.pageSet) {
       this._bindPageFields(root.pageSet, root[$data] || this.data);
+    }
+    if (root && this.savedState) {
+      root[$restoreState](this.savedState);
     }
     this._embedFields();
     return this.form;

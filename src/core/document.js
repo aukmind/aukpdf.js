@@ -1353,6 +1353,7 @@ class PDFDocument {
         "connectionSet",
         "localeSet",
         "stylesheet",
+        "form",
         "/xdp:xdp",
       ].map(e => [e, null])
     );

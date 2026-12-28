@@ -70,6 +70,7 @@ const $pushGlyphs = Symbol();
 const $popPara = Symbol();
 const $pushPara = Symbol();
 const $removeChild = Symbol();
+const $restoreState = Symbol();
 const $root = Symbol("root");
 const $resolvePrototypes = Symbol();
 const $searchNode = Symbol();
@@ -141,6 +142,7 @@ export {
   $pushPara,
   $removeChild,
   $resolvePrototypes,
+  $restoreState,
   $root,
   $searchNode,
   $setId,

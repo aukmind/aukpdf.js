@@ -27,6 +27,7 @@ class Xdp extends XFAObject {
     this.config = null;
     this.connectionSet = null;
     this.datasets = null;
+    this.form = null;
     this.localeSet = null;
     this.stylesheet = new XFAObjectArray();
     this.template = null;
