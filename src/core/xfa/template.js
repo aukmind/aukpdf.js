@@ -387,22 +387,29 @@ function handleBreak(node) {
   }
 
   const root = node[$getTemplateRoot]();
-  let target = null;
+  const container = node[$getParent]();
+  let target;
   if (node.target) {
-    target = root[$searchNode](node.target, node[$getParent]());
-    if (!target) {
+    // The name of a page area can be the one of a subform too.
+    const targets = [container, root.subform.children[0].pageSet]
+      .flatMap(from => root[$searchNode](node.target, from) || [])
+      .filter(x => x);
+    if (targets.length === 0) {
       return false;
     }
-    target = target[0];
+    target = targets.find(x =>
+      node.targetType === "pageArea"
+        ? x instanceof PageArea
+        : x instanceof ContentArea
+    );
+  } else if (node.targetType === "pageArea") {
+    // A subform can have its own page set.
+    target = container.pageSet?.pageArea.children[0];
   }
 
   const { currentPageArea, currentContentArea } = root[$extra];
 
   if (node.targetType === "pageArea") {
-    if (!(target instanceof PageArea)) {
-      target = null;
-    }
-
     if (node.startNew) {
       node[$extra].target = target || currentPageArea;
       return true;
@@ -412,10 +419,6 @@ function handleBreak(node) {
     }
 
     return false;
-  }
-
-  if (!(target instanceof ContentArea)) {
-    target = null;
   }
 
   const pageArea = target && target[$getParent]();

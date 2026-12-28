@@ -1423,4 +1423,32 @@ describe("XFAFactory", function () {
       )
     ).toEqual(["Hi Bruce (42)", "Hi Alice (7)"]);
   });
+
+  it("should go to the page area targeted by a break", async () => {
+    const draw = '<draw w="1pt" h="1pt"><value><text>foo</text></value></draw>';
+    const factory = createFactory(`
+      <pageSet>${["a", "b"].map(name => createPageArea(name)).join("")}</pageSet>
+      ${draw}
+      <subform name="b">
+        <breakBefore targetType="pageArea" target="b"/>
+        ${draw}
+      </subform>
+      <subform>
+        <pageSet>${createPageArea("c")}</pageSet>
+        <breakBefore targetType="pageArea" startNew="1"/>
+        ${draw}
+      </subform>
+      <subform>
+        <breakBefore targetType="pageArea" startNew="1"/>
+        ${draw}
+      </subform>`);
+
+    const pages = await factory._createPagesHelper();
+    expect(pages.children.map(page => page.attributes.xfaName)).toEqual([
+      "a",
+      "b",
+      "c",
+      "c",
+    ]);
+  });
 });
