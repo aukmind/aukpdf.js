@@ -21,6 +21,7 @@ import {
 } from "../../src/core/image_utils.js";
 import { ImageResizer } from "../../src/core/image_resizer.js";
 import { isNodeJS } from "../../src/shared/util.js";
+import { JpegStream } from "../../src/core/jpeg_stream.js";
 import { JpxImage } from "../../src/core/jpx.js";
 import { JpxStream } from "../../src/core/jpx_stream.js";
 import { PDFFunctionFactory } from "../../src/core/function.js";
@@ -211,6 +212,46 @@ describe("image", function () {
         decode: [1, 0, 0, 1, 0, 1],
       });
       expect(rgb).toEqual(new Uint8ClampedArray([255, 255, 0, 255]));
+    });
+
+    it("should downscale a JPEG image that doesn't match its /ColorSpace", async function () {
+      const canvas = new OffscreenCanvas(64, 64);
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "rgb(200 40 90)";
+      ctx.fillRect(0, 0, 64, 64);
+      const blob = await canvas.convertToBlob({ type: "image/jpeg" });
+      const data = new Uint8Array(await blob.arrayBuffer());
+
+      const xref = new XRefMock();
+      xref.pdfManager.imageResizer = new ImageResizer({
+        canvasMaxAreaInBytes: 32 * 32 * 4,
+      });
+      const stream = createStream(data, {
+        Width: 64,
+        Height: 64,
+        BitsPerComponent: 8,
+        ColorSpace: Name.get("DeviceGray"),
+        Filter: Name.get("DCTDecode"),
+      });
+      const image = await buildImage(
+        xref,
+        new JpegStream(stream, data.length, null, xref.pdfManager)
+      );
+      const { bitmap, width, height } = await image.createImageData(
+        /* forceRGBA = */ false,
+        /* isOffscreenCanvasSupported = */ true
+      );
+      expect([width, height]).toEqual([32, 32]);
+
+      const outputCtx = new OffscreenCanvas(32, 32).getContext("2d");
+      outputCtx.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      for (const pos of [0, 31]) {
+        const pixel = outputCtx.getImageData(pos, pos, 1, 1).data;
+        for (const [i, value] of [200, 40, 90, 255].entries()) {
+          expect(Math.abs(pixel[i] - value)).toBeLessThan(5);
+        }
+      }
     });
 
     it("should apply a color key mask to 8 bpc DeviceGray images", async function () {

@@ -948,6 +948,21 @@ class PDFImage {
             });
             return finishImage(ImageKind.RGB_24BPP, rgb);
           }
+          // The JPEG data doesn't always match the /ColorSpace.
+          await this.getImageBytes(undefined, { internal: true });
+          const count =
+            this.image.bufferLength / (originalWidth * originalHeight);
+          if (count !== numComps) {
+            const colorSpace = {
+              1: ColorSpaceUtils.gray,
+              3: ColorSpaceUtils.rgb,
+              4: await ColorSpaceUtils.getCmyk(this.image.dict.xref),
+            }[count];
+            if (colorSpace) {
+              this.colorSpace = colorSpace;
+              this.numComps = count;
+            }
+          }
         }
       }
     }
