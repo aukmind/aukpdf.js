@@ -200,6 +200,19 @@ const BUILT_IN_CMAPS = new Set([
 // Apply the entry limit across all ranges, including overlapping ones.
 const MAX_MAP_RANGE = 2 ** 24 - 1; // = 0xFFFFFF
 
+// The number of leading bytes of an n-byte code within a codespace range, whose
+// bytes are each checked on their own.
+function countMatchingBytes(code, low, high, n) {
+  for (let i = 0; i < n; i++) {
+    const shift = 8 * (n - 1 - i);
+    const byte = (code >> shift) & 0xff;
+    if (byte < ((low >> shift) & 0xff) || byte > ((high >> shift) & 0xff)) {
+      return i;
+    }
+  }
+  return n;
+}
+
 // CMap, not to be confused with TrueType's cmap.
 class CMap {
   // Map entries have one of two forms.
@@ -299,8 +312,11 @@ class CMap {
   }
 
   readCharCode(str, offset, out) {
-    let c = 0;
+    let c = 0,
+      best = -1;
     const codespaceRanges = this.codespaceRanges;
+    out.charcode = 0;
+    out.length = 1;
     // 9.7.6.2 CMap Mapping
     // The code length is at most 4.
     for (let n = 0, nn = codespaceRanges.length; n < nn; n++) {
@@ -310,15 +326,21 @@ class CMap {
       for (let k = 0, kk = codespaceRange.length; k < kk;) {
         const low = codespaceRange[k++];
         const high = codespaceRange[k++];
-        if (c >= low && c <= high) {
+        const matching = countMatchingBytes(c, low, high, n + 1);
+        if (matching === n + 1) {
           out.charcode = c;
           out.length = n + 1;
           return;
         }
+        // 9.7.6.3 An invalid code has the length of the best matching range,
+        // or of the shortest one. Some CMaps map codes outside their ranges.
+        if (matching > best) {
+          best = matching;
+          out.charcode = this.contains(c) ? c : 0;
+          out.length = n + 1;
+        }
       }
     }
-    out.charcode = 0;
-    out.length = 1;
   }
 
   getCharCodeLength(charCode) {
@@ -544,7 +566,9 @@ function parseCodespaceRange(cMap, lexer) {
       break;
     }
     const high = strToInt(obj);
-    cMap.addCodespaceRange(obj.length, low, high);
+    if (obj.length >= 1 && obj.length <= 4) {
+      cMap.addCodespaceRange(obj.length, low, high);
+    }
   }
   throw new FormatError("Invalid codespace range.");
 }

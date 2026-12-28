@@ -19,7 +19,7 @@ import {
   DefaultBinaryDataFactory,
   fetchBuiltInCMapHelper,
 } from "./test_utils.js";
-import { Name } from "../../src/core/primitives.js";
+import { Dict, Name } from "../../src/core/primitives.js";
 import { StringStream } from "../../src/core/stream.js";
 
 describe("cmap", function () {
@@ -37,6 +37,21 @@ describe("cmap", function () {
   afterAll(function () {
     fetchBuiltInCMap = null;
   });
+
+  function parse(str, dictEntries = {}) {
+    const encoding = new StringStream(str);
+    encoding.dict = new Dict();
+    for (const [key, value] of Object.entries(dictEntries)) {
+      encoding.dict.set(key, value);
+    }
+    return CMapFactory.create({ encoding, fetchBuiltInCMap, useCMap: null });
+  }
+
+  function readCode(cmap, ...bytes) {
+    const out = {};
+    cmap.readCharCode(String.fromCharCode(...bytes), 0, out);
+    return [out.charcode, out.length];
+  }
 
   it("parses beginbfchar", async function () {
     // prettier-ignore
@@ -174,6 +189,42 @@ describe("cmap", function () {
     cmap.readCharCode(String.fromCharCode(0x8e, 0xa1, 0xa1, 0xa1), 0, c);
     expect(c.charcode).toEqual(0x8ea1a1a1);
     expect(c.length).toEqual(4);
+  });
+
+  it("checks each byte of a codespace range", async function () {
+    const cmap = await CMapFactory.create({
+      encoding: Name.get("GBK2K-H"),
+      fetchBuiltInCMap,
+      useCMap: null,
+    });
+    expect(readCode(cmap, 0x82, 0x30, 0x81, 0x30)).toEqual([0x82308130, 4]);
+    expect(readCode(cmap, 0x81, 0x40, 0x81, 0x30)).toEqual([0x8140, 2]);
+    expect(readCode(cmap, 0x41, 0x30)).toEqual([0x41, 1]);
+  });
+
+  it("reads the length of an invalid code from the codespace ranges", async function () {
+    const twoBytes = await parse(
+      "begincodespacerange <0000> <00FF> <2020> <2110> endcodespacerange " +
+        "begincidchar <2080> 7 endcidchar"
+    );
+    expect(readCode(twoBytes, 0x01, 0x42)).toEqual([0, 2]);
+    // Mapped, although its last byte is outside of the range.
+    expect(readCode(twoBytes, 0x20, 0x80)).toEqual([0x2080, 2]);
+
+    const mixed = await parse(
+      "begincodespacerange <00> <7F> <81308130> <FE39FE39> endcodespacerange"
+    );
+    expect(readCode(mixed, 0x80, 0x30, 0x81, 0x30)).toEqual([0, 1]);
+    expect(readCode(mixed, 0x81, 0x30, 0x20, 0x30)).toEqual([0, 4]);
+  });
+
+  it("skips codespace ranges with an invalid length", async function () {
+    const cmap = await parse(
+      "begincodespacerange <0000000000> <FFFFFFFFFF> <> <> <00> <FF> " +
+        "endcodespacerange"
+    );
+    expect(cmap.numCodespaceRanges).toEqual(1);
+    expect(readCode(cmap, 0x41)).toEqual([0x41, 1]);
   });
 
   it("read usecmap", async function () {
