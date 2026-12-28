@@ -2481,7 +2481,7 @@ const PDFViewerApplication = {
 
     this.printService = PDFPrintServiceFactory.createPrintService({
       pdfDocument: this.pdfDocument,
-      pagesOverview: this.pdfViewer.getPagesOverview(this._pageNumbersToPrint),
+      pagesOverview: this.pdfViewer._getPagesOverview(this._pageNumbersToPrint),
       printContainer: this.appConfig.printContainer,
       printResolution: AppOptions.get("printResolution"),
       optionalContentConfigPromise:

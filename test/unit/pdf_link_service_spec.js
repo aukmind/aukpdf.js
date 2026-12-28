@@ -13,9 +13,50 @@
  * limitations under the License.
  */
 
+import { EventBus } from "../../web/event_utils.js";
 import { PDFLinkService } from "../../web/pdf_link_service.js";
 
 describe("PDFLinkService", function () {
+  describe("custom viewer", function () {
+    let linkService, viewer;
+
+    beforeEach(function () {
+      viewer = {
+        currentPageNumber: 1,
+        pagesRotation: 0,
+        scrollPageIntoView: jasmine.createSpy("scrollPageIntoView"),
+      };
+      linkService = new PDFLinkService({ eventBus: new EventBus() });
+      linkService.setDocument({ pagesMapper: { pagesNumber: 5 } });
+      linkService.setViewer(viewer);
+    });
+
+    it("navigates with a hash", function () {
+      linkService.setHash("page=3");
+      expect(viewer.currentPageNumber).toEqual(3);
+
+      linkService.setHash("page=2&zoom=100&highlight=1,2,3,4");
+      expect(viewer.scrollPageIntoView).toHaveBeenCalledTimes(1);
+      expect(viewer.scrollPageIntoView.calls.first().args[0].pageNumber).toBe(
+        2
+      );
+    });
+
+    it("navigates to a destination", async function () {
+      const destArray = [2, { name: "Fit" }];
+      await linkService.goToDestination(destArray);
+
+      viewer.getPageView = () => undefined;
+      await linkService.goToDestination(destArray);
+
+      expect(viewer.scrollPageIntoView.calls.allArgs()).toEqual(
+        Array(2).fill([
+          { pageNumber: 3, destArray, ignoreDestinationZoom: false },
+        ])
+      );
+    });
+  });
+
   describe("addLinkAttributes", function () {
     function createLinkService({ externalLinkEnabled = true } = {}) {
       const linkService = new PDFLinkService();

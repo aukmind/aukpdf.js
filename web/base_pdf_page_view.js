@@ -62,6 +62,16 @@ class BasePDFPageView extends RenderableView {
     this.imagesRightClickMinSize = options.imagesRightClickMinSize ?? -1;
   }
 
+  get recordedBBoxes() {
+    return this.pdfPage?.recordedBBoxes ?? null;
+  }
+
+  set recordedBBoxes(bboxes) {
+    if (this.pdfPage) {
+      this.pdfPage.recordedBBoxes = bboxes;
+    }
+  }
+
   get renderingState() {
     return this.#renderingState;
   }

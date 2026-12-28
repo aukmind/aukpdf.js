@@ -240,7 +240,7 @@ class PDFPageViewBuffer {
     const buf = this.#buf;
     // Destroying the page where the selection starts or ends would clear it.
     const view =
-      buf.keys().find(({ hasSelection }) => !hasSelection) ??
+      buf.keys().find(({ _hasSelection }) => !_hasSelection) ??
       buf.keys().next().value;
 
     view?.destroy();
@@ -705,7 +705,7 @@ class PDFViewer {
       return; // The rotation didn't change.
     }
     this.clearSelection();
-    this.highlightArea(null);
+    this._highlightArea(null);
     this._pagesRotation = rotation;
 
     const pageNumber = this._currentPageNumber;
@@ -2054,8 +2054,9 @@ class PDFViewer {
    * @param {number|null} pageNumber
    * @param {Array<number>} [area] - The left, right, top and bottom sides, in
    *   points from the top left corner of the page as displayed.
+   * @private
    */
-  highlightArea(pageNumber, area) {
+  _highlightArea(pageNumber, area) {
     this.#highlightedPageDiv?.classList.remove("highlightedArea");
     const div = (this.#highlightedPageDiv =
       this._pages[pageNumber - 1]?.div || null);
@@ -2364,11 +2365,17 @@ class PDFViewer {
 
   /**
    * Returns sizes of the pages.
-   * @param {Set<number>} [pageNumbers] - Only include these pages.
-   * @returns {Array} Array of objects with pageNumber/width/height/rotation
-   *   fields.
+   * @returns {Array} Array of objects with width/height/rotation fields.
    */
-  getPagesOverview(pageNumbers = null) {
+  getPagesOverview() {
+    return this._getPagesOverview();
+  }
+
+  /**
+   * @param {Set<number>} [pageNumbers] - Only include these pages.
+   * @private
+   */
+  _getPagesOverview(pageNumbers = null) {
     let initialOrientation;
     const pages = pageNumbers
       ? this._pages.filter(({ id }) => pageNumbers.has(id))

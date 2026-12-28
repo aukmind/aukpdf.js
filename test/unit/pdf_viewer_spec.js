@@ -13,9 +13,59 @@
  * limitations under the License.
  */
 
-import { PDFPageViewBuffer } from "../../web/pdf_viewer.js";
+import { PDFPageViewBuffer, PDFViewer } from "../../web/pdf_viewer.js";
+import { ScrollMode, SpreadMode } from "../../web/ui_utils.js";
+import { EventBus } from "../../web/event_utils.js";
+import { isNodeJS } from "../../src/shared/util.js";
+import { PDFPageView } from "../../web/pdf_page_view.js";
+import { PDFSinglePageViewer } from "../../web/pdf_single_page_viewer.js";
 
 describe("PDFViewer", function () {
+  describe("Default values", function () {
+    function createViewer(Viewer) {
+      const container = document.createElement("div");
+      container.append(document.createElement("div"));
+      return new Viewer({
+        container,
+        eventBus: new EventBus(),
+        l10n: { translate() {} },
+      });
+    }
+
+    beforeEach(function () {
+      if (isNodeJS) {
+        pending("The DOM is not supported in Node.js.");
+      }
+    });
+
+    it("doesn't enable the optimized partial rendering", function () {
+      const viewer = createViewer(PDFViewer);
+      expect(viewer.enableOptimizedPartialRendering).toBeFalse();
+    });
+
+    it("has a scroll mode and a spread mode in a single page viewer", function () {
+      const viewer = createViewer(PDFSinglePageViewer);
+      viewer.scrollMode = ScrollMode.WRAPPED;
+      viewer.spreadMode = SpreadMode.ODD;
+      expect(viewer.scrollMode).toEqual(ScrollMode.PAGE);
+      expect(viewer.spreadMode).toEqual(SpreadMode.NONE);
+    });
+
+    it("has the recorded bounding boxes of the page in a page view", function () {
+      const pageView = new PDFPageView({
+        eventBus: new EventBus(),
+        id: 1,
+        defaultViewport: { width: 100, height: 100, rotation: 0, scale: 1 },
+      });
+      expect(pageView.enableOptimizedPartialRendering).toBeFalse();
+      expect(pageView.recordedBBoxes).toBeNull();
+
+      const recordedBBoxes = {};
+      pageView.pdfPage = { recordedBBoxes };
+      expect(pageView.recordedBBoxes).toBe(recordedBBoxes);
+    });
+  });
+
   describe("PDFPageViewBuffer", function () {
     function createViewsMap(startId, endId) {
       const map = new Map();
@@ -61,7 +111,7 @@ describe("PDFViewer", function () {
     it("keeps the pages with the selection (issue 18221)", function () {
       const buffer = new PDFPageViewBuffer(3);
       const viewsMap = createViewsMap(1, 6);
-      viewsMap.get(1).hasSelection = viewsMap.get(3).hasSelection = true;
+      viewsMap.get(1)._hasSelection = viewsMap.get(3)._hasSelection = true;
 
       for (const view of viewsMap.values()) {
         buffer.push(view);

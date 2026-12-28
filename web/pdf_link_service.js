@@ -195,7 +195,7 @@ class PDFLinkService {
       ignoreDestinationZoom: this._ignoreDestinationZoom,
     });
 
-    const { textLayer } = this.pdfViewer.getPageView(pageNumber - 1);
+    const textLayer = this.pdfViewer.getPageView?.(pageNumber - 1)?.textLayer;
     if (textLayer?.div.checkVisibility()) {
       textLayer.div.focus({ preventScroll: true });
       return;
@@ -278,8 +278,9 @@ class PDFLinkService {
   /**
    * Go back to the viewer that this document was opened from, as an attachment.
    * @param {string} dest - The destination hash, can be empty.
+   * @private
    */
-  goToParentDocument(dest) {
+  _goToParentDocument(dest) {
     const { opener } = window;
     try {
       const { pdfLinkService } = opener.PDFViewerApplication;
@@ -383,7 +384,7 @@ class PDFLinkService {
       return;
     }
     let pageNumber, dest;
-    this.pdfViewer.highlightArea(null);
+    this.pdfViewer._highlightArea?.(null);
     if (hash.includes("=")) {
       const params = parseQueryString(hash);
       if (params.has("search")) {
@@ -449,7 +450,7 @@ class PDFLinkService {
           );
         }
       }
-      const pageView = this.pdfViewer.getPageView(
+      const pageView = this.pdfViewer.getPageView?.(
         (pageNumber || this.page) - 1
       );
       if (pageView) {
@@ -486,7 +487,7 @@ class PDFLinkService {
 
         const area = parse("highlight");
         if (area?.length === 4 && !area.some(isNaN)) {
-          this.pdfViewer.highlightArea(pageNumber || this.page, area);
+          this.pdfViewer._highlightArea?.(pageNumber || this.page, area);
           dest ||= [null, { name: "XYZ" }, ...toPagePoint(0, area[2] - 36)];
         }
       }

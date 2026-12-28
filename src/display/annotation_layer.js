@@ -1346,7 +1346,7 @@ class LinkAnnotationElement extends AnnotationElement {
     }
     link.onclick = event => {
       if (this._isUserActivation(event)) {
-        this.linkService.goToParentDocument(dest);
+        this.linkService._goToParentDocument?.(dest);
       }
       return false;
     };
@@ -5131,7 +5131,7 @@ class AnnotationLayer {
     if (this._commentManager) {
       const element = this.#elements.find(e => e.popup?.open);
       if (element) {
-        this._commentManager.openPopup(element.popup);
+        this._commentManager.openPopup?.(element.popup);
       }
     }
     await Promise.all(promises);
