@@ -1620,8 +1620,10 @@ class PDFViewer {
     // modes (fixes issue 15695). This is necessary since the scroll-handler
     // invokes the `update`-method asynchronously, and `this._location` could
     // thus be wrong when the initial zooming occurs in the default viewer.
-    if (!this._currentScaleValue && this._location) {
+    if (!this._currentScaleValue) {
       this._location = null;
+    } else {
+      this.#staleLocation = true;
     }
   }
 

@@ -358,6 +358,28 @@ describe("PDF viewer", () => {
     });
   });
 
+  describe("Zoom right after a page change", () => {
+    it("must stay on the new page", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const pageNumbers = await page.evaluate(() => {
+            const { pdfViewer } = window.PDFViewerApplication;
+            // No scroll event is handled in between.
+            pdfViewer.currentPageNumber = 10;
+            pdfViewer.currentScale = 0.7;
+            const zoomed = pdfViewer.currentPageNumber;
+            pdfViewer.scrollPageIntoView({ pageNumber: 4 });
+            pdfViewer.currentScale = 0.6;
+            return [zoomed, pdfViewer.currentPageNumber];
+          });
+          expect(pageNumbers).withContext(`In ${browserName}`).toEqual([10, 4]);
+        }
+      );
+    });
+  });
+
   describe("CSS-only zoom", () => {
     describe("triggers when going bigger than maxCanvasPixels", () => {
       let pages;
