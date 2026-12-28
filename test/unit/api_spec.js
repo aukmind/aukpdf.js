@@ -14981,6 +14981,42 @@ small scripts as well as for`);
     });
 
     describe("Struct trees", function () {
+      it("keeps the empty cells of a table", async function () {
+        const pdfData = buildPdf([
+          "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R >>",
+          "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+          "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] " +
+            "/StructParents 0 >>",
+          "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] " +
+            "/StructParents 1 >>",
+          "<< /Type /StructTreeRoot /K 6 0 R " +
+            "/ParentTree << /Nums [0 [7 0 R] 1 [11 0 R]] >> >>",
+          "<< /Type /StructElem /S /Document /P 5 0 R /K [7 0 R 8 0 R] >>",
+          "<< /Type /StructElem /S /P /P 6 0 R /Pg 3 0 R /K 0 >>",
+          "<< /Type /StructElem /S /Table /P 6 0 R /K [9 0 R 12 0 R] >>",
+          "<< /Type /StructElem /S /TR /P 8 0 R /K [10 0 R 11 0 R] >>",
+          "<< /Type /StructElem /S /TD /P 9 0 R >>",
+          "<< /Type /StructElem /S /TD /P 9 0 R /Pg 4 0 R /K 0 >>",
+          "<< /Type /StructElem /S /TR /P 8 0 R /K 13 0 R >>",
+          "<< /Type /StructElem /S /TD /P 12 0 R /K [] >>",
+        ]);
+        let data = await extract(pdfData);
+        expect(await countInflated(data, "/S /TR")).toEqual(2);
+        expect(await countInflated(data, "/S /TD")).toEqual(3);
+        const getRoles = ({ role, children }) =>
+          children ? [role, ...children.map(getRoles)] : "content";
+        const getPageRoles = async doc =>
+          getRoles(await (await doc.getPage(2)).getStructTree());
+        expect(await inspect(data, getPageRoles)).toEqual(
+          await inspect(pdfData, getPageRoles)
+        );
+
+        // The table is only on the second page.
+        data = await extract(pdfData, [{ document: null, includePages: [0] }]);
+        expect(await countInflated(data, "/S /P")).toEqual(1);
+        expect(await countInflated(data, "/S /T")).toEqual(0);
+      });
+
       it("extracts a tagged page with a very long article thread", async function () {
         const BEADS = 20000;
         const beads = Array.from(

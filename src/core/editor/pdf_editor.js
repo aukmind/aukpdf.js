@@ -621,7 +621,40 @@ class PDFEditor {
       const fetched = await xref.fetchAsync(rawKids);
       return Array.isArray(fetched) ? fetched : [rawKids];
     }
+    if (rawKids === undefined) {
+      return [];
+    }
     return Array.isArray(rawKids) ? rawKids : [rawKids];
+  }
+
+  /**
+   * Whether a structure element has no content at all, even on a removed page.
+   * @param {Dict} node
+   * @param {XRef} xref
+   * @param {RefSet} visited
+   * @returns {Promise<boolean>}
+   */
+  async #isEmptyStructElem(node, xref, visited = new RefSet()) {
+    const type = node.get("Type");
+    if (type && !isName(type, "StructElem")) {
+      return false;
+    }
+    for (const kid of await this.#resolveStructKids(node.getRaw("K"), xref)) {
+      if (kid instanceof Ref) {
+        if (visited.has(kid)) {
+          return false;
+        }
+        visited.put(kid);
+      }
+      const kidDict = await xref.fetchIfRefAsync(kid);
+      if (
+        !(kidDict instanceof Dict) ||
+        !(await this.#isEmptyStructElem(kidDict, xref, visited))
+      ) {
+        return false;
+      }
+    }
+    return true;
   }
 
   async #cloneStructTreeNode(
@@ -648,6 +681,8 @@ class PDFEditor {
     const kids = await this.#resolveStructKids(k, xref);
     const newKids = [];
     const structElemIndices = [];
+    // The empty elements are cloned once we know that the node is kept.
+    const emptyKids = [];
     for (let kid of kids) {
       const kidRef = kid instanceof Ref ? kid : null;
       if (kidRef) {
@@ -679,6 +714,11 @@ class PDFEditor {
           // node in order to preserve the structure tree. Mark it as a Span
           // so that it doesn't affect the semantics.
           setAsSpan = true;
+        }
+        if (await this.#isEmptyStructElem(kid, xref)) {
+          emptyKids.push([newKids.length, kidRef, kid]);
+          newKids.push(null);
+          continue;
         }
         const newKidRef = await this.#cloneStructTreeNode(
           kidRef,
@@ -747,8 +787,28 @@ class PDFEditor {
         newKids.push(newKidRef);
       }
     }
-    if (kids.length !== 0 && newKids.length === 0) {
+    if (
+      newKids.length === emptyKids.length &&
+      !(await this.#isEmptyStructElem(node, xref))
+    ) {
       return null;
+    }
+    for (const [index, kidRef, kid] of emptyKids) {
+      const newKidRef = await this.#cloneStructTreeNode(
+        kidRef,
+        kid,
+        xref,
+        removedStructElements,
+        dedupIDs,
+        dedupClasses,
+        dedupRoles,
+        visited
+      );
+      structElemIndices.push(index);
+      newKids[index] = newKidRef;
+      if (kidRef) {
+        oldRefMapping.put(kidRef, newKidRef);
+      }
     }
 
     const newNodeRef = this.newRef;
