@@ -135,6 +135,28 @@ describe("Font", () => {
       );
       expect(font.spaceWidth).toBe(556);
     });
+
+    it("uses the width of another character when there's nothing else", () => {
+      // As in issue10004.pdf: "space" has no width, and the code of "one" is
+      // used by a fullwidth letter.
+      const toUnicode = new CharCodeMap();
+      toUnicode.set(32, " ");
+      toUnicode.set(49, "\uff5a");
+      const font = new Font(
+        "TestFont",
+        null,
+        {
+          type: "Type1",
+          toUnicode: new ToUnicodeMap(toUnicode),
+          differences: new Map(),
+          defaultEncoding: [],
+          widths: { 49: 445 },
+          defaultWidth: 0,
+        },
+        {}
+      );
+      expect(font.spaceWidth).toBe(445);
+    });
   });
 
   describe("charsToGlyphs", () => {

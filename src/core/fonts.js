@@ -3830,7 +3830,7 @@ class Font {
   get spaceWidth() {
     const { widths, toUnicode } = this;
     const getWidth = charCode => widths[this.#lookupCid(charCode) ?? charCode];
-    let width;
+    let width, otherWidth;
     for (const glyphName of ["space", "minus", "one", "i", "I"]) {
       if (glyphName in widths) {
         width = widths[glyphName];
@@ -3851,7 +3851,9 @@ class Font {
           if (charCode !== -1) {
             width = getWidth(charCode) || width;
           } else if (mapped !== undefined) {
-            width = 0; // The code is used by another character.
+            // The code is used by another character.
+            otherWidth ||= width;
+            width = 0;
           }
         }
       }
@@ -3859,7 +3861,12 @@ class Font {
         break;
       }
     }
-    return shadow(this, "spaceWidth", width || this.defaultWidth);
+    // Without any width, text extraction would see a space in each small gap.
+    return shadow(
+      this,
+      "spaceWidth",
+      width || this.defaultWidth || otherWidth || 0
+    );
   }
 
   #lookupCid(charCode) {
