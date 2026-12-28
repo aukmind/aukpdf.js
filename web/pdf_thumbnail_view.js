@@ -70,6 +70,10 @@ function getTempCanvas(width, height) {
 class PDFThumbnailView extends RenderableView {
   #renderingState = RenderingStates.INITIAL;
 
+  #imageBlob = null;
+
+  #convertedCanvas = null;
+
   /**
    * @param {PDFThumbnailViewOptions} options
    */
@@ -156,10 +160,12 @@ class PDFThumbnailView extends RenderableView {
       pageColors: this.pageColors,
       enableSplitMerge: !!this.checkbox,
     });
-    const { imageContainer } = this;
-    if (!imageContainer.classList.contains("missingThumbnailImage")) {
-      thumbnailView.image.replaceWith(this.image.cloneNode(true));
-      thumbnailView.imageContainer.classList.remove("missingThumbnailImage");
+    thumbnailView.rotation = this.rotation;
+    thumbnailView.pdfPageRotate = this.pdfPageRotate;
+    thumbnailView.setPageLabel(this.pageLabel);
+    if (this.#imageBlob) {
+      thumbnailView.renderingState = RenderingStates.FINISHED;
+      thumbnailView.#showImage(this.#imageBlob);
     }
     return thumbnailView;
   }
@@ -225,7 +231,8 @@ class PDFThumbnailView extends RenderableView {
     const ratio = width / height;
 
     const canvasWidth = (this.canvasWidth = THUMBNAIL_WIDTH);
-    const canvasHeight = (this.canvasHeight = (canvasWidth / ratio) | 0);
+    const canvasHeight = (this.canvasHeight =
+      Math.trunc(canvasWidth / ratio) || 1);
     this.scale = canvasWidth / width;
 
     this.imageContainer.style.height = `${canvasHeight}px`;
@@ -252,13 +259,15 @@ class PDFThumbnailView extends RenderableView {
     this.renderingState = RenderingStates.INITIAL;
     this.#updateDims();
 
+    this.#imageBlob = this.#convertedCanvas = null;
+
     const { image, imageContainer } = this;
     const url = image.src;
     if (url) {
       URL.revokeObjectURL(url);
       image.src = "";
-      imageContainer.removeAttribute("data-l10n-id");
-      imageContainer.removeAttribute("data-l10n-args");
+      image.removeAttribute("data-l10n-id");
+      image.removeAttribute("data-l10n-args");
       imageContainer.classList.add("missingThumbnailImage");
     }
   }
@@ -327,7 +336,7 @@ class PDFThumbnailView extends RenderableView {
     // we need use a HTMLCanvasElement here.
     const canvas = document.createElement("canvas");
     canvas.width = (width * outputScale.sx) | 0;
-    canvas.height = (height * outputScale.sy) | 0;
+    canvas.height = (height * outputScale.sy) | 0 || 1;
 
     const transform = outputScale.scaled
       ? [outputScale.sx, 0, 0, outputScale.sy, 0, 0]
@@ -340,11 +349,18 @@ class PDFThumbnailView extends RenderableView {
     if (this.renderingState !== RenderingStates.FINISHED) {
       throw new Error("#convertCanvasToImage: Rendering has not finished.");
     }
-    const reducedCanvas = this.#reduceImage(canvas);
-    const { imageContainer, image } = this;
+    const reducedCanvas = (this.#convertedCanvas = this.#reduceImage(canvas));
     const { promise, resolve } = createPromiseCapability();
     reducedCanvas.toBlob(resolve);
     const blob = await promise;
+    if (this.#convertedCanvas === reducedCanvas) {
+      this.#showImage(blob);
+    }
+  }
+
+  #showImage(blob) {
+    const { imageContainer, image } = this;
+    this.#imageBlob = blob;
     image.src = URL.createObjectURL(blob);
     image.setAttribute("data-l10n-id", "pdfjs-thumb-page-canvas");
     image.setAttribute("data-l10n-args", this.#getPageL10nArgs());

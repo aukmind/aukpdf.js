@@ -13,12 +13,15 @@
  * limitations under the License.
  */
 
+import { assemblePdf } from "./test_utils.js";
 import { EventBus } from "../../web/event_utils.js";
+import { getDocument } from "../../src/display/api.js";
 import { Menu } from "../../web/menu.js";
 import { PDFAttachmentViewer } from "../../web/pdf_attachment_viewer.js";
 import { PDFLayerViewer } from "../../web/pdf_layer_viewer.js";
 import { PDFLinkService } from "../../web/pdf_link_service.js";
 import { PDFOutlineViewer } from "../../web/pdf_outline_viewer.js";
+import { PDFThumbnailViewer } from "../../web/pdf_thumbnail_viewer.js";
 import { Sidebar } from "../../web/sidebar.js";
 import { SidebarView } from "../../web/ui_utils.js";
 
@@ -291,6 +294,326 @@ describe("Sidebar", function () {
       expect(sidebar.classList.contains("resizing")).toBeTrue();
       window.dispatchEvent(new PointerEvent("pointercancel"));
       expect(sidebar.classList.contains("resizing")).toBeFalse();
+    });
+  });
+
+  describe("Thumbnails", function () {
+    const LABEL = "pdfjs-views-manager-pages-status-action-label";
+    const NO_LABEL = "pdfjs-views-manager-pages-status-none-action-label";
+    let elements, loadingTasks, viewer;
+
+    beforeEach(function () {
+      loadingTasks = [];
+    });
+
+    afterEach(async function () {
+      viewer?.setDocument(null);
+      viewer = null;
+      await Promise.all(loadingTasks.map(task => task.destroy()));
+    });
+
+    function createViewer() {
+      const container = add("div", add("div"));
+      elements = { container };
+      for (const name of [
+        "button",
+        "copy",
+        "cut",
+        "delete",
+        "exportSelected",
+        "deselect",
+        "undo",
+        "undoClose",
+        "waitingClose",
+        "addFile",
+      ]) {
+        elements[name] = add("button");
+      }
+      add("span", elements.undo);
+      for (const name of ["statusBar", "undoBar", "waitingBar", "menu"]) {
+        elements[name] = add("div");
+      }
+      for (const name of ["label", "undoLabel", "waitingLabel"]) {
+        elements[name] = add("span");
+      }
+      elements.picker = add("input");
+      elements.picker.type = "file";
+      elements.picker.multiple = true;
+
+      viewer = new PDFThumbnailViewer({
+        container,
+        eventBus,
+        linkService,
+        l10n,
+        renderingQueue: {
+          renderHighestPriority() {},
+          getHighestPriority: () => null,
+          isHighestPriority: () => true,
+        },
+        enableSplitMerge: true,
+        statusBar: {
+          viewsManagerStatusAction: elements.statusBar,
+          viewsManagerStatusActionLabel: elements.label,
+          viewsManagerStatusActionDeselectButton: elements.deselect,
+        },
+        undoBar: {
+          viewsManagerStatusUndo: elements.undoBar,
+          viewsManagerStatusUndoLabel: elements.undoLabel,
+          viewsManagerStatusUndoButton: elements.undo,
+          viewsManagerStatusUndoCloseButton: elements.undoClose,
+        },
+        waitingBar: {
+          container: elements.waitingBar,
+          closeButton: elements.waitingClose,
+          label: elements.waitingLabel,
+        },
+        manageMenu: elements,
+        addFileComponent: { picker: elements.picker, button: elements.addFile },
+      });
+    }
+
+    async function openDocument(pagesCount, size = "200 400") {
+      const kids = Array.from({ length: pagesCount }, (_, i) => `${i + 3} 0 R`);
+      const loadingTask = getDocument({
+        data: assemblePdf([
+          "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+          `2 0 obj\n<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${pagesCount} >>\nendobj\n`,
+          ...kids.map(
+            (_, i) =>
+              `${i + 3} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${size}] >>\nendobj\n`
+          ),
+        ]),
+      });
+      loadingTasks.push(loadingTask);
+      const pdfDocument = await loadingTask.promise;
+      const { promise, resolve } = Promise.withResolvers();
+      eventBus.on("thumbnailsloaded", resolve, { once: true });
+      linkService.setDocument(pdfDocument);
+      viewer.setDocument(pdfDocument);
+      await promise;
+      return pdfDocument;
+    }
+
+    async function draw(index) {
+      const thumbnail = viewer.getThumbnail(index);
+      if (!thumbnail.pdfPage) {
+        thumbnail.setPdfPage(await viewer.pdfDocument.getPage(index + 1));
+      }
+      await thumbnail.draw();
+      return thumbnail;
+    }
+
+    const select = index => viewer.getThumbnail(index).checkbox.click();
+
+    const shownImage = ({ div }) => div.querySelector("img");
+
+    const isMissing = ({ imageContainer }) =>
+      imageContainer.classList.contains("missingThumbnailImage");
+
+    const isHidden = name => elements[name].classList.contains("hidden");
+
+    function addFiles(...files) {
+      const transfer = new DataTransfer();
+      for (const file of files) {
+        transfer.items.add(file);
+      }
+      elements.picker.files = transfer.files;
+      elements.picker.dispatchEvent(new Event("change"));
+    }
+
+    const createFile = () =>
+      new File(["%PDF-1.7"], "a.pdf", { type: "application/pdf" });
+
+    function waitForMerge() {
+      const { promise, resolve } = Promise.withResolvers();
+      eventBus.on("saveandload", resolve, { once: true });
+      return promise;
+    }
+
+    it("can be created without the optional elements", function () {
+      expect(
+        () =>
+          new PDFThumbnailViewer({
+            container: add("div", add("div")),
+            eventBus,
+            linkService,
+            renderingQueue: {},
+          })
+      ).not.toThrow();
+    });
+
+    it("has no thumbnail id in the context menu between the thumbnails", function () {
+      createViewer();
+      let details;
+      eventBus.on("editingstateschanged", evt => {
+        details = evt.details;
+      });
+      elements.container.dispatchEvent(new MouseEvent("contextmenu"));
+      expect(details.thumbnailId).toEqual(-1);
+    });
+
+    it("ends a cancelled file drag with the next pointer move", async function () {
+      createViewer();
+      await openDocument(2);
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(createFile());
+      const { container } = elements;
+      container.dispatchEvent(new DragEvent("dragenter", { dataTransfer }));
+      expect(container.classList.contains("isDraggingFile")).toBeTrue();
+      window.dispatchEvent(new PointerEvent("pointermove"));
+      expect(container.classList.contains("isDraggingFile")).toBeFalse();
+    });
+
+    it("draws very flat pages", async function () {
+      createViewer();
+      await openDocument(1, "1300 10");
+      const thumbnail = await draw(0);
+      expect(thumbnail.canvasHeight).toEqual(1);
+      expect(isMissing(thumbnail)).toBeFalse();
+    });
+
+    it("keeps the title of a thumbnail after a reset", async function () {
+      createViewer();
+      await openDocument(1);
+      const thumbnail = await draw(0);
+      viewer.pagesRotation = 90;
+      expect(thumbnail.imageContainer.getAttribute("data-l10n-id")).toEqual(
+        "pdfjs-thumb-page-title1"
+      );
+      expect(thumbnail.image.hasAttribute("data-l10n-id")).toBeFalse();
+    });
+
+    it("ignores the image of a thumbnail which was reset", async function () {
+      createViewer();
+      await openDocument(1);
+      const thumbnail = viewer.getThumbnail(0);
+      const { toBlob } = HTMLCanvasElement.prototype;
+      spyOn(HTMLCanvasElement.prototype, "toBlob").and.callFake(
+        function (callback) {
+          thumbnail.reset();
+          toBlob.call(this, callback);
+        }
+      );
+      await thumbnail.draw();
+      expect(isMissing(thumbnail)).toBeTrue();
+    });
+
+    it("updates a pasted page like the others", async function () {
+      createViewer();
+      await openDocument(2);
+      viewer.setPageLabels(["i", "ii"]);
+      viewer.pagesRotation = 90;
+      const source = await draw(0);
+      select(0);
+      elements.copy.click();
+      viewer.getThumbnail(1).pasteButton.click();
+
+      const pasted = viewer.getThumbnail(2);
+      const { src } = shownImage(pasted);
+      expect(src).toMatch(/^blob:/);
+      expect(src).not.toEqual(shownImage(source).src);
+      expect(pasted.pageLabel).toEqual("i");
+      expect(pasted.canvasHeight).toEqual(source.canvasHeight);
+
+      viewer.pagesRotation = 180;
+      expect(isMissing(pasted)).toBeTrue();
+      await draw(2);
+      expect(shownImage(pasted).src).toMatch(/^blob:/);
+      expect(shownImage(pasted).src).not.toEqual(src);
+      expect(pasted.canvasHeight).toEqual(source.canvasHeight);
+    });
+
+    it("rotates the deleted pages too", async function () {
+      createViewer();
+      await openDocument(2);
+      select(0);
+      elements.delete.click();
+      viewer.pagesRotation = 90;
+      elements.undo.click();
+      expect(viewer.getThumbnail(0).canvasHeight).toEqual(63);
+      expect(viewer.getThumbnail(1).canvasHeight).toEqual(63);
+    });
+
+    it("can paste before the first page after it was cut", async function () {
+      createViewer();
+      await openDocument(3);
+      select(0);
+      elements.cut.click();
+      const { div } = viewer.getThumbnail(0);
+      expect(div.querySelectorAll(".thumbnailPasteButton").length).toEqual(2);
+    });
+
+    it("forgets the edits when another document is opened", async function () {
+      createViewer();
+      await openDocument(3);
+      select(1);
+      elements.cut.click();
+      await openDocument(5);
+      await tick();
+
+      expect(elements.container.classList.contains("pasteMode")).toBeFalse();
+      expect(isHidden("undoBar")).toBeTrue();
+      elements.undo.click();
+      expect(elements.container.childElementCount).toEqual(5);
+      expect(viewer.getThumbnail(4)).toBeDefined();
+
+      select(4);
+      await openDocument(3);
+      await tick();
+      expect(elements.label.textContent).toEqual(NO_LABEL);
+      expect(elements.delete.disabled).toBeTrue();
+    });
+
+    it("keeps the selection when no file can be added", async function () {
+      createViewer();
+      await openDocument(3);
+      select(1);
+      addFiles(new File(["text"], "a.txt", { type: "text/plain" }));
+      expect(isHidden("waitingBar")).toBeFalse();
+      expect(elements.picker.value).toEqual("");
+      await tick(50);
+
+      expect(isHidden("waitingBar")).toBeTrue();
+      expect(elements.label.textContent).toEqual(`${LABEL} 1`);
+      expect(isHidden("deselect")).toBeFalse();
+      expect(elements.delete.disabled).toBeFalse();
+    });
+
+    it("blocks the edits during a merge, until it is cancelled", async function () {
+      createViewer();
+      await openDocument(3);
+      select(1);
+      const merge = waitForMerge();
+      addFiles(createFile());
+      const { mergeAC } = await merge;
+      expect(elements.container.inert).toBeTrue();
+      expect(elements.delete.disabled).toBeTrue();
+
+      elements.waitingClose.click();
+      await tick();
+      expect(mergeAC.signal.aborted).toBeTrue();
+      expect(elements.container.inert).toBeFalse();
+      expect(elements.delete.disabled).toBeFalse();
+      expect(isHidden("waitingBar")).toBeTrue();
+
+      // Nothing is selected in the next document.
+      await openDocument(5);
+      eventBus.dispatch("pagesloaded", { pagesCount: 5 });
+      await tick();
+      expect(elements.label.textContent).toEqual(NO_LABEL);
+    });
+
+    it("selects the merged pages", async function () {
+      createViewer();
+      await openDocument(3);
+      const merge = waitForMerge();
+      addFiles(createFile());
+      await merge;
+      await openDocument(5);
+      expect(elements.container.inert).toBeFalse();
+      eventBus.dispatch("pagesloaded", { pagesCount: 5 });
+      await tick();
+      expect(elements.label.textContent).toEqual(`${LABEL} 2`);
     });
   });
 });

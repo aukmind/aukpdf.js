@@ -328,7 +328,7 @@ class PDFThumbnailViewer {
                     .closest(".thumbnailImageContainer")
                     ?.parentElement.getAttribute("page-number"),
                   10
-                ) ?? -1,
+                ) || -1,
               hasSelectedPages: !!this.#selectedPages?.size,
               canDeletePages: this.#canDelete(),
             },
@@ -350,7 +350,7 @@ class PDFThumbnailViewer {
         this.#toggleMenuEntries(false);
         this.#updateStatus("select");
       });
-      this.#deselectButton.classList.toggle("hidden", true);
+      this.#deselectButton?.classList.add("hidden");
 
       if (addFileComponent) {
         const { picker, button } = addFileComponent;
@@ -371,7 +371,7 @@ class PDFThumbnailViewer {
           this.#mergeAC?.abort();
         });
       }
-    } else {
+    } else if (manageMenu) {
       manageMenu.button.hidden = true;
     }
 
@@ -528,16 +528,18 @@ class PDFThumbnailViewer {
     this._currentPageNumber = pageNumber;
   }
 
+  // Including the ones which come back with an undo.
+  get #allThumbnails() {
+    return new Set(this._thumbnails.concat(this.#savedThumbnails || []));
+  }
+
   get pageColors() {
     return this.#pageColors;
   }
 
   set pageColors(pageColors) {
     this.#pageColors = pageColors;
-    for (const thumbnail of [
-      ...this._thumbnails,
-      ...(this.#savedThumbnails || []),
-    ]) {
+    for (const thumbnail of this.#allThumbnails) {
       thumbnail.pageColors = pageColors;
       thumbnail.reset();
     }
@@ -560,7 +562,7 @@ class PDFThumbnailViewer {
     this._pagesRotation = rotation;
 
     const updateArgs = { rotation };
-    for (const thumbnail of this._thumbnails) {
+    for (const thumbnail of this.#allThumbnails) {
       thumbnail.update(updateArgs);
     }
   }
@@ -1196,8 +1198,8 @@ class PDFThumbnailViewer {
     });
     if (clearSelection) {
       this.#clearSelection();
+      this.#togglePasteMode(true);
     }
-    this.#togglePasteMode(true);
     this.#toggleMenuEntries(false);
   }
 
@@ -1210,6 +1212,7 @@ class PDFThumbnailViewer {
     this.#isCut = true;
     this.#copyPages(false);
     this.#deletePages(/* type = */ "cut");
+    this.#togglePasteMode(true);
   }
 
   #pastePages(index) {
