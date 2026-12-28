@@ -9009,6 +9009,33 @@ describe("annotation", function () {
         Float32Array.from([10, 20, 20, 20, 10, 10, 20, 10])
       );
     });
+
+    it("should take the direction of the text from the quadpoints", async function () {
+      const quadPoints = [
+        [10, 20, 40, 20, 10, 10, 40, 10],
+        [10, 10, 10, 40, 20, 10, 20, 40],
+        [40, 10, 10, 10, 40, 20, 10, 20],
+        [20, 40, 20, 10, 10, 40, 10, 10],
+      ];
+      for (const subtype of ["Highlight", "Underline", "StrikeOut"]) {
+        for (const [i, points] of quadPoints.entries()) {
+          const dict = new Dict();
+          dict.set("Subtype", Name.get(subtype));
+          dict.set("Rect", [10, 10, 40, 40]);
+          dict.set("QuadPoints", points);
+          let { data } = (await createWidget(dict)).annotation;
+          expect(data._textRotation)
+            .withContext(subtype)
+            .toEqual(i * 90);
+          expect(data.rotation).withContext(subtype).toEqual(0);
+
+          // It's always there in the annotations we save.
+          dict.set("Rotate", 0);
+          ({ data } = (await createWidget(dict)).annotation);
+          expect(data._textRotation).withContext(subtype).toBeUndefined();
+        }
+      }
+    });
   });
 
   describe("SquigglyAnnotation", function () {

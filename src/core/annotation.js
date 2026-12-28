@@ -1893,6 +1893,13 @@ class MarkupAnnotation extends Annotation {
     // We want to be able to add mouse listeners to the annotation.
     data.noHTML = false;
     data.opacity = dict.get("CA") || 1;
+    if (data.quadPoints && !dict.has("Rotate")) {
+      // Other programs don't save the rotation, but the first edge of their
+      // quadpoints follows the text.
+      const [x1, y1, x2, y2] = dict.getArray("QuadPoints");
+      const angle = Math.atan2(y2 - y1, x2 - x1) / (Math.PI / 2);
+      data._textRotation = ((Math.round(angle) + 4) % 4) * 90;
+    }
   }
 
   /**

@@ -4184,6 +4184,57 @@ describe("Highlight Editor", () => {
       });
     });
 
+    it("must be under the rotated text of other programs", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          // An upright underline on a page rotated by 90 degrees.
+          await page.evaluate(async () => {
+            const objects = [
+              "<</Type/Catalog/Pages 2 0 R>>",
+              "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+              "<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 400]/Rotate 90/Annots[4 0 R]>>",
+              "<</Type/Annot/Subtype/Underline/F 4/C[1 0 0]/Rect[100 100 120 300]/QuadPoints[100 100 100 300 120 100 120 300]>>",
+            ];
+            let data = "%PDF-1.7\n";
+            for (const [i, object] of objects.entries()) {
+              data += `${i + 1} 0 obj\n${object}\nendobj\n`;
+            }
+            data += "trailer\n<</Root 1 0 R/Size 5>>\n%%EOF";
+            const app = window.PDFViewerApplication;
+            const { promise, resolve } = Promise.withResolvers();
+            app.eventBus.on("annotationeditorlayerrendered", resolve, {
+              once: true,
+            });
+            await app.open({ data: new TextEncoder().encode(data) });
+            await promise;
+          });
+          for (const isSaved of [false, true]) {
+            await switchToHighlight(page);
+            const editorSelector = ".highlightEditor";
+            await page.waitForSelector(editorSelector);
+            const id = await page.$eval(editorSelector, el =>
+              parseInt(el.id.split("_").at(-1), 10)
+            );
+            const { y, width, height } = await getLineBox(page, id);
+            const context = `In ${browserName}, saved: ${isSaved}`;
+            expect(y).withContext(context).toBeGreaterThan(0.8);
+            expect(width).withContext(context).toBeGreaterThan(0.9);
+            expect(height).withContext(context).toBeLessThan(0.15);
+            if (!isSaved) {
+              await selectEditor(page, editorSelector);
+              await page.click(
+                "#editorHighlightColorPicker button[title='Green']"
+              );
+              await waitForSerialized(page, 1);
+              await reopenSaved(page);
+            }
+          }
+        }
+      );
+    });
+
     it("must not change the free highlights", async () => {
       await withHighlight("empty.pdf", async (browserName, page) => {
         await page.select(styleSelector, "underline");

@@ -507,7 +507,7 @@ class HighlightEditor extends DrawingEditor {
     data,
     uiManager
   ) {
-    const { quadPoints, rotation, style } = data;
+    const { quadPoints, textRotation, rotation, style } = data;
     if (quadPoints) {
       const boxes = [];
       for (let i = 0, ii = quadPoints.length; i < ii; i += 8) {
@@ -522,7 +522,7 @@ class HighlightEditor extends DrawingEditor {
         boxes,
         uiManager.direction === "ltr",
         style,
-        rotation
+        textRotation ?? rotation
       );
     }
 
@@ -567,6 +567,7 @@ class HighlightEditor extends DrawingEditor {
           contentsObj,
           creationDate,
           modificationDate,
+          _textRotation: textRotation,
         },
         parent: {
           page: { pageNumber },
@@ -583,6 +584,7 @@ class HighlightEditor extends DrawingEditor {
         pageIndex: pageNumber - 1,
         rect: rect.slice(0),
         rotation,
+        textRotation,
         annotationElementId: id,
         id,
         deleted: false,
