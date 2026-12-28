@@ -1726,7 +1726,7 @@ class Font {
 
       const majorVersion = ttc.getUint16();
       const minorVersion = ttc.getUint16();
-      const numFonts = ttc.getInt32() >>> 0;
+      const numFonts = Math.min(ttc.getInt32() >>> 0, (ttc.end - ttc.pos) >> 2);
       const offsetTable = [];
       for (let i = 0; i < numFonts; i++) {
         offsetTable.push(ttc.getInt32() >>> 0);
@@ -1932,6 +1932,9 @@ class Font {
 
       const format = file.getUint16();
       let hasShortCmap = false;
+      // Overlapping segments or groups can repeat the same codes, hence stop
+      // after exceeding Unicode's 0x110000 code points.
+      const maxMappings = 0x110000;
       const mappings = [];
       let j, glyphId;
 
@@ -1975,7 +1978,7 @@ class Font {
             idRangePos: file.pos + file.getUint16(),
           });
         }
-        for (let i = 0; i < 256; i++) {
+        for (let i = 0; i < 256 && mappings.length <= maxMappings; i++) {
           if (subHeaderKeys[i] === 0) {
             // i is a single-byte code.
             file.pos = subHeaders[0].idRangePos + 2 * i;
@@ -2045,7 +2048,11 @@ class Font {
           offsets.push(file.getUint16());
         }
 
-        for (segIndex = 0; segIndex < segCount; segIndex++) {
+        for (
+          segIndex = 0;
+          segIndex < segCount && mappings.length <= maxMappings;
+          segIndex++
+        ) {
           segment = segments[segIndex];
           start = segment.start;
           const end = segment.end;
@@ -2097,9 +2104,7 @@ class Font {
           0,
           Math.min(((length - 16) / 12) | 0, ((file.end - file.pos) / 12) | 0)
         );
-        // Stop after exceeding Unicode's 0x110000 code points, allowing the
-        // last group to finish. This bounds expansion of overlapping groups.
-        for (j = 0; j < nGroups && mappings.length <= 0x110000; j++) {
+        for (j = 0; j < nGroups && mappings.length <= maxMappings; j++) {
           const startCharCode = file.getInt32() >>> 0;
           const endCharCode = file.getInt32() >>> 0;
           let glyphCode = file.getInt32() >>> 0;
@@ -2576,8 +2581,7 @@ class Font {
       const start = (font.start || 0) + post.offset;
       font.pos = start;
 
-      const length = post.length,
-        end = start + length;
+      const end = Math.min(start + post.length, font.end);
       const version = font.getInt32();
       // skip rest to the tables
       font.skip(28);

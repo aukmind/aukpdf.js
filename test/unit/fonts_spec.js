@@ -20,6 +20,7 @@ import {
   DefaultBinaryDataFactory,
   fetchBuiltInCMapHelper,
 } from "./test_utils.js";
+import { ErrorFont, Font } from "../../src/core/fonts.js";
 import {
   getTrickyFontName,
   getTrickyFontNameFromTables,
@@ -29,7 +30,7 @@ import {
   ToUnicodeMap,
 } from "../../src/core/to_unicode_map.js";
 import { CharCodeMap } from "../../src/core/char_code_map.js";
-import { Font } from "../../src/core/fonts.js";
+import { FontTestData } from "./font_test_utils.js";
 import { Hellbox } from "../../src/core/hellbox.js";
 import { Name } from "../../src/core/primitives.js";
 import { SEAC_ANALYSIS_ENABLED } from "../../src/core/fonts_utils.js";
@@ -318,6 +319,44 @@ describe("Font", () => {
     });
   });
 
+  describe("non-embedded fonts", () => {
+    function loadFont(name, { type = "TrueType", ...properties } = {}) {
+      return new Font(
+        name,
+        null,
+        {
+          type,
+          differences: new Map(),
+          defaultEncoding: [],
+          toUnicode: new IdentityToUnicodeMap(0, 0xffff),
+          widths: [],
+          ...properties,
+        },
+        {}
+      );
+    }
+
+    function loadCIDFont(name, entries) {
+      let toUnicode;
+      if (entries) {
+        const map = new CharCodeMap();
+        for (const [charCode, str] of entries) {
+          map.set(charCode, str);
+        }
+        toUnicode = new ToUnicodeMap(map);
+      } else {
+        toUnicode = new IdentityToUnicodeMap(0, 0xffff);
+      }
+      return loadFont(name, {
+        type: "CIDFontType2",
+        composite: true,
+        cMap: new IdentityCMap(false, 2),
+        cidEncoding: "Identity-H",
+        toUnicode,
+      });
+    }
+  });
+
   describe("encodeString", () => {
     // `encodeString` only reads `this.toUnicode` and `this.cMap`, so a
     // full `Font` (which needs a complete properties/font-file setup) isn't
@@ -343,7 +382,7 @@ describe("Font", () => {
     });
   });
 
-  describe("format 12 cmap parsing", () => {
+  describe("TrueType fonts", () => {
     function concat(arrays) {
       let length = 0;
       for (const array of arrays) {
@@ -386,11 +425,62 @@ describe("Font", () => {
       }
       return concat(parts);
     }
+    // Format 6: consecutive codes.
+    function format6(firstCode, glyphIds) {
+      return concat([
+        u16(6),
+        u16(10 + 2 * glyphIds.length),
+        u16(0),
+        u16(firstCode),
+        u16(glyphIds.length),
+        ...glyphIds.map(u16),
+      ]);
+    }
+    // Segments are [startCode, endCode, idDelta, idRangeOffset].
+    function format4(segments, glyphIds = []) {
+      const column = i => segments.map(segment => u16(segment[i]));
+      return concat([
+        u16(4),
+        u16(16 + 8 * segments.length + 2 * glyphIds.length),
+        u16(0),
+        u16(2 * segments.length),
+        new Uint8Array(6),
+        ...column(1),
+        u16(0),
+        ...column(0),
+        ...column(2),
+        ...column(3),
+        ...glyphIds.map(u16),
+      ]);
+    }
+    // Subtables are [platformId, encodingId, data].
+    function createCmap(subtables) {
+      const parts = [u16(0), u16(subtables.length)];
+      let offset = 4 + 8 * subtables.length;
+      for (const [platformId, encodingId, data] of subtables) {
+        parts.push(u16(platformId), u16(encodingId), u32(offset));
+        offset += data.length;
+      }
+      return concat([...parts, ...subtables.map(([, , data]) => data)]);
+    }
+    // The glyph ids of the new font, by the original char codes.
+    function getGlyphIds(font) {
+      const data = new FontTestData(font.data);
+      return Object.fromEntries(
+        [...font.toFontChar].map(([charCode, fontCharCode]) => [
+          charCode,
+          data.getGlyphId(fontCharCode),
+        ])
+      );
+    }
+
+    // `patchTables` can change or remove tables, and `extraLengths` is added to
+    // the lengths in the table directory.
     function loadFont(
       numGlyphs,
       cmapSubtable,
       glyphs = null,
-      { cmapTable, ...properties } = {}
+      { cmapTable, patchTables, extraLengths, ...properties } = {}
     ) {
       const head = concat([
         u32(0x00010000),
@@ -480,16 +570,11 @@ describe("Font", () => {
         cmapTable ??
         concat([u16(0), u16(1), u16(3), u16(1), u32(12), cmapSubtable]);
 
-      const tables = [
-        ["cmap", cmap],
-        ["glyf", glyf],
-        ["head", head],
-        ["hhea", hhea],
-        ["hmtx", hmtx],
-        ["loca", loca],
-        ["maxp", maxp],
-        ["post", post],
-      ].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+      const tableData = { cmap, glyf, head, hhea, hmtx, loca, maxp, post };
+      patchTables?.(tableData);
+      const tables = Object.entries(tableData).sort((a, b) =>
+        a[0] < b[0] ? -1 : 1
+      );
       let searchRange = 1,
         entrySelector = 0;
       while (searchRange * 2 <= tables.length) {
@@ -513,7 +598,7 @@ describe("Font", () => {
             Uint8Array.from(tableTag, c => c.charCodeAt(0)),
             u32(0),
             u32(offset),
-            u32(data.length),
+            u32(data.length + (extraLengths?.[tableTag] ?? 0)),
           ])
         );
         const padded = pad4(data);
@@ -620,6 +705,85 @@ describe("Font", () => {
       // 0xd2 in WinAnsiEncoding and in Unicode, but 0xf1 in
       // MacRomanEncoding.
       expect([...font.toFontChar.keys()]).toEqual([0x41, 0x93, 0xd2]);
+    });
+
+    const emptyGlyph = new Uint8Array(0);
+    const pointGlyph = new Uint8Array([
+      0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0x37, 1, 1, 0,
+    ]);
+    const winAnsi = {
+      flags: 32,
+      hasEncoding: true,
+      baseEncodingName: "WinAnsiEncoding",
+    };
+
+    it("bounds the total mappings of overlapping format 4 segments", () => {
+      const segments = Array.from({ length: 40 }, () => [0, 0xf000, 0, 0]);
+      segments.push([0xf100, 0xf100, 0x0f01, 0]);
+      const font = loadFont(2, format4(segments), [emptyGlyph, pointGlyph]);
+      expect(font.toFontChar.has(0xf000)).toBeTrue();
+      expect(font.toFontChar.has(0xf100)).toBeFalse();
+    });
+
+    it("bounds the number of fonts of a TrueType Collection", () => {
+      const getInt32 = spyOn(Stream.prototype, "getInt32").and.callThrough();
+      const file = new Stream(
+        concat([
+          Uint8Array.from("ttcf", c => c.charCodeAt(0)),
+          u32(0x00010000),
+          u32(100000),
+        ])
+      );
+      const font = new Font(
+        "TestFont",
+        file,
+        {
+          type: "TrueType",
+          differences: new Map(),
+          defaultEncoding: [],
+          toUnicode: new IdentityToUnicodeMap(0, 255),
+          widths: [],
+        },
+        {}
+      );
+      expect(font.missingFile).toBeTrue();
+      expect(getInt32.calls.count()).toBeLessThan(10);
+    });
+
+    describe("post table", () => {
+      // The font has no cmap, so the code can only use the last glyph name.
+      function loadNamedFont(names, extraLength = 0) {
+        const post = concat([
+          u32(0x00020000),
+          new Uint8Array(28),
+          u16(names.length + 1),
+          u16(0),
+          ...names.map((_, i) => u16(258 + i)),
+          ...names.map(name =>
+            Uint8Array.from(
+              [name.length, ...name].map(c => c.charCodeAt?.(0) ?? c)
+            )
+          ),
+        ]);
+        return loadFont(
+          names.length + 1,
+          emptyGlyph,
+          [emptyGlyph, ...names.map(() => pointGlyph)],
+          {
+            differences: new Map([[0x41, names.at(-1)]]),
+            extraLengths: { post: extraLength },
+            patchTables(tables) {
+              delete tables.cmap;
+              tables.post = post;
+            },
+          }
+        );
+      }
+
+      it("stops at the end of the file", () => {
+        const font = loadNamedFont(["foo", "bar"], 40);
+        expect(getGlyphIds(font)).toEqual({ 0x41: 2 });
+      });
     });
 
     function getGlyphBBox(font, charCode = 0x41) {
@@ -765,18 +929,21 @@ describe("Font", () => {
         "f78e14"
     );
 
-    function createFont(fontBBox) {
+    function createFont(fontBBox, fontMatrix = null, properties = null) {
       const cff = new CFFParser(
         new Stream(exampleFont),
         {},
         SEAC_ANALYSIS_ENABLED
       ).parse();
       cff.topDict.setByName("FontBBox", fontBBox);
+      if (fontMatrix) {
+        cff.topDict.setByName("FontMatrix", fontMatrix);
+      }
 
-      return loadFont(new CFFCompiler(cff).compile());
+      return loadFont(new CFFCompiler(cff).compile(), properties);
     }
 
-    function loadFont(data) {
+    function loadFont(data, properties = null) {
       return new Font(
         "TestFont",
         new Stream(data),
@@ -793,6 +960,7 @@ describe("Font", () => {
           italicAngle: 0,
           xHeight: 0,
           capHeight: 0,
+          ...properties,
         },
         {}
       );
