@@ -1724,6 +1724,45 @@ describe("Scripting", function () {
       expect(value).toEqual(["A4", "Hello"]);
     });
 
+    it("should give strings to doc.info for the PDF names", async () => {
+      createSandbox(
+        {},
+        {
+          docInfo: {
+            Trapped: { name: "True" },
+            Custom: new Map([
+              ["Status", { name: "Draft" }],
+              ["Count", 0],
+            ]),
+          },
+        }
+      );
+      expect(await myeval(`[info.trapped, info.status, info.count]`)).toEqual([
+        "True",
+        "Draft",
+        0,
+      ]);
+    });
+
+    it("should parse the dates with missing parts", async () => {
+      for (const [date, expected] of [
+        ["D:20200102120000Z00'00'", "2020-01-02T12:00:00Z"],
+        ["D:20200102120000Z", "2020-01-02T12:00:00Z"],
+        ["D:20200102120000+01'", "2020-01-02T11:00:00Z"],
+        ["D:20200102120000-0130", "2020-01-02T13:30:00Z"],
+        ["D:202001021200+01'00'", "2020-01-02T11:00:00Z"],
+        ["D:20200102", "2020-01-02T00:00:00"],
+        ["D:2020", "2020-01-01T00:00:00"],
+      ]) {
+        createSandbox({}, { docInfo: { ModDate: date } });
+        expect(await myeval(`info.ModDate - new Date("${expected}")`))
+          .withContext(date)
+          .toEqual(0);
+      }
+      createSandbox({}, { docInfo: { ModDate: "yesterday" } });
+      expect(await myeval(`info.ModDate`)).toEqual("yesterday");
+    });
+
     it("should give the outline to doc.bookmarkRoot", async () => {
       const color = new Uint8ClampedArray([255, 0, 0]);
       sandbox.createSandbox({

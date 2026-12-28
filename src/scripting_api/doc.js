@@ -22,6 +22,10 @@ import { ZoomType } from "./constants.js";
 
 const DOC_EXTERNAL = false;
 
+// D:YYYYMMDDHHmmSSOHH'mm', where everything after the year is optional.
+const DATE_REGEX =
+  /^D:(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?(\d\d)?(Z|[+-]\d\d)?'?(\d\d)?/;
+
 class InfoProxyHandler {
   static get(obj, prop) {
     return obj[prop.toLowerCase()];
@@ -192,7 +196,11 @@ class Doc {
     this.#info = new Proxy(
       Object.assign(Object.create(null), {
         ...Object.fromEntries(
-          [...createMap(data.Custom)].map(([k, v]) => [k.toLowerCase(), v])
+          // The PDF names are sent as objects.
+          [...createMap(data.Custom)].map(([k, v]) => [
+            k.toLowerCase(),
+            v?.name ?? v,
+          ])
         ),
         title: this.#title,
         author: this.#author,
@@ -203,7 +211,7 @@ class Doc {
         producer: this.#producer,
         creationdate: this.#creationDate,
         moddate: this.#modDate,
-        trapped: data.Trapped || "Unknown",
+        trapped: data.Trapped?.name || data.Trapped || "Unknown",
       }),
       InfoProxyHandler
     );
@@ -357,27 +365,22 @@ class Doc {
   }
 
   #getDate(date) {
-    // date format is D:YYYYMMDDHHmmSS[OHH'mm']
-    if (!date || date.length < 15 || !date.startsWith("D:")) {
+    const match = DATE_REGEX.exec(date || "");
+    if (!match) {
       return date;
     }
-
-    date = date.substring(2);
-    const year = date.substring(0, 4);
-    const month = date.substring(4, 6);
-    const day = date.substring(6, 8);
-    const hour = date.substring(8, 10);
-    const minute = date.substring(10, 12);
-    const o = date.charAt(12);
-    let second, offsetPos;
-    if (o === "Z" || o === "+" || o === "-") {
-      second = "00";
-      offsetPos = 12;
-    } else {
-      second = date.substring(12, 14);
-      offsetPos = 14;
-    }
-    const offset = date.substring(offsetPos).replaceAll("'", "");
+    const [
+      ,
+      year,
+      month = "01",
+      day = "01",
+      hour = "00",
+      minute = "00",
+      second = "00",
+      zone = "",
+      zoneMinute = "00",
+    ] = match;
+    const offset = zone && zone !== "Z" ? `${zone}:${zoneMinute}` : zone;
     return new Date(
       `${year}-${month}-${day}T${hour}:${minute}:${second}${offset}`
     );
