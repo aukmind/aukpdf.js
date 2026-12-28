@@ -779,6 +779,24 @@ describe("api flattening", function () {
       expect(newObjects).not.toContain("OLD");
     });
 
+    it("save the pdf flattened and check that the kept form can have an unreadable field", async function () {
+      // 6 1 R has the wrong generation, so fetching it throws.
+      const originalData = buildSinglePagePdf(
+        "/MediaBox [0 0 200 200]",
+        [
+          "<< /Fields [5 0 R] /SigFlags 1 >>",
+          "<< /T (Broken) /Kids 6 1 R >>",
+          "<< >>",
+        ],
+        "/AcroForm 4 0 R"
+      );
+      const loadingTask = getDocument({ data: originalData.slice() });
+      const pdfDoc = await loadingTask.promise;
+      const data = await pdfDoc.saveDocument({ flatten: true });
+      expect(data).toEqual(originalData);
+      await loadingTask.destroy();
+    });
+
     it("save the pdf flattened and check that a field without remaining widgets is removed from the kept form, indirect or direct", async function () {
       for (const isDirect of [false, true]) {
         const acroForm =

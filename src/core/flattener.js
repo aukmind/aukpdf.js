@@ -793,13 +793,17 @@ async function finalizeFlattening({
   flattenForms,
 }) {
   const changesXref = new ChangesXRefWrapper(changes, xref);
-  const getDict = obj => {
+  const tryGet = getter => {
     try {
-      const data = changesXref.fetchIfRef(obj);
-      return data instanceof Dict ? data : null;
-    } catch {
+      return getter();
+    } catch (ex) {
+      warn(`finalizeFlattening: "${ex}".`);
       return null;
     }
+  };
+  const getDict = obj => {
+    const data = tryGet(() => changesXref.fetchIfRef(obj));
+    return data instanceof Dict ? data : null;
   };
   if (structTree) {
     for (const { pageRef, tags } of results) {
@@ -839,6 +843,7 @@ async function finalizeFlattening({
       changes,
       removed,
       getDict,
+      tryGet,
     });
   }
   pruneChanges({
@@ -859,6 +864,7 @@ function pruneFields({
   changes,
   removed,
   getDict,
+  tryGet,
 }) {
   const visited = new RefSet();
   const pruneKids = kids => {
@@ -870,7 +876,13 @@ function pruneFields({
         if (
           removed.has(kid) &&
           // Retain signature fields even when their widgets leave the page.
-          !(dict && isName(getInheritableProperty({ dict, key: "FT" }), "Sig"))
+          !(
+            dict &&
+            isName(
+              tryGet(() => getInheritableProperty({ dict, key: "FT" })),
+              "Sig"
+            )
+          )
         ) {
           modified = true;
           continue;
@@ -881,7 +893,7 @@ function pruneFields({
         }
         visited.put(kid);
       }
-      const grandKids = dict?.get("Kids");
+      const grandKids = tryGet(() => dict?.get("Kids"));
       const newGrandKids =
         Array.isArray(grandKids) && grandKids.length > 0
           ? pruneKids(grandKids)
