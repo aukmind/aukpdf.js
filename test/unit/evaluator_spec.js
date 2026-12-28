@@ -747,6 +747,26 @@ describe("evaluator", function () {
       expect(dashStates).toEqual([["D", [[3], 1]]]);
     });
 
+    it("should clamp and round the values of transfer functions", async function () {
+      const getMap = async max => {
+        const { states } = await getGState({
+          TR: makeDict({
+            FunctionType: 2,
+            Domain: [0, 1],
+            C0: [0],
+            C1: [max],
+            N: 1,
+          }),
+        });
+        return Array.from(states[0][1][0]);
+      };
+      expect(await getMap(1)).toEqual(Array.from({ length: 256 }, (_, i) => i));
+      const map = await getMap(1.2);
+      expect(map[100]).toEqual(120);
+      expect(map[255]).toEqual(255);
+      expect((await getMap(-1))[255]).toEqual(0);
+    });
+
     it("should handle a soft mask without a group or a subtype", async function () {
       const { fnArray, states } = await getGState({
         LW: 3,

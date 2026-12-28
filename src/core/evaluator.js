@@ -98,6 +98,7 @@ import { getFontSubstitution } from "./font_substitutions.js";
 import { getMetrics } from "./metrics.js";
 import { Hellbox } from "./hellbox.js";
 import { JpxStream } from "./jpx_stream.js";
+import { MathClamp } from "../shared/proposals.js";
 import { MurmurHash3_64 } from "../shared/murmurhash3.js";
 import { PDFImage } from "./image.js";
 import { Stream } from "./stream.js";
@@ -961,7 +962,7 @@ class PartialEvaluator {
     return Uint8Array.from({ length: 256 }, (_, i) => {
       tmp[0] = i / 255;
       transferFn(tmp, 0, tmp, 0);
-      return (tmp[0] * 255) | 0;
+      return Math.round(MathClamp(tmp[0], 0, 1) * 255);
     });
   }
 
