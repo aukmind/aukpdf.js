@@ -627,6 +627,8 @@ function drawDownscaledImage(ctx, img, width, height, newWidth, newHeight) {
 }
 
 class CanvasGraphics {
+  #trackedCtx = null;
+
   #isDone = false;
 
   // The least recently used image comes first.
@@ -805,6 +807,7 @@ class CanvasGraphics {
     }
 
     trackTransform(this.ctx);
+    this.#trackedCtx = this.ctx;
     this.ctx.save();
     resetCtxToDefault(this.ctx);
     if (transform) {
@@ -924,7 +927,8 @@ class CanvasGraphics {
 
     this.current.activeSMask = null;
     this.ctx.restore();
-    untrackTransform(this.ctx);
+    // When cancelled inside a group, `this.ctx` is the one of the group.
+    untrackTransform(this.#trackedCtx);
 
     if (this.transparentCanvas) {
       this.ctx = this.compositeCtx;

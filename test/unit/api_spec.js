@@ -11349,6 +11349,61 @@ have written that much by now. So, here’s to squashing bugs.`);
       await loadingTask.destroy();
     });
 
+    it("releases the canvas when cancelled inside a group", async function () {
+      if (isNodeJS) {
+        pending("Uses the canvas of the browser.");
+      }
+      const content = "1 0 0 rg 20 20 40 40 re f\n".repeat(100);
+      const form =
+        "<</Type/XObject/Subtype/Form/BBox[0 0 100 100]" +
+        `/Group<</S/Transparency/I true>>/Length ${content.length}>>`;
+      const data = stringToBytes(`%PDF-1.7
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 100 100]/Contents 4 0 R
+/Resources<</ExtGState<</G <</ca 0.5>>>>/XObject<</F 5 0 R>>>>>>endobj
+4 0 obj<</Length 37>>stream
+1 0 0 1 10 10 cm /G gs /F Do         
+endstream endobj
+5 0 obj${form}stream
+${content}
+endstream endobj
+trailer<</Root 1 0 R>>`);
+      const loadingTask = getDocument({ data, disableWorkerRendering: true });
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+      const viewport = pdfPage.getViewport({ scale: 1 });
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 100;
+
+      await pdfPage.render({ canvas, viewport }).promise;
+      const expected = canvas.toDataURL();
+
+      // The time is always exceeded.
+      let time = Date.now();
+      const nowSpy = spyOn(Date, "now").and.callFake(() => (time += 1000));
+      const renderTask = pdfPage.render({ canvas, viewport });
+      let numContinue = 0;
+      renderTask.onContinue = cont => {
+        if (++numContinue === 4) {
+          renderTask.cancel();
+        } else {
+          cont();
+        }
+      };
+      await expectAsync(renderTask.promise).toBeRejected();
+      nowSpy.and.callThrough();
+      expect(numContinue).toEqual(4);
+      const ctx = canvas.getContext("2d");
+      expect(Object.hasOwn(ctx, "setTransform")).toBeFalse();
+
+      canvas.width = canvas.height = 100;
+      await pdfPage.render({ canvas, viewport }).promise;
+      expect(canvas.toDataURL() === expected).toBeTrue();
+
+      await loadingTask.destroy();
+    });
+
     it("ignores the cancelling of a finished task", async function () {
       const viewport = page.getViewport({ scale: 1 });
       const { canvasFactory } = pdfDocument;
