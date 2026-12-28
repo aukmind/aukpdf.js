@@ -2393,9 +2393,10 @@ class CanvasGraphics {
   /**
    * Align the rectangles of a path to the device pixels, like most PDF readers.
    * Otherwise thin ones vanish, and a line shows up between two touching ones.
-   * @returns {Path2D | null} - null if there's something else than rectangles.
+   * @returns {Path2D | null} - null if there's something else than rectangles,
+   *   or if a hole would hide the edge of a thin frame.
    */
-  #snapRectangles(data) {
+  #snapRectangles(data, isEvenOdd) {
     const transform = getCurrentTransform(this.ctx);
     const [a, b, c, d] = transform;
     const isAligned = (b === 0 && c === 0) || (a === 0 && d === 0);
@@ -2404,6 +2405,10 @@ class CanvasGraphics {
     }
     const inverse = Util.inverseTransform(transform);
     const path = new Path2D();
+    // The exact position of the edges, by side and pixel.
+    const edges = new Map();
+    let hasSharedEdge = false,
+      wasReversed = null;
     for (let i = 0, ii = data.length; i < ii; i += 13) {
       const [, x0, y0, , x1, y1, , x2, y2, , x3, y3, end] = data.subarray(i);
       const isRectangle =
@@ -2423,10 +2428,20 @@ class CanvasGraphics {
         [left, right] = snapToPixels(left, right);
         [top, bottom] = snapToPixels(top, bottom);
       }
+      if (ii > 13) {
+        for (const [j, x] of [left, top, right, bottom].entries()) {
+          const edge = edges.getOrInsert(4 * Math.round(x) + j, box[j]);
+          hasSharedEdge ||= Math.abs(edge - box[j]) > 0.01;
+        }
+      }
       box = [Infinity, Infinity, -Infinity, -Infinity];
       transformedRectBoundingBox(left, top, right, bottom, inverse, box);
       // Keep the direction, since it can make a hole in another rectangle.
       const isReversed = (x1 - x0) * (y2 - y1) < (y1 - y0) * (x2 - x1);
+      isEvenOdd ||= isReversed !== (wasReversed ??= isReversed);
+      if (isEvenOdd && hasSharedEdge) {
+        return null;
+      }
       const [minX, minY, maxX, maxY] = box;
       path.rect(
         isReversed ? maxX : minX,
@@ -2460,9 +2475,12 @@ class CanvasGraphics {
     }
     if (
       !path.isLine &&
-      (op === OPS.fill || op === OPS.eoFill || op === OPS.endPath)
+      (op === OPS.fill ||
+        op === OPS.eoFill ||
+        (op === OPS.endPath && this.pendingClip))
     ) {
-      path = this.#snapRectangles(data[0]) || path;
+      const isEvenOdd = op === OPS.eoFill || this.pendingClip === EO_CLIP;
+      path = this.#snapRectangles(data[0], isEvenOdd) || path;
     }
     transformedRectBoundingBox(
       minMax[0],

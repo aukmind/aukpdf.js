@@ -11538,25 +11538,34 @@ have written that much by now. So, here’s to squashing bugs.`);
       });
     });
 
-    async function renderContent(content, resources, objects) {
+    async function renderContent(
+      content,
+      resources,
+      objects,
+      { catalog, pageEntries = "", scale = 1, onDocument, ...params } = {}
+    ) {
       const loadingTask = getDocument({
         data: buildSinglePagePdf(
           "/MediaBox [0 0 100 100] /Contents 4 0 R " +
-            `/Resources << ${resources} >>`,
-          [streamObject(content), ...objects]
+            `/Resources << ${resources} >> ${pageEntries}`,
+          [streamObject(content), ...objects],
+          catalog
         ),
+        ...params,
       });
       const pdfDoc = await loadingTask.promise;
       const pdfPage = await pdfDoc.getPage(1);
-      const viewport = pdfPage.getViewport({ scale: 1 });
+      const viewport = pdfPage.getViewport({ scale });
+      const size = 100 * scale;
       const { canvasFactory } = pdfDoc;
-      const canvasAndCtx = canvasFactory.create(100, 100);
+      const canvasAndCtx = canvasFactory.create(size, size);
+      onDocument?.(pdfDoc);
       await pdfPage.render({ canvas: canvasAndCtx.canvas, viewport }).promise;
-      const { data } = canvasAndCtx.context.getImageData(0, 0, 100, 100);
+      const { data } = canvasAndCtx.context.getImageData(0, 0, size, size);
       canvasFactory.destroy(canvasAndCtx);
       await loadingTask.destroy();
       return (x, y) =>
-        Array.from(data.subarray((y * 100 + x) * 4, (y * 100 + x) * 4 + 3));
+        Array.from(data.subarray((y * size + x) * 4, (y * size + x) * 4 + 3));
     }
 
     it("strokes single points as dots, with round line caps only", async function () {
@@ -11674,6 +11683,26 @@ have written that much by now. So, here’s to squashing bugs.`);
       }
       expect(getPixel(0, 79)[0]).withContext("dot").toBeGreaterThan(150);
       expect(column(70, 6, 19)).toEqual(new Array(13).fill(0));
+    });
+
+    it("keeps the edges of thin frames made of two rectangles", async function () {
+      const getPixel = await renderContent(
+        "10 10 30 80 re 10.4 10.4 29.2 79.2 re f* " +
+          "60 10 30 80 re 60.4 10.4 m 60.4 89.6 l 89.6 89.6 l 89.6 10.4 l h f",
+        "",
+        []
+      );
+      for (const x of [10, 60]) {
+        for (const [i, j] of [
+          [x, 50],
+          [x + 29, 50],
+          [x + 15, 10],
+          [x + 15, 89],
+        ]) {
+          expect(getPixel(i, j)[0]).withContext(`${i},${j}`).toBeLessThan(200);
+        }
+        expect(getPixel(x + 15, 50)).toEqual([255, 255, 255]);
+      }
     });
 
     const renderShading = (...objects) =>
