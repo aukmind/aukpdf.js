@@ -146,7 +146,7 @@ class DrawingEditor extends AnnotationEditor {
         drawOutlines.defaultProperties
       );
       this.#createFocusOutline(this.parent);
-      this.parent.drawLayer.updateZIndex(drawId, this.zIndex);
+      this.parent.drawLayer.updateProperties(drawId, { zIndex: this.zIndex });
     } else {
       // We create a new drawing.
       this._drawId = this.#createDrawing(drawOutlines, this.parent);
@@ -172,7 +172,7 @@ class DrawingEditor extends AnnotationEditor {
     // The SVG lives in the canvas wrapper, which is a sibling of the annotation
     // editor layer containing the editor divs, so it must share their z-index
     // in order to be stacked with the other editors.
-    parent.drawLayer.updateZIndex(id, this.zIndex);
+    parent.drawLayer.updateProperties(id, { zIndex: this.zIndex });
 
     return id;
   }
@@ -221,7 +221,7 @@ class DrawingEditor extends AnnotationEditor {
   setInBackground() {
     super.setInBackground();
     if (this._drawId !== null) {
-      this.parent?.drawLayer.updateZIndex(this._drawId, 0);
+      this.parent?.drawLayer.updateProperties(this._drawId, { zIndex: 0 });
     }
   }
 
@@ -229,7 +229,9 @@ class DrawingEditor extends AnnotationEditor {
   setInForeground() {
     super.setInForeground();
     if (this._drawId !== null) {
-      this.parent?.drawLayer.updateZIndex(this._drawId, this.zIndex);
+      this.parent?.drawLayer.updateProperties(this._drawId, {
+        zIndex: this.zIndex,
+      });
     }
   }
 
@@ -1172,10 +1174,9 @@ class DrawingEditor extends AnnotationEditor {
     DrawingEditor.#currentClipPathId = this._hasClipPath ? clipPathId : null;
     // The editor isn't created until the drawing session ends, so use the
     // z-index it will be given in order to draw on top of the existing editors.
-    parent.drawLayer.updateZIndex(
-      this._currentDrawId,
-      AnnotationEditor._zIndex
-    );
+    parent.drawLayer.updateProperties(this._currentDrawId, {
+      zIndex: AnnotationEditor._zIndex,
+    });
   }
 
   /**
