@@ -2178,6 +2178,9 @@ class PDFPageProxy {
           if (this._transport.destroyed) {
             return; // Ignore any pending requests if the worker was terminated.
           }
+          // Before the tasks below, which resolve it with the partial list.
+          intentState.opListReadCapability?.reject(reason);
+
           if (intentState.operatorList) {
             // Mark operator list as complete.
             intentState.operatorList.lastChunk = true;
@@ -2190,9 +2193,7 @@ class PDFPageProxy {
 
           if (intentState.displayReadyCapability) {
             intentState.displayReadyCapability.reject(reason);
-          } else if (intentState.opListReadCapability) {
-            intentState.opListReadCapability.reject(reason);
-          } else {
+          } else if (!intentState.opListReadCapability) {
             throw reason;
           }
         }

@@ -11107,6 +11107,24 @@ have written that much by now. So, here’s to squashing bugs.`);
       canvasFactory.destroy(canvasAndCtx);
     });
 
+    it("rejects the operator list when the worker fails", async function () {
+      const loadingTask = getDocument(basicApiGetDocumentParams);
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+
+      spyOn(pdfDoc._transport.messageHandler, "sendWithStream").and.returnValue(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new Error("Simulated error"));
+          },
+        })
+      );
+      await expectAsync(pdfPage.getOperatorList()).toBeRejectedWithError(
+        "Simulated error"
+      );
+      await loadingTask.destroy();
+    });
+
     it("rejects when a Type3 glyph throws while recording", async function () {
       if (isNodeJS) {
         pending("CanvasRenderingContext2D is not supported in Node.js.");
