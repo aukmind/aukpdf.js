@@ -1,5 +1,6 @@
 {
   "name": "aukpdf.js",
+  "version": "1.2.0",
   "type": "module",
   "devDependencies": {
     "@babel/core": "^8.1.9",
