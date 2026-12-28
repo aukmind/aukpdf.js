@@ -214,13 +214,14 @@ class XFAObject {
   }
 
   [$popPara]() {
-    if (this.para) {
-      this[$getTemplateRoot]()[$extra].paraStack.pop();
-    }
+    this[$getTemplateRoot]()[$extra].paraStack.pop();
   }
 
   [$pushPara]() {
-    this[$getTemplateRoot]()[$extra].paraStack.push(this.para);
+    // The para of a field is only for its value.
+    const isCaption = this[$nodeName] === "caption";
+    const { paraStack } = this[$getTemplateRoot]()[$extra];
+    paraStack.push(this.para || (isCaption ? null : paraStack.at(-1)));
   }
 
   [$setId](ids) {

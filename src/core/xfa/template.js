@@ -3162,7 +3162,6 @@ class Field extends XFAObject {
     if (!checkDimensions(this, availableSpace)) {
       this.w = savedW;
       this.h = savedH;
-      this[$popPara]();
       return HTMLResult.FAILURE;
     }
     unsetFirstUnsplittable(this);

@@ -1123,6 +1123,42 @@ describe("XFAFactory", function () {
     expect(p.attributes.style.fontSize).toEqual("13.86px");
   });
 
+  it("should give the para of a container to its texts", async () => {
+    const getText = (tag, text, para = "") =>
+      `<${tag}>${para}<value><exData contentType="text/html"><body xmlns="http://www.w3.org/1999/xhtml"><p>${text}</p></body></exData></value></${tag}>`;
+    const getForm = hAlign => `
+      <pageSet>${createPageArea("page")}</pageSet>
+      <subform layout="tb"><para hAlign="${hAlign}" marginLeft="30pt"/>
+        <subform layout="tb">
+          ${getText("draw", "inherited")}
+          ${getText("draw", "own", '<para hAlign="center"/>')}
+        </subform>
+        <field h="10pt" w="99pt">${getText("caption", "caption")}<ui><textEdit/></ui></field>
+        ${getText("draw", "last")}
+      </subform>`;
+    const factory = createFactory(getForm("right"));
+    const pages = await factory.getPages();
+    const getStyle = text => {
+      const stack = [pages];
+      while (stack.length > 0) {
+        const node = stack.pop();
+        const children = node.children || [];
+        if (children.some(x => x.name === "p" && x.value === text)) {
+          return node.attributes.style;
+        }
+        stack.push(...children);
+      }
+      return null;
+    };
+    expect(getStyle("inherited").textAlign).toEqual("right");
+    expect(getStyle("own").textAlign).toEqual("center");
+    expect(getStyle("caption").textAlign).toBeUndefined();
+    expect(getStyle("last").textAlign).toEqual("right");
+    expect(
+      searchHtmlNode(pages, "value", "inherited").attributes.style.paddingLeft
+    ).toEqual("30px");
+  });
+
   it("should ignore a class step on a node without that class", async () => {
     // From the field on the page area, "page1[0]" finds the content area,
     // which has no subform property.

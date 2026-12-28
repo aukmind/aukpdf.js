@@ -219,13 +219,15 @@ function layoutNode(node, availableSpace) {
 
     let lineHeight = null;
     let margin = null;
-    if (node.para) {
+    const para =
+      node[$nodeName] === "caption" ? node.para : getCurrentPara(node);
+    if (para) {
       margin = Object.create(null);
-      lineHeight = node.para.lineHeight === "" ? null : node.para.lineHeight;
-      margin.top = node.para.spaceAbove === "" ? 0 : node.para.spaceAbove;
-      margin.bottom = node.para.spaceBelow === "" ? 0 : node.para.spaceBelow;
-      margin.left = node.para.marginLeft === "" ? 0 : node.para.marginLeft;
-      margin.right = node.para.marginRight === "" ? 0 : node.para.marginRight;
+      lineHeight = para.lineHeight === "" ? null : para.lineHeight;
+      margin.top = para.spaceAbove === "" ? 0 : para.spaceAbove;
+      margin.bottom = para.spaceBelow === "" ? 0 : para.spaceBelow;
+      margin.left = para.marginLeft === "" ? 0 : para.marginLeft;
+      margin.right = para.marginRight === "" ? 0 : para.marginRight;
     }
 
     let font = node.font;
@@ -552,8 +554,7 @@ function isPrintOnly(node) {
 }
 
 function getCurrentPara(node) {
-  const stack = node[$getTemplateRoot]()[$extra].paraStack;
-  return stack.length ? stack.at(-1) : null;
+  return node[$getTemplateRoot]()[$extra].paraStack.at(-1);
 }
 
 function setParagraphPadding(para, style) {
