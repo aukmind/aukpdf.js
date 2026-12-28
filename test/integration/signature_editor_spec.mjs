@@ -519,6 +519,35 @@ describe("Signature Editor", () => {
       );
     });
 
+    it("must show the saved signatures once after two changes", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await switchToSignature(page);
+          await openDialog(page);
+          await page.type("#addSignatureTypeInput", "PDF.js");
+          await page.click(`${addButtonSelector}:not(:disabled)`);
+          await waitForClosedDialog(page);
+
+          await page.evaluate(() => {
+            for (let i = 0; i < 2; i++) {
+              window.dispatchEvent(
+                new StorageEvent("storage", { key: "pdfjs.signature" })
+              );
+            }
+          });
+          await page.waitForSelector(".toolbarAddSignatureButton");
+          // Let the other load finish.
+          // eslint-disable-next-line no-restricted-syntax
+          await waitForTimeout(100);
+          expect(
+            await page.$$eval(".toolbarAddSignatureButton", els => els.length)
+          )
+            .withContext(`In ${browserName}`)
+            .toEqual(1);
+        })
+      );
+    });
+
     it("must ignore an image which is loaded after the dialog is closed", async () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {

@@ -853,7 +853,12 @@ class SignatureManager {
         return;
       }
     }
-    const [signatures, signaturesData] = await this.#loadSignaturesPromise;
+    const promise = this.#loadSignaturesPromise;
+    const [signatures, signaturesData] = await promise;
+    if (promise !== this.#loadSignaturesPromise) {
+      // The signatures have changed, or they're already in the DOM.
+      return;
+    }
     this.#loadSignaturesPromise = null;
 
     let i = 0;
