@@ -136,7 +136,18 @@ const ARABIC_PRESENTATION_FORMS_REGEXP = /[\ufb50-\ufdff\ufe80-\ufefc]/u;
 const deferred = Promise.resolve();
 
 // Callback function used when validating operation arguments.
-const argIsDict = arg => arg instanceof Dict;
+const argIsDict = arg =>
+  arg instanceof Dict || (Array.isArray(arg) && arg.some(argIsDict));
+
+// Returns the valid arguments of setDash, or null.
+function normalizeDash(args) {
+  const [dashArray, dashPhase] = Array.isArray(args) ? args : [];
+  if (!Array.isArray(dashArray) || typeof dashPhase !== "number") {
+    warn(`Invalid setDash: ${args}`);
+    return null;
+  }
+  return [dashArray.filter(x => typeof x === "number"), dashPhase];
+}
 
 // Convert PDF blend mode names to HTML5 blend mode names.
 function normalizeBlendMode(value, parsingArray = false) {
@@ -1216,12 +1227,26 @@ class PartialEvaluator {
         case "LC":
         case "LJ":
         case "ML":
-        case "D":
-        case "RI":
         case "FL":
         case "CA":
         case "ca":
+          if (typeof value !== "number") {
+            warn(`Invalid ${key} in the graphics state: ${value}`);
+            break;
+          }
           gStateObj.push([key, value]);
+          break;
+        case "D": {
+          const dash = normalizeDash(gState.getArray(key));
+          if (dash) {
+            gStateObj.push([key, dash]);
+          }
+          break;
+        }
+        case "RI":
+          if (value instanceof Name) {
+            gStateObj.push([key, value]);
+          }
           break;
         case "Font":
           isSimpleGState = false;
@@ -1979,6 +2004,10 @@ class PartialEvaluator {
             );
             return;
           case OPS.setFont:
+            if (args.some(argIsDict)) {
+              warn(`getOperatorList - ignoring operator: ${fn}`);
+              continue;
+            }
             const fontSize = args[1];
             // eagerly collect all fonts
             next(
@@ -2060,6 +2089,9 @@ class PartialEvaluator {
               self.ensureStateFont(stateManager.state);
               continue;
             }
+            if (args.some(argIsDict)) {
+              continue;
+            }
             operatorList.addOp(OPS.nextLine);
             operatorList.addOp(OPS.setWordSpacing, [args.shift()]);
             operatorList.addOp(OPS.setCharSpacing, [args.shift()]);
@@ -2067,6 +2099,9 @@ class PartialEvaluator {
             fn = OPS.showText;
             break;
           case OPS.setTextRenderingMode:
+            if (args.some(argIsDict)) {
+              continue;
+            }
             stateManager.state.textRenderingMode = args[0];
             if (
               args[0] & TextRenderingMode.ADD_TO_PATH_FLAG &&
@@ -2330,22 +2365,12 @@ class PartialEvaluator {
             args[0] = Math.abs(thickness);
             break;
           }
-          case OPS.setDash: {
-            const dashPhase = args[1];
-            if (typeof dashPhase !== "number") {
-              warn(`Invalid setDash: ${dashPhase}`);
+          case OPS.setDash:
+            args = normalizeDash(args);
+            if (!args) {
               continue;
-            }
-            const dashArray = args[0];
-            if (!Array.isArray(dashArray)) {
-              warn(`Invalid setDash: ${dashArray}`);
-              continue;
-            }
-            if (dashArray.some(x => typeof x !== "number")) {
-              args[0] = dashArray.filter(x => typeof x === "number");
             }
             break;
-          }
           case OPS.moveTo:
           case OPS.lineTo:
           case OPS.curveTo:

@@ -428,6 +428,11 @@ describe("evaluator", function () {
       expect((await getProps([null, group])).ids).toEqual(["5R"]);
     });
 
+    it("should skip operators with a dictionary as argument", async function () {
+      expectOnlyLineWidth(
+        await runTolerantCheck("[<</a 1>>] ri /F1 <</a 1>> Tf <</a 1>> Tr 7 w")
+      );
+    });
   });
 
   describe("thread control", function () {
@@ -664,6 +669,25 @@ describe("evaluator", function () {
       const i = fnArray.indexOf(OPS.setGState);
       return { fnArray, states: argsArray[i]?.[0] };
     }
+
+    it("should ignore invalid values in the graphics state", async function () {
+      const dict = makeDict({});
+      const { states } = await getGState({
+        LC: dict,
+        LJ: dict,
+        ML: dict,
+        FL: dict,
+        CA: dict,
+        ca: dict,
+        RI: dict,
+        D: [3, 0],
+        LW: 7,
+      });
+      expect(states).toEqual([["LW", 7]]);
+
+      const { states: dashStates } = await getGState({ D: [[3, null], 1] });
+      expect(dashStates).toEqual([["D", [[3], 1]]]);
+    });
 
     it("should handle a soft mask without a group or a subtype", async function () {
       const { fnArray, states } = await getGState({
