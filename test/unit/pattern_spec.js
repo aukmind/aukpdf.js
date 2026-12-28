@@ -22,6 +22,7 @@ import {
 import { Stream, StringStream } from "../../src/core/stream.js";
 import { AsciiHexStream } from "../../src/core/ascii_hex_stream.js";
 import { compilePatternInfo } from "../../src/core/obj_bin_transform_core.js";
+import { FormatError } from "../../src/shared/util.js";
 import { IDENTITY_MATRIX } from "../../src/core/core_utils.js";
 import { PatternInfo } from "../../src/display/obj_bin_transform_display.js";
 
@@ -218,12 +219,12 @@ describe("pattern", function () {
     });
 
     it("must ignore a function with the wrong dimensions", async function () {
-      expect(
-        (await createFunctionBasedShading({ numInputs: 1 })).getIR()
-      ).toEqual(["Dummy"]);
-      expect(
-        (await createFunctionBasedShading({ numOutputs: 1 })).getIR()
-      ).toEqual(["Dummy"]);
+      await expectAsync(
+        createFunctionBasedShading({ numInputs: 1 })
+      ).toBeRejectedWithError(FormatError);
+      await expectAsync(
+        createFunctionBasedShading({ numOutputs: 1 })
+      ).toBeRejectedWithError(FormatError);
     });
   });
 
@@ -445,19 +446,19 @@ describe("pattern", function () {
         [0, 0, -1, 0, 0, 10],
         [0, 0, 1, 0, 0, -10],
       ]) {
-        expect((await createShading({ type: 3, coords })).getIR()).toEqual([
-          "Dummy",
-        ]);
+        await expectAsync(
+          createShading({ type: 3, coords })
+        ).toBeRejectedWithError(FormatError);
       }
     });
 
     it("must ignore a function with the wrong dimensions", async function () {
-      expect(
-        (await createShading({ numInputs: 18, numOutputs: 3 })).getIR()
-      ).toEqual(["Dummy"]);
-      expect(
-        (await createShading({ numInputs: 1, numOutputs: 1 })).getIR()
-      ).toEqual(["Dummy"]);
+      await expectAsync(
+        createShading({ numInputs: 18, numOutputs: 3 })
+      ).toBeRejectedWithError(FormatError);
+      await expectAsync(
+        createShading({ numInputs: 1, numOutputs: 1 })
+      ).toBeRejectedWithError(FormatError);
     });
   });
 

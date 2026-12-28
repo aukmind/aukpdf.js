@@ -12313,8 +12313,7 @@ have written that much by now. So, here’s to squashing bugs.`);
 
     it("paints the background of a gradient only as a pattern", async function () {
       const getPixel = await renderContent(
-        "q 0 50 100 50 re W n /S sh Q " +
-          "/Pattern cs /P scn 0 0 100 50 re f",
+        "q 0 50 100 50 re W n /S sh Q /Pattern cs /P scn 0 0 100 50 re f",
         "/Shading << /S 5 0 R >> " +
           "/Pattern << /P << /PatternType 2 /Shading 5 0 R >> >>",
         [
@@ -12329,6 +12328,29 @@ have written that much by now. So, here’s to squashing bugs.`);
       }
       expect(getPixel(50, 20)).toEqual([255, 0, 0]);
       expect(getPixel(50, 80)).toEqual([255, 0, 0]);
+    });
+
+    it("paints nothing with an invalid shading", async function () {
+      const getPixel = await renderContent(
+        "1 0 0 rg 1 0 0 RG 20 w q 0 50 100 50 re W n /S sh Q " +
+          "/Pattern cs /P scn 0 0 40 50 re f " +
+          "/Pattern CS /P SCN 70 0 m 70 40 l S 0 g 90 0 10 10 re f",
+        "/Shading << /S 5 0 R >> " +
+          "/Pattern << /P << /PatternType 2 /Shading 5 0 R >> >>",
+        [
+          "<< /ShadingType 3 /ColorSpace /DeviceRGB /Coords [0 0 -1 0 0 10] " +
+            "/Function << /FunctionType 2 /Domain [0 1] /N 1 " +
+            "/C0 [1 0 0] /C1 [1 0 0] >> >>",
+        ]
+      );
+      for (const [x, y] of [
+        [50, 20],
+        [20, 80],
+        [70, 80],
+      ]) {
+        expect(getPixel(x, y)).toEqual([255, 255, 255]);
+      }
+      expect(getPixel(95, 95)).toEqual([0, 0, 0]);
     });
 
     it("shows every thin line of a function-based shading", async function () {

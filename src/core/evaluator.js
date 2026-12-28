@@ -1782,6 +1782,14 @@ class PartialEvaluator {
           });
           if (objId) {
             operatorList.addOp(fn, ["Shading", objId, matrix]);
+          } else {
+            // Don't paint with the previous color.
+            operatorList.addOp(
+              fn === OPS.setFillColorN
+                ? OPS.setFillTransparent
+                : OPS.setStrokeTransparent,
+              []
+            );
           }
           return undefined;
         }

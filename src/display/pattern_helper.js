@@ -600,20 +600,12 @@ class MeshShadingPattern extends BaseShadingPattern {
   }
 }
 
-class DummyShadingPattern extends BaseShadingPattern {
-  getPattern() {
-    return "hotpink";
-  }
-}
-
 function getShadingPattern(IR) {
   switch (IR[0]) {
     case "RadialAxial":
       return new RadialAxialShadingPattern(IR);
     case "Mesh":
       return new MeshShadingPattern(IR);
-    case "Dummy":
-      return new DummyShadingPattern();
   }
   throw new Error(`Unknown IR type: ${IR[0]}`);
 }

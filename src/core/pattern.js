@@ -22,7 +22,6 @@ import {
   transformedRectBoundingBox,
   unreachable,
   Util,
-  warn,
 } from "../shared/util.js";
 import {
   IDENTITY_MATRIX,
@@ -31,7 +30,6 @@ import {
   lookupMatrix,
   lookupNormalRect,
   lookupRect,
-  MissingDataException,
 } from "./core_utils.js";
 import { BaseStream } from "./base_stream.js";
 import { ColorSpaceUtils } from "./colorspace_utils.js";
@@ -92,53 +90,45 @@ class Pattern {
     const dict = shading instanceof BaseStream ? shading.dict : shading;
     const type = dict.get("ShadingType");
 
-    try {
-      if (
-        !Number.isInteger(type) ||
-        type < ShadingType.FUNCTION_BASED ||
-        type > ShadingType.TENSOR_PATCH_MESH
-      ) {
-        throw new FormatError("Unsupported ShadingType: " + type);
-      }
-      const isMesh = type >= ShadingType.FREE_FORM_MESH;
-      if (isMesh && !(shading instanceof BaseStream)) {
-        throw new FormatError("Mesh data is not a stream");
-      }
-      const cs = await ColorSpaceUtils.parse({
-        cs: dict.getRaw("CS") || dict.getRaw("ColorSpace"),
-        xref,
-        resources: res,
-        pdfFunctionFactory,
-        globalColorSpaceCache,
-        localColorSpaceCache,
-      });
-      const fnObj = dict.getRaw("Function");
-      const isFunctionBased = type === ShadingType.FUNCTION_BASED;
-      if (isFunctionBased && !fnObj) {
-        throw new FormatError("FunctionBasedShading: missing /Function");
-      }
-      const fn =
-        !isMesh || fnObj
-          ? await parseShadingFunction(
-              fnObj,
-              pdfFunctionFactory,
-              isFunctionBased ? 2 : 1,
-              cs.numComps
-            )
-          : null;
-      if (isFunctionBased) {
-        return new FunctionBasedShading(dict, cs, fn);
-      }
-      return !isMesh
-        ? new RadialAxialShading(dict, cs, fn)
-        : new MeshShading(shading, cs, fn);
-    } catch (ex) {
-      if (ex instanceof MissingDataException) {
-        throw ex;
-      }
-      warn(ex);
-      return new DummyShading();
+    if (
+      !Number.isInteger(type) ||
+      type < ShadingType.FUNCTION_BASED ||
+      type > ShadingType.TENSOR_PATCH_MESH
+    ) {
+      throw new FormatError("Unsupported ShadingType: " + type);
     }
+    const isMesh = type >= ShadingType.FREE_FORM_MESH;
+    if (isMesh && !(shading instanceof BaseStream)) {
+      throw new FormatError("Mesh data is not a stream");
+    }
+    const cs = await ColorSpaceUtils.parse({
+      cs: dict.getRaw("CS") || dict.getRaw("ColorSpace"),
+      xref,
+      resources: res,
+      pdfFunctionFactory,
+      globalColorSpaceCache,
+      localColorSpaceCache,
+    });
+    const fnObj = dict.getRaw("Function");
+    const isFunctionBased = type === ShadingType.FUNCTION_BASED;
+    if (isFunctionBased && !fnObj) {
+      throw new FormatError("FunctionBasedShading: missing /Function");
+    }
+    const fn =
+      !isMesh || fnObj
+        ? await parseShadingFunction(
+            fnObj,
+            pdfFunctionFactory,
+            isFunctionBased ? 2 : 1,
+            cs.numComps
+          )
+        : null;
+    if (isFunctionBased) {
+      return new FunctionBasedShading(dict, cs, fn);
+    }
+    return !isMesh
+      ? new RadialAxialShading(dict, cs, fn)
+      : new MeshShading(shading, cs, fn);
   }
 }
 
@@ -1213,12 +1203,6 @@ class MeshShading extends BaseShading {
       this.background,
       this.colorTable,
     ];
-  }
-}
-
-class DummyShading extends BaseShading {
-  getIR() {
-    return ["Dummy"];
   }
 }
 
