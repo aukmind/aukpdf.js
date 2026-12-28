@@ -53,6 +53,9 @@ class PagesMapper {
    */
   #clipboard = null;
 
+  /** Whether the pages have been edited, even if the edit has been undone. */
+  #hasMapping = false;
+
   /** Saved state for undoing a delete. */
   #savedData = null;
 
@@ -66,6 +69,7 @@ class PagesMapper {
     }
     this.#pagesNumber = this.#initialPagesNumber = n;
     this.#pageNumberToId = null;
+    this.#hasMapping = false;
     this.#prevPageNumbers = null;
   }
 
@@ -167,6 +171,7 @@ class PagesMapper {
       pageNumberToId.every((id, i) => id === i + 1)
     ) {
       this.#pageNumberToId = null;
+      this.#hasMapping = false;
     }
   }
 
@@ -177,6 +182,7 @@ class PagesMapper {
    */
   deletePages(pagesToDelete) {
     const savedPageNumberToId = this.#pageNumberToId;
+    this.#hasMapping = true;
     this.#ensureInit();
     const pageNumberToId = this.#pageNumberToId;
     const prevIdToPageNumber = this.#buildIdToPageNumber();
@@ -230,6 +236,7 @@ class PagesMapper {
    * @param {Uint32Array} pagesToCopy - Page numbers to copy (1-indexed).
    */
   copyPages(pagesToCopy) {
+    this.#hasMapping = true;
     this.#clipboard = {
       pageNumbers: pagesToCopy,
       pageIds: pagesToCopy.map(n => this.getPageId(n)),
@@ -473,7 +480,9 @@ class PagesMapper {
   }
 
   getMapping() {
-    return this.#pageNumberToId?.subarray(0, this.pagesNumber);
+    return !this.#pageNumberToId && this.#hasMapping
+      ? Uint32Array.from({ length: this.pagesNumber }, (_, i) => i + 1)
+      : this.#pageNumberToId?.subarray(0, this.pagesNumber);
   }
 }
 

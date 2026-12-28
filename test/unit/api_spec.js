@@ -17829,14 +17829,19 @@ small scripts as well as for`);
         await loadingTask.destroy();
       });
 
-      it("doesn't keep a mapping after undoing a copy, a cut or a deletion", async function () {
+      it("isn't altered after undoing a copy, a cut or a deletion", async function () {
         const loadingTask = getDocument(
           buildGetDocumentParams("three_pages_with_number.pdf")
         );
         const { pagesMapper } = await loadingTask.promise;
 
+        // The listeners get the mapping, even when it's the original order.
+        const original = new Uint32Array([1, 2, 3]);
+        expect(pagesMapper.getMapping()).toBeUndefined();
         pagesMapper.copyPages(new Uint32Array([2]));
+        expect(pagesMapper.getMapping()).toEqual(original);
         pagesMapper.cancelCopy();
+        expect(pagesMapper.getMapping()).toEqual(original);
         expect(pagesMapper.hasBeenAltered()).toBeFalse();
 
         pagesMapper.deletePages([1]);
