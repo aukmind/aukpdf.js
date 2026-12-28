@@ -225,12 +225,27 @@ const VERTICAL_ROTATED_CHARS = new Set([
   0xff60, // FULLWIDTH RIGHT WHITE PARENTHESIS
 ]);
 
-// The first and last CIDs of the glyphs for vertical writing.
+// The ranges, first and last CID, of the glyphs for vertical writing.
 const VERTICAL_CIDS = new Map([
-  ["CNS1", [13646, 13647]],
-  ["GB1", [7704, 7711]],
-  ["Japan1", [7887, 7917]],
-  ["Korea1", [8056, 8093]],
+  ["CNS1", [[13646, 13647]]],
+  [
+    "GB1",
+    [
+      [573, 600],
+      [7704, 7711],
+    ],
+  ],
+  [
+    "Japan1",
+    [
+      [7887, 7917],
+      [8268, 8268],
+      [12101, 12101],
+      [12139, 12142],
+      [16329, 16331],
+    ],
+  ],
+  ["Korea1", [[8056, 8093]]],
 ]);
 
 // To disable Type3 compilation, set the value to `-1`.

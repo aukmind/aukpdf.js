@@ -277,6 +277,34 @@ describe("Font", () => {
       ]);
     });
 
+    it("should use all the vertical CIDs of an ordering", async () => {
+      // 100 is the CID of U+3001 for horizontal writing in GB1.
+      expect(
+        await getGlyphs(
+          "Identity-H",
+          [575, 592, 100],
+          [0x3001, 0x3016, 0x3001],
+          "GB1"
+        )
+      ).toEqual([
+        { fontChar: "︑", isRotated: false },
+        { fontChar: "︗", isRotated: false },
+        { fontChar: "、", isRotated: false },
+      ]);
+      expect(
+        await getGlyphs(
+          "Identity-H",
+          [8268, 12139, 16331],
+          [0xff0c, 0x3018, 0x30a0],
+          "Japan1"
+        )
+      ).toEqual([
+        { fontChar: "︐", isRotated: false },
+        { fontChar: "〘", isRotated: true },
+        { fontChar: "゠", isRotated: true },
+      ]);
+    });
+
     it("should not rotate the fullwidth macron", async () => {
       const glyphs = await getGlyphs("Identity-V", [1, 2], [0x30fc, 0xffe3]);
 
@@ -397,6 +425,21 @@ describe("Font", () => {
         font.charsToGlyphs("\x00\x01\x00\x02\x00\x24").map(g => g.unicode)
       ).toEqual(["ffi", "\u{1d465}", "A"]);
       expect(font.encodeString("A")).toEqual(["\x00\x24"]);
+    });
+
+    it("uses the vertical glyphs of the CIDs stored as strings", () => {
+      const cMap = new CMap();
+      cMap.mapOne(0x41, "\x1e\xcf");
+      const toUnicode = new CharCodeMap();
+      toUnicode.set(0x41, "\u3001");
+      const font = loadFont("TestFont", {
+        type: "CIDFontType0",
+        composite: true,
+        cMap,
+        cidSystemInfo: { registry: "Adobe", ordering: "Japan1" },
+        toUnicode: new ToUnicodeMap(toUnicode),
+      });
+      expect(font._charToGlyph(0x41).fontChar).toEqual("︑");
     });
   });
 

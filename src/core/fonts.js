@@ -4046,9 +4046,10 @@ class Font {
     const { cMap } = this;
     if (!this.vertical) {
       // Some documents place each glyph for vertical writing themselves.
-      const [first, last] = this.#verticalCIDs ?? [];
-      const cid = cMap?.lookup(charcode);
-      return cid >= first && cid <= last;
+      const cid = this.#verticalCIDs && this.#lookupCid(charcode);
+      return !!this.#verticalCIDs?.some(
+        ([first, last]) => cid >= first && cid <= last
+      );
     }
     if (!cMap?.builtInCMap) {
       return true;
