@@ -31,17 +31,20 @@ class Ascii85Stream extends DecodeStream {
     this.dict = str.dict;
   }
 
+  #getByte() {
+    let c;
+    do {
+      c = this.stream.getByte();
+    } while (isWhiteSpace(c) || c === 0x00 || c === 0x0c);
+    return c;
+  }
+
   readBlock() {
     const TILDA_CHAR = 0x7e; // '~'
     const Z_LOWER_CHAR = 0x7a; // 'z'
     const EOF = -1;
 
-    const str = this.stream;
-
-    let c = str.getByte();
-    while (isWhiteSpace(c)) {
-      c = str.getByte();
-    }
+    let c = this.#getByte();
 
     if (c === EOF || c === TILDA_CHAR) {
       this.eof = true;
@@ -60,11 +63,7 @@ class Ascii85Stream extends DecodeStream {
       const input = this.#input;
       input[0] = c;
       for (i = 1; i < 5; ++i) {
-        c = str.getByte();
-        while (isWhiteSpace(c)) {
-          c = str.getByte();
-        }
-
+        c = this.#getByte();
         input[i] = c;
 
         if (c === EOF || c === TILDA_CHAR) {

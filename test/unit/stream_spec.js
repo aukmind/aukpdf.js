@@ -15,6 +15,7 @@
 
 import { isNodeJS, stringToBytes } from "../../src/shared/util.js";
 import { Stream, StringStream } from "../../src/core/stream.js";
+import { Ascii85Stream } from "../../src/core/ascii_85_stream.js";
 import { AsciiHexStream } from "../../src/core/ascii_hex_stream.js";
 import { BrotliStream } from "../../src/core/brotli_stream.js";
 import { ChunkedStreamManager } from "../../src/core/chunked_stream.js";
@@ -102,6 +103,15 @@ describe("stream", function () {
       await expectAsync(manager.requestAllChunks()).toBeRejected();
       const stream = await manager.requestAllChunks();
       expect(stream.isDataLoaded).toBeTrue();
+    });
+  });
+
+  describe("Ascii85Stream", function () {
+    it("should skip all PDF white space", function () {
+      const stream = new Ascii85Stream(
+        new StringStream('\x0087cUR\x00D]\x0ci,"~>')
+      );
+      expect(stream.getString()).toEqual("Hello Wo");
     });
   });
 
