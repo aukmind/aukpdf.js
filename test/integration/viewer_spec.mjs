@@ -3147,6 +3147,33 @@ describe("PDF viewer", () => {
     });
   });
 
+  describe("Changes made during a download", () => {
+    it("must still be unsaved", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const isModified = await page.evaluate(async () => {
+            const app = window.PDFViewerApplication;
+            const { annotationStorage } = app.pdfDocument;
+            app.downloadManager = { download() {} };
+            annotationStorage.setModified();
+            app.pdfDocument.getData = async () => {
+              annotationStorage.setValue("field", { value: "hello" });
+              return new Uint8Array();
+            };
+            await app.downloadOrSave();
+            return app._annotationStorageModified === true;
+          });
+          expect(isModified).withContext(`In ${browserName}`).toBeTrue();
+          await page.evaluate(() =>
+            window.PDFViewerApplication.pdfDocument.annotationStorage.resetModified()
+          );
+        }
+      );
+    });
+  });
+
   describe("Editing stays disabled after opening another PDF (issue 21899)", () => {
     let pages;
 

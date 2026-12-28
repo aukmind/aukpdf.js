@@ -1410,7 +1410,7 @@ const PDFViewerApplication = {
    * @returns {Promise} - Returns the promise, which is resolved when all
    *                      destruction is completed.
    */
-  async close() {
+  async close({ _isMerging = false } = {}) {
     this._unblockDocumentLoadEvent();
     this._hideViewBookmark();
 
@@ -1422,8 +1422,10 @@ const PDFViewerApplication = {
     if (
       (typeof PDFJSDev === "undefined" ||
         PDFJSDev.test("GENERIC && !TESTING")) &&
-      this._hasChanges() &&
-      this._annotationStorageModified
+      (this._annotationStorageModified ||
+        // A merge already contains the page edits.
+        (!_isMerging &&
+          (this._mergedDocumentNeedsSaving || this._pageEditsNeedSaving)))
     ) {
       try {
         // Trigger saving, to prevent data loss in forms; see issue 12257.
@@ -1471,6 +1473,7 @@ const PDFViewerApplication = {
     }
     this.appConfig.viewerContainer.replaceChildren(); // Remove any old error.
     delete this._mergedDocumentNeedsSaving;
+    delete this._pageEditsNeedSaving;
     this.pdfLinkService.externalLinkEnabled = true;
     this.store = null;
     this.isInitialViewSet = false;
@@ -1720,6 +1723,7 @@ const PDFViewerApplication = {
     // a message and change PdfjsChild.sys.mjs to take it into account.
     const { classList } = this.appConfig.appContainer;
     classList.add("wait");
+    const { pdfDocument } = this;
 
     try {
       if (this.pdfThumbnailViewer?.hasStructuralChanges()) {
@@ -1727,24 +1731,34 @@ const PDFViewerApplication = {
           type: "pageOrganization",
           data: { action: "save" },
         });
-        await this.onSavePages({
-          data: this.pdfThumbnailViewer.getStructuralChanges(),
-          flatten,
-          intent,
-        });
+        this._pageEditsNeedSaving = false;
+        try {
+          await this.onSavePages({
+            data: this.pdfThumbnailViewer.getStructuralChanges(),
+            flatten,
+            intent,
+          });
+        } catch (ex) {
+          if (pdfDocument === this.pdfDocument) {
+            this._pageEditsNeedSaving = true;
+          }
+          throw ex;
+        }
       } else {
-        const { pdfDocument } = this;
         // Flattening requires a save even without edits.
         const mustSave =
           pdfDocument && (flatten || pdfDocument.annotationStorage.size > 0);
         if (mustSave) {
           await this.save({ flatten, intent });
         } else {
-          await this.download();
+          // Before the download, to keep the changes made during it.
           pdfDocument?.annotationStorage.resetModified();
+          await this.download();
         }
       }
-      delete this._mergedDocumentNeedsSaving;
+      if (pdfDocument === this.pdfDocument) {
+        delete this._mergedDocumentNeedsSaving;
+      }
     } finally {
       this.setTitle();
       classList.remove("wait");
@@ -2911,6 +2925,10 @@ const PDFViewerApplication = {
 
   onPagesEdited(data) {
     this.pdfViewer.onPagesEdited(data);
+    if (!["copy", "cancelCopy", "cleanSavedData"].includes(data.type)) {
+      this._pageEditsNeedSaving =
+        !!this.pdfThumbnailViewer?.hasStructuralChanges();
+    }
     this.secondaryToolbar?.setPagesCount(this.pagesCount);
   },
 
@@ -2990,7 +3008,7 @@ const PDFViewerApplication = {
       this._mergeAC = null;
       // Keep the original download URL when reopening the merged PDF.
       const { _downloadUrl, _docFilename } = this;
-      await this.close();
+      await this.close({ _isMerging: true });
       if (this.pdfLoadingTask) {
         return; // Another document was opened in the meantime.
       }
