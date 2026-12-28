@@ -15403,6 +15403,54 @@ small scripts as well as for`);
     });
 
     describe("Extract pages and reorganize them", function () {
+      it("doesn't keep anything from the removed pages", async function () {
+        const widget = "/Type /Annot /Subtype /Widget /Rect [0 0 20 10]";
+        const pdfData = buildPdf([
+          "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 14 0 R " +
+            "/AcroForm << /Fields [8 0 R 9 0 R 10 0 R 11 0 R] >> >>",
+          "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
+          "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] " +
+            "/StructParents 0 /Annots [8 0 R 9 0 R 12 0 R] >>",
+          "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] " +
+            "/StructParents 1 /Contents 6 0 R /Annots [10 0 R 13 0 R] >>",
+          "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] " +
+            "/Contents 7 0 R >>",
+          streamObject("% Secret page 2"),
+          streamObject("% Secret page 3"),
+          `<< ${widget} /FT /Btn /Ff 65536 /T (go) ` +
+            "/A << /S /GoTo /D [4 0 R /Fit] >> >>",
+          `<< ${widget} /FT /Btn /Ff 65536 /T (reset) ` +
+            "/A << /S /ResetForm /Fields [8 0 R 10 0 R 11 0 R] >> >>",
+          `<< ${widget} /FT /Tx /T (other) /V (Secret value) >>`,
+          "<< /FT /Tx /T (shared) /Kids [12 0 R 13 0 R] >>",
+          `<< ${widget} /Parent 11 0 R >>`,
+          `<< ${widget} /Parent 11 0 R /TU (Secret tooltip) >>`,
+          "<< /Type /StructTreeRoot /K 15 0 R " +
+            "/ParentTree << /Nums [0 [16 0 R] 1 [17 0 R]] >> >>",
+          "<< /Type /StructElem /S /Document /P 14 0 R /K [16 0 R 17 0 R] >>",
+          "<< /Type /StructElem /S /P /P 15 0 R /Pg 3 0 R /K 0 " +
+            "/Ref [17 0 R] >>",
+          "<< /Type /StructElem /S /P /P 15 0 R /Pg 4 0 R /K 0 " +
+            "/ActualText (Secret text) >>",
+        ]);
+        let data = await extract(pdfData, [
+          { document: null, includePages: [0] },
+        ]);
+        expect(await countInflated(data, "Secret")).toEqual(0);
+        const annotations = await getAnnotationsOf(data);
+        expect(annotations.map(({ fieldName }) => fieldName)).toEqual([
+          "go",
+          "reset",
+          "shared",
+        ]);
+        // The kept button and the field with a widget on the kept page.
+        expect(annotations[1].resetForm.refs.length).toEqual(2);
+
+        data = await extract(pdfData);
+        expect(await countInflated(data, "Secret")).toEqual(5);
+        expect(await countInflated(data, "/Ref [")).toEqual(1);
+      });
+
       it("extract page and check destinations", async function () {
         let loadingTask = getDocument(
           buildGetDocumentParams("tracemonkey.pdf")

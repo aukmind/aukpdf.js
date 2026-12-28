@@ -34,15 +34,7 @@ import {
   getNewAnnotationsMap,
   numberToString,
 } from "../core_utils.js";
-import {
-  Dict,
-  isDict,
-  isName,
-  Name,
-  Ref,
-  RefMap,
-  RefSet,
-} from "../primitives.js";
+import { Dict, isName, Name, Ref, RefMap, RefSet } from "../primitives.js";
 import { incrementalUpdate, writeObject, writeValue } from "../writer.js";
 import { NameTree, NumberTree } from "../name_number_tree.js";
 import { stringToAsciiOrUTF16BE, stringToPDFString } from "../string_utils.js";
@@ -179,6 +171,9 @@ class PDFEditor {
   // decides, so a key collision can never alias two distinct resources.
   #resourceStreamCache = new Map();
 
+  // The structure elements whose Ref entry is set once all of them are cloned.
+  #structElemRefs = [];
+
   currentDocument = null;
 
   oldPages = [];
@@ -291,6 +286,34 @@ class PDFEditor {
   }
 
   /**
+   * Whether an object isn't part of the kept pages. Following a reference to it
+   * would copy the rest of the source document. The kept pages, form fields and
+   * structure elements are mapped separately.
+   * @param {Ref} ref
+   * @param {*} obj
+   * @returns {boolean}
+   */
+  #isRemovedObject(ref, obj) {
+    if (!(obj instanceof Dict)) {
+      return false;
+    }
+    switch (obj.get("Type")?.name) {
+      case "Catalog":
+      case "Page":
+      case "Pages":
+      case "StructElem":
+      case "StructTreeRoot":
+        return true;
+    }
+    return (
+      (isName(obj.get("Subtype"), "Widget") ||
+        obj.has("FT") ||
+        (obj.has("T") && obj.has("Kids"))) &&
+      !this.currentDocument.fieldToParent.has(ref)
+    );
+  }
+
+  /**
    * Collect the dependencies of an object and create new references for each
    * dependency.
    * @param {*} obj
@@ -310,14 +333,14 @@ class PDFEditor {
         currentDocument: { fieldToParent, oldRefMapping },
       } = this;
       const existingRef = oldRefMapping.get(obj);
-      if (existingRef) {
+      if (existingRef !== undefined) {
         return existingRef;
       }
       const oldRef = obj;
       obj =
         this.#getAnnotationChange(oldRef) ?? (await xref.fetchAsync(oldRef));
       const mappedRef = oldRefMapping.get(oldRef);
-      if (mappedRef) {
+      if (mappedRef !== undefined) {
         // Another concurrent traversal may have allocated the clone while the
         // source object was being fetched.
         return mappedRef;
@@ -325,6 +348,9 @@ class PDFEditor {
       if (typeof obj === "number") {
         // Simple value; no need to create a new reference.
         return obj;
+      }
+      if (this.#isRemovedObject(oldRef, obj)) {
+        return null;
       }
 
       // Deduplicate fonts/images against earlier copies (common when merging
@@ -341,14 +367,6 @@ class PDFEditor {
 
       const newRef = this.newRef;
       oldRefMapping.put(oldRef, newRef);
-
-      if (typeof PDFJSDev === "undefined" || PDFJSDev.test("TESTING")) {
-        if (isDict(obj, "Page") && !this.currentDocument.pagesMap.has(oldRef)) {
-          throw new Error(
-            "Add a deleted page to the document is not supported."
-          );
-        }
-      }
 
       let cloneSource = true;
       if (fieldToParent.has(oldRef) && obj instanceof Dict) {
@@ -735,6 +753,10 @@ class PDFEditor {
     newNode.delete("K");
     newNode.delete("P");
     newNode.delete("S");
+    if (newNode.has("Ref")) {
+      this.#structElemRefs.push([newNode, node.get("Ref")]);
+      newNode.delete("Ref");
+    }
     await this.#collectDependencies(newNode, false, xref);
 
     // Fix the class names.
@@ -1227,6 +1249,7 @@ class PDFEditor {
 
     this.#findDuplicateNamedDestinations();
     this.#setPostponedRefCopies(allDocumentData);
+    this.#reserveFieldParents(allDocumentData);
 
     const imageSlots = new Map();
     for (const entry of imageEntries) {
@@ -1425,6 +1448,36 @@ class PDFEditor {
         }
       }
       postponedRefCopies.clear();
+    }
+  }
+
+  /**
+   * Allocate the copies of the parents of the kept widgets, for the actions
+   * which refer to them. They are filled by #cloneFields.
+   * @param {Array<DocumentData>} allDocumentData
+   */
+  #reserveFieldParents(allDocumentData) {
+    for (const {
+      document: { xref },
+      fieldToParent,
+      oldRefMapping,
+    } of allDocumentData) {
+      const visited = new RefSet();
+      for (let parent of fieldToParent.values()) {
+        while (parent instanceof Ref && !visited.has(parent)) {
+          visited.put(parent);
+          const parentDict = xref.fetch(parent);
+          if (!(parentDict instanceof Dict)) {
+            break;
+          }
+          if (!fieldToParent.has(parent)) {
+            const newRef = this.newRef;
+            this.xref[newRef.num] = null;
+            oldRefMapping.put(parent, newRef);
+          }
+          parent = parentDict.getRaw("Parent");
+        }
+      }
     }
   }
 
@@ -1695,6 +1748,18 @@ class PDFEditor {
           }
         }
       }
+
+      for (const [newNode, refs] of this.#structElemRefs) {
+        const newRefs = Array.isArray(refs)
+          ? refs
+              .map(ref => ref instanceof Ref && oldRefMapping.get(ref))
+              .filter(Boolean)
+          : [];
+        if (newRefs.length > 0) {
+          newNode.set("Ref", newRefs);
+        }
+      }
+      this.#structElemRefs.length = 0;
 
       // Fix the ID tree.
       for (const [id, nodeRef] of idTree || []) {
@@ -2376,9 +2441,14 @@ class PDFEditor {
     const daToFix = [];
     const drToFix = [];
     const getParentRef = data => {
+      const { oldParentRef } = data;
       if (!data.parentRef) {
-        data.parentRef = this.newRef;
-        oldRefMapping.put(data.oldParentRef, data.parentRef);
+        // A widget with kids has already been copied with its page.
+        data.parentRef =
+          (!fieldToParent.has(oldParentRef) &&
+            oldRefMapping.get(oldParentRef)) ||
+          this.newRef;
+        oldRefMapping.put(oldParentRef, data.parentRef);
       }
       return data.parentRef;
     };
