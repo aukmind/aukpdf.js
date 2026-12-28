@@ -174,6 +174,9 @@ class PDFEditor {
   // decides, so a key collision can never alias two distinct resources.
   #resourceStreamCache = new Map();
 
+  // The dictionaries whose named destination has been fixed.
+  #fixedDestinations = new Set();
+
   // The structure elements whose Ref entry is set once all of them are cloned.
   #structElemRefs = [];
 
@@ -1408,6 +1411,12 @@ class PDFEditor {
           if (!(annotationDict instanceof Dict)) {
             return;
           }
+          for (const goToAction of this.#getGoToActions(annotationDict)) {
+            const name = this.#getDestinationName(goToAction.get("D"));
+            if (destinations.has(name)) {
+              usedNamedDestinations.add(name);
+            }
+          }
           if (!isName(annotationDict.get("Subtype"), "Link")) {
             if (isName(annotationDict.get("Subtype"), "Widget")) {
               hasSignatureAnnotations ||= isSignatureField(annotationDict);
@@ -1441,11 +1450,8 @@ class PDFEditor {
           ) {
             // Keep the annotation as is: it isn't linking to a deleted page.
             newAnnotations[newAnnotationIndex] = annotationRef;
-          } else if (dest instanceof Name || typeof dest === "string") {
-            const destString = stringToPDFString(
-              dest instanceof Name ? dest.name : dest,
-              /* keepEscapeSequence = */ true
-            );
+          } else {
+            const destString = this.#getDestinationName(dest);
             if (destinations.has(destString)) {
               // Keep the annotation as is: the named destination is valid.
               // Valid named destinations have been collected previously (see
@@ -1929,38 +1935,74 @@ class PDFEditor {
   }
 
   /**
+   * @param {*} dest
+   * @returns {string|null} The decoded name of a named destination.
+   */
+  #getDestinationName(dest) {
+    if (dest instanceof Name) {
+      dest = dest.name;
+    }
+    return typeof dest === "string"
+      ? stringToPDFString(dest, /* keepEscapeSequence = */ true)
+      : null;
+  }
+
+  /**
+   * Get the GoTo actions of an annotation, including the chained ones.
+   * @param {Dict} annotationDict
+   * @returns {Array<Dict>}
+   */
+  #getGoToActions(annotationDict) {
+    const goToActions = [];
+    const visited = new Set();
+    const stack = [annotationDict.get("A")];
+    const additionalActions = annotationDict.get("AA");
+    if (additionalActions instanceof Dict) {
+      for (const [, action] of additionalActions) {
+        stack.push(action);
+      }
+    }
+    while (stack.length > 0) {
+      const action = stack.pop();
+      if (!(action instanceof Dict) || visited.has(action)) {
+        continue;
+      }
+      visited.add(action);
+      if (isName(action.get("S"), "GoTo")) {
+        goToActions.push(action);
+      }
+      const next = action.getArray("Next");
+      stack.push(...(Array.isArray(next) ? next : [next]));
+    }
+    return goToActions;
+  }
+
+  /**
    * Fix named destinations in the annotations.
    * @param {Array<Ref>} annotations
    * @param {Map<string,string>} dedupNamedDestinations
    */
   #fixNamedDestinations(annotations, dedupNamedDestinations) {
-    if (dedupNamedDestinations.size === 0) {
-      return;
-    }
-    const fixDestination = (dict, key, dest) => {
-      if (typeof dest === "string") {
-        dict.set(
-          key,
-          dedupNamedDestinations.get(
-            stringToPDFString(dest, /* keepEscapeSequence = */ true)
-          ) || dest
-        );
+    const fixDestination = (dict, key) => {
+      const name = this.#getDestinationName(dict.get(key));
+      if (name === null || this.#fixedDestinations.has(dict)) {
+        return;
       }
+      // An action can be shared by several annotations.
+      this.#fixedDestinations.add(dict);
+      // Always write a string, as the keys of the Dests name tree.
+      dict.set(
+        key,
+        stringToAsciiOrUTF16BE(dedupNamedDestinations.get(name) || name)
+      );
     };
 
     for (const annotRef of annotations) {
       const annotDict = this.xrefWrapper.fetchIfRef(annotRef);
-      if (!isName(annotDict.get("Subtype"), "Link")) {
-        continue;
+      for (const action of this.#getGoToActions(annotDict)) {
+        fixDestination(action, "D");
       }
-      const action = annotDict.get("A");
-      if (action instanceof Dict && action.has("D")) {
-        const dest = action.get("D");
-        fixDestination(action, "D", dest);
-        continue;
-      }
-      const dest = annotDict.get("Dest");
-      fixDestination(annotDict, "Dest", dest);
+      fixDestination(annotDict, "Dest");
     }
   }
 

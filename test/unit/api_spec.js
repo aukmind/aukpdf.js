@@ -14656,6 +14656,56 @@ small scripts as well as for`);
     });
 
     describe("Named destinations", function () {
+      it("renames the destinations of links and buttons", async function () {
+        const pdfData = buildSinglePagePdf(
+          "/MediaBox [0 0 100 100] /Annots [4 0 R 5 0 R 6 0 R 7 0 R]",
+          [
+            "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] " +
+              "/Dest <FEFF4E2D> >>",
+            "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest /c1 >>",
+            "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] " +
+              "/A << /S /GoToR /F (other.pdf) /D (c1) >> >>",
+            "<< /Type /Annot /Subtype /Widget /Rect [0 0 10 10] /FT /Btn " +
+              "/Ff 65536 /T (button) /A << /S /GoTo /D (c2) " +
+              "/Next [<< /S /GoTo /D (c3) >>] >> >>",
+          ],
+          "/Names << /Dests << /Names [(c1) [3 0 R /Fit] (c2) [3 0 R /Fit] " +
+            "(c3) [3 0 R /Fit] <FEFF4E2D> [3 0 R /Fit]] >> >>"
+        );
+        const data = await extract(pdfData, [
+          { document: null },
+          { document: null },
+        ]);
+        expect(await countInflated(data, "/Dest /c1")).toEqual(0);
+        expect(await countInflated(data, "/D (c3_p2)")).toEqual(1);
+
+        for (const [pageNumber, suffix] of [
+          [1, ""],
+          [2, "_p2"],
+        ]) {
+          const annotations = await getAnnotationsOf(data, pageNumber);
+          expect(annotations.map(({ dest, unsafeUrl }) => dest ?? unsafeUrl))
+            .withContext(`Page ${pageNumber}`)
+            .toEqual([
+              `\u4e2d${suffix}`,
+              `c1${suffix}`,
+              "other.pdf#c1",
+              `c2${suffix}`,
+            ]);
+        }
+        const destinations = await inspect(data, doc => doc.getDestinations());
+        expect([...destinations.keys()].sort()).toEqual([
+          "c1",
+          "c1_p2",
+          "c2",
+          "c2_p2",
+          "c3",
+          "c3_p2",
+          "\u4e2d",
+          "\u4e2d_p2",
+        ]);
+      });
+
       it("renames the destination of an inline annotation", async function () {
         const data = await extract(
           buildSinglePagePdf(
