@@ -267,16 +267,16 @@ class CMap {
     while (low <= high) {
       this.#map.set(low++, dstLow);
       // Only the last byte has to be incremented (in the normal case).
-      const nextCharCode = dstLow.charCodeAt(lastByte) + 1;
-      if (nextCharCode > 0xff) {
-        dstLow =
-          dstLow.substring(0, lastByte - 1) +
-          String.fromCharCode(dstLow.charCodeAt(lastByte - 1) + 1) +
-          "\x00";
-        continue;
+      let i = lastByte;
+      while (dstLow.charCodeAt(i) === 0xff) {
+        i--;
       }
       dstLow =
-        dstLow.substring(0, lastByte) + String.fromCharCode(nextCharCode);
+        (i < 0
+          ? "\x01"
+          : dstLow.substring(0, i) +
+            String.fromCharCode(dstLow.charCodeAt(i) + 1)) +
+        "\x00".repeat(lastByte - i);
     }
   }
 
@@ -284,8 +284,11 @@ class CMap {
     const ii = array.length;
     this.#consumeBudget(Math.min(high - low + 1, ii), "mapBfRangeToArray");
     let i = 0;
-    while (low <= high && i < ii) {
-      this.#map.set(low++, array[i++]);
+    for (; low <= high && i < ii; low++, i++) {
+      const dst = array[i];
+      if (typeof dst === "string" || Number.isInteger(dst)) {
+        this.#map.set(low, dst);
+      }
     }
   }
 
@@ -472,7 +475,9 @@ function parseBfChar(cMap, lexer) {
     expectString(obj);
     const src = strToInt(obj);
     obj = lexer.getObj();
-    // TODO are /dstName used?
+    if (obj instanceof Name) {
+      continue; // Glyph names aren't supported.
+    }
     expectString(obj);
     const dst = obj;
     cMap.mapOne(src, dst);
@@ -495,7 +500,13 @@ function parseBfRange(cMap, lexer) {
     const high = strToInt(obj);
     obj = lexer.getObj();
     if (Number.isInteger(obj) || typeof obj === "string") {
-      const dstLow = Number.isInteger(obj) ? String.fromCharCode(obj) : obj;
+      let dstLow = obj;
+      if (typeof obj !== "string") {
+        dstLow =
+          obj > 0xff
+            ? String.fromCharCode((obj >> 8) & 0xff, obj & 0xff)
+            : String.fromCharCode(obj);
+      }
       cMap.mapBfRange(low, high, dstLow);
     } else if (isCmd(obj, "[")) {
       obj = lexer.getObj();
@@ -505,7 +516,7 @@ function parseBfRange(cMap, lexer) {
         obj = lexer.getObj();
       }
       cMap.mapBfRangeToArray(low, high, array);
-    } else {
+    } else if (!(obj instanceof Name)) {
       break;
     }
   }

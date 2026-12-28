@@ -3723,9 +3723,6 @@ class PartialEvaluator {
       const toUnicode = new CharCodeMap(),
         buf = [];
       properties.cMap.forEach((charcode, cid) => {
-        if (cid > 0xffff) {
-          throw new FormatError("Max size of CID is 65,535");
-        }
         // e) Map the CID obtained in step (a) according to the CMap
         // obtained in step (d), producing a Unicode value.
         const ucs2 = ucs2CMap.lookup(cid);
@@ -3765,7 +3762,9 @@ class PartialEvaluator {
         cmap.forEach((charCode, token) => {
           // Some cmaps contain *only* CID characters (fixes issue9367.pdf).
           if (typeof token === "number") {
-            map.set(charCode, String.fromCodePoint(token));
+            if (token >= 0 && token <= 0x10ffff) {
+              map.set(charCode, String.fromCodePoint(token));
+            }
             return;
           }
           // Add back omitted leading zeros on odd length tokens

@@ -66,6 +66,38 @@ describe("cmap", function () {
     expect(cmap.lookup(0x05)).toBeUndefined();
   });
 
+  it("only skips the glyph names in bf sections", async function () {
+    const cmap = await parse(
+      "beginbfchar <01> <0041> <02> /space <03> <0043> endbfchar " +
+        "beginbfrange <04> <05> /space <06> <07> <0046> " +
+        "<08> <0A> [<0048> /space <004A>] endbfrange"
+    );
+    const codes = [];
+    cmap.forEach((code, value) => codes.push([code, value]));
+    expect(codes).toEqual([
+      [1, "\x00A"],
+      [3, "\x00C"],
+      [6, "\x00F"],
+      [7, "\x00G"],
+      [8, "\x00H"],
+      [10, "\x00J"],
+    ]);
+  });
+
+  it("increments the destinations of beginbfrange", async function () {
+    for (const [dst, expected] of [
+      ["19968", ["\x4e\x00", "\x4e\x01", "\x4e\x02"]],
+      ["<FE>", ["\xfe", "\xff", "\x01\x00"]],
+      ["<01FE>", ["\x01\xfe", "\x01\xff", "\x02\x00"]],
+      ["<00FFFE>", ["\x00\xff\xfe", "\x00\xff\xff", "\x01\x00\x00"]],
+    ]) {
+      const cmap = await parse(`beginbfrange <01> <03> ${dst} endbfrange`);
+      expect([1, 2, 3].map(code => cmap.lookup(code)))
+        .withContext(dst)
+        .toEqual(expected);
+    }
+  });
+
   it("parses beginbfrange with range", async function () {
     // prettier-ignore
     const str = "1 beginbfrange\n" +

@@ -18,6 +18,8 @@ import {
   buildTextPdf,
   CMAP_URL,
   createIdFactory,
+  DefaultBinaryDataFactory,
+  fetchBuiltInCMapHelper,
   STANDARD_FONT_DATA_URL,
   streamObject,
   XRefMock,
@@ -35,6 +37,7 @@ import {
   GlobalImageCache,
 } from "../../src/core/image_utils.js";
 import { Stream, StringStream } from "../../src/core/stream.js";
+import { CMapFactory } from "../../src/core/cmap.js";
 import { getDocument } from "../../src/display/api.js";
 import { OperatorList } from "../../src/core/operator_list.js";
 import { TextExtraction } from "../../src/core/text_extraction.js";
@@ -758,6 +761,37 @@ describe("evaluator", function () {
       ].map(getHash);
       expect(new Set(hashes).size).toEqual(hashes.length);
       expect(getHash({ DW: 500 })).toEqual(getHash({ DW: 500 }));
+    });
+
+    it("should only skip the invalid values of CID mappings", async function () {
+      const evaluator = createFontEvaluator().clone({ ignoreErrors: false });
+      const binaryDataFactory = new DefaultBinaryDataFactory({
+        cMapUrl: CMAP_URL,
+      });
+      evaluator._fetchBuiltInCMapBound = name =>
+        fetchBuiltInCMapHelper(
+          binaryDataFactory,
+          /* cMapPacked = */ true,
+          name
+        );
+
+      const toUnicode = await evaluator.readToUnicode(
+        new StringStream("begincidchar <01> 65 <02> 1114112 <03> -1 endcidchar")
+      );
+      expect(toUnicode.get(1)).toEqual("A");
+      expect(toUnicode.has(2)).toBeFalse();
+      expect(toUnicode.has(3)).toBeFalse();
+
+      const cMap = await CMapFactory.create({
+        encoding: new StringStream("begincidrange <0000> <FFFF> 1 endcidrange"),
+      });
+      const map = await evaluator.buildToUnicode({
+        composite: true,
+        cMap,
+        cidSystemInfo: { registry: "Adobe", ordering: "Japan1" },
+      });
+      expect(map.get(33)).toEqual("A");
+      expect(map.has(0xffff)).toBeFalse();
     });
 
     it("should show text despite invalid font entries", async function () {
