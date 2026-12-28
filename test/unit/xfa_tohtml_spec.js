@@ -1668,4 +1668,22 @@ describe("XFAFactory", function () {
       expect((await getPattern(validate)).pattern).toBeUndefined();
     }
   });
+
+  it("should show some data in the fields of the pages", async () => {
+    const factory = createFactory(
+      `<pageSet>
+        <pageArea>
+          <contentArea w="456pt" h="100pt"/>
+          <medium stock="default" short="456pt" long="100pt"/>
+          ${createField("a", '<bind match="global"/>')}
+          ${createField("x", '<bind match="dataRef" ref="$.sub.b"/>')}
+          ${createField("b", '<bind match="none"/>')}
+        </pageArea>
+      </pageSet>
+      <subform name="sub" layout="tb">${createField("b")}</subform>`,
+      { data: `<root><a>1</a><sub><b>2</b></sub></root>` }
+    );
+
+    expect(await getValues(factory)).toEqual("1 2 2");
+  });
 });

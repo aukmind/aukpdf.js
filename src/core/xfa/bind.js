@@ -87,8 +87,31 @@ class Binder {
 
   bind() {
     this._bindElement(this.form, this.data);
+    const root = this.form.subform.children[0];
+    if (root?.pageSet) {
+      this._bindPageFields(root.pageSet, root[$data] || this.data);
+    }
     this._embedFields();
     return this.form;
+  }
+
+  /**
+   * The fields of the pages only show the data they explicitly refer to.
+   */
+  _bindPageFields(node, dataNode) {
+    for (const child of node[$getChildren]()) {
+      const { match, ref } = (child instanceof Field && child.bind) || {};
+      let data;
+      if (match === "global") {
+        data = this._findDataByNameToConsume(child.name, true, this.data, true);
+      } else if (match === "dataRef" && ref) {
+        data = searchNode(this.root, dataNode, ref, true, false)?.[0];
+      }
+      if (data?.[$isDataValue]()) {
+        this._bindValue(child, data, null);
+      }
+      this._bindPageFields(child, dataNode);
+    }
   }
 
   /**
