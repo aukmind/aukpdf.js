@@ -199,6 +199,47 @@ describe("document", function () {
       expect(xref.getEntry(1).offset).toEqual(0);
     });
 
+    it("fetches the objects of object streams of any size", function () {
+      for (const count of [3, 1500]) {
+        let header = "",
+          objs = "";
+        for (let i = 0; i < count; i++) {
+          header += `${i + 10} ${objs.length} `;
+          objs += `<</Id ${i}/Next ${i + 11} 0 R>> `;
+        }
+        let data = "%PDF-1.5\n";
+        const objStmOffset = data.length;
+        data +=
+          `1 0 obj\n<</Type/ObjStm/N ${count}/First ${header.length}` +
+          `/Length ${header.length + objs.length}>>stream\n` +
+          `${header}${objs}\nendstream\nendobj\n`;
+        const xrefOffset = data.length;
+        const entry = (type, a, b) =>
+          String.fromCharCode(type, a >> 8, a & 0xff, b >> 8, b & 0xff);
+        let entries = entry(1, objStmOffset, 0);
+        for (let i = 0; i < count; i++) {
+          entries += entry(2, 1, i);
+        }
+        data +=
+          `2 0 obj\n<</Type/XRef/W[1 2 2]/Index[1 1 10 ${count}]` +
+          `/Size ${count + 10}/Length ${entries.length}>>stream\n` +
+          `${entries}\nendstream\nendobj\nstartxref\n${xrefOffset}\n%%EOF\n`;
+
+        const xref = new XRef(new StringStream(data), {});
+        xref.setStartXRef(xrefOffset);
+        xref.readXRef();
+
+        for (const i of [count - 1, 0, 1, count - 1]) {
+          const ref = Ref.get(i + 10, 0);
+          const dict = xref.fetch(ref);
+          expect(dict.get("Id")).withContext(`${i} of ${count}`).toEqual(i);
+          expect(dict.getRaw("Next")).toEqual(Ref.get(i + 11, 0));
+          expect(dict.objId).toEqual(ref.toString());
+          expect(xref.fetch(ref)).toBe(dict);
+        }
+      }
+    });
+
     it("ignores an xref table entry with a zero offset", function () {
       const stream = new StringStream(
         "xref\n0 2\n0000000000 65535 f \n0000000000 00000 n \n" +

@@ -33,6 +33,10 @@ import {
 } from "./core_utils.js";
 import { BaseStream } from "./base_stream.js";
 import { getAndDelete } from "../shared/proposals.js";
+import { Stream } from "./stream.js";
+
+// Larger object streams are parsed one object at a time, when they're used.
+const MAX_OBJECTS_TO_PARSE_AT_ONCE = 1000;
 
 class XRef {
   #cacheMap = new Map();
@@ -42,6 +46,8 @@ class XRef {
   #entries = [];
 
   #indexedXRef = null;
+
+  #largeObjStms = new Map();
 
   #newPersistentRefNum = null;
 
@@ -491,6 +497,7 @@ class XRef {
     // Clear out any existing entries, since they may be bogus.
     this.#entries.length = 0;
     this.#cacheMap.clear();
+    this.#largeObjStms.clear();
 
     const stream = this.stream;
     stream.pos = 0;
@@ -1029,6 +1036,10 @@ class XRef {
 
   fetchCompressed(ref, xrefEntry, suppressEncryption = false) {
     const tableOffset = xrefEntry.offset;
+    const largeObjStm = this.#largeObjStms.get(tableOffset);
+    if (largeObjStm) {
+      return this.#fetchFromObjStm(ref, xrefEntry, largeObjStm);
+    }
     const stream = this.fetch(Ref.get(tableOffset, 0));
     if (!(stream instanceof BaseStream)) {
       throw new FormatError("bad ObjStm stream");
@@ -1038,7 +1049,7 @@ class XRef {
     if (!Number.isInteger(first) || !Number.isInteger(n)) {
       throw new FormatError("invalid first and n parameters for ObjStm stream");
     }
-    let parser = new Parser({
+    const parser = new Parser({
       lexer: new Lexer(stream),
       xref: this,
       allowStreams: true,
@@ -1069,47 +1080,72 @@ class XRef {
         entry.gen = i;
       }
 
+      if (i > 0 && offset < offsets[i - 1]) {
+        throw new FormatError("Invalid offset in the ObjStm stream.");
+      }
       offsets[i] = offset;
     }
 
     const start = (stream.start || 0) + first;
+    const objStm = { stream, start, nums, offsets };
+    if (n > MAX_OBJECTS_TO_PARSE_AT_ONCE) {
+      // Parse the objects once they're needed. Decode all the data now, since
+      // the callers expect the other objects to be available synchronously.
+      objStm.stream = stream.makeSubStream(
+        stream.start || 0,
+        stream instanceof Stream ? stream.length : undefined,
+        stream.dict
+      );
+      this.#largeObjStms.set(tableOffset, objStm);
+      return this.#fetchFromObjStm(ref, xrefEntry, objStm);
+    }
+
     const entries = new Array(n);
     // read stream objects for cache
     for (let i = 0; i < n; ++i) {
-      const length = i < n - 1 ? offsets[i + 1] - offsets[i] : undefined;
-      if (length < 0) {
-        throw new FormatError("Invalid offset in the ObjStm stream.");
-      }
-      parser = new Parser({
-        lexer: new Lexer(
-          stream.makeSubStream(start + offsets[i], length, stream.dict)
-        ),
-        xref: this,
-        allowStreams: true,
-      });
-
-      const obj = parser.getObj();
-      entries[i] = obj;
-      if (obj instanceof BaseStream) {
-        continue;
-      }
-      const num = nums[i],
-        entry = this.#entries[num];
-      if (entry && entry.offset === tableOffset && entry.gen === i) {
-        if (typeof PDFJSDev === "undefined" || PDFJSDev.test("TESTING")) {
-          assert(
-            obj !== undefined,
-            'fetchCompressed: The "obj" cannot be undefined.'
-          );
-        }
-        this.#cacheMap.set(num, obj);
-      }
+      entries[i] = this.#parseObjStmEntry(tableOffset, objStm, i);
     }
     xrefEntry = entries[xrefEntry.gen];
     if (xrefEntry === undefined) {
       throw new XRefEntryException(`Bad (compressed) XRef entry: ${ref}`);
     }
     return xrefEntry;
+  }
+
+  #fetchFromObjStm(ref, { offset, gen }, objStm) {
+    if (!(gen < objStm.nums.length)) {
+      throw new XRefEntryException(`Bad (compressed) XRef entry: ${ref}`);
+    }
+    return this.#parseObjStmEntry(offset, objStm, gen);
+  }
+
+  #parseObjStmEntry(tableOffset, { stream, start, nums, offsets }, i) {
+    const length =
+      i < nums.length - 1 ? offsets[i + 1] - offsets[i] : undefined;
+    const parser = new Parser({
+      lexer: new Lexer(
+        stream.makeSubStream(start + offsets[i], length, stream.dict)
+      ),
+      xref: this,
+      allowStreams: true,
+    });
+
+    const obj = parser.getObj();
+    if (obj instanceof BaseStream) {
+      return obj;
+    }
+    const num = nums[i],
+      entry = this.#entries[num];
+    if (entry && entry.offset === tableOffset && entry.gen === i) {
+      if (typeof PDFJSDev === "undefined" || PDFJSDev.test("TESTING")) {
+        assert(
+          obj !== undefined,
+          'fetchCompressed: The "obj" cannot be undefined.'
+        );
+      }
+      this.#cacheMap.set(num, obj);
+    }
+    return obj;
   }
 
   async fetchIfRefAsync(obj, suppressEncryption) {
