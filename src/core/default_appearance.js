@@ -447,12 +447,12 @@ class FakeUnicodeFont {
 
     const hscale = maxWidth > w ? w / maxWidth : 1;
     let vscale = 1;
-    const lineHeight = LINE_FACTOR * fontSize;
-    const lineDescent = LINE_DESCENT_FACTOR * fontSize;
-    const maxHeight = lineHeight * lines.length;
+    const maxHeight = LINE_FACTOR * fontSize * lines.length;
     if (maxHeight > h) {
       vscale = h / maxHeight;
     }
+    const lineHeight = LINE_FACTOR * fontSize * vscale;
+    const lineDescent = LINE_DESCENT_FACTOR * fontSize * vscale;
     const fscale = Math.min(hscale, vscale);
     const newFontSize = fontSize * fscale;
 

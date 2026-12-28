@@ -7862,6 +7862,37 @@ describe("annotation", function () {
       );
     });
 
+    it("should keep all the lines in the height of a FreeText annotation", async function () {
+      const xref = (partialEvaluator.xref = new XRefMock());
+      const changes = new RefMap();
+      const ref = Ref.get(7, 0);
+      await AnnotationFactory.saveNewAnnotations(
+        partialEvaluator,
+        xref,
+        new WorkerTask("test FreeText height"),
+        [
+          {
+            annotationType: AnnotationEditorType.FREETEXT,
+            ref,
+            rect: [0, 0, 100, 20],
+            rotation: 0,
+            fontSize: 10,
+            color: [0, 0, 0],
+            value: "a\nb\nc\nd",
+          },
+        ],
+        null,
+        changes
+      );
+      const apRef = changes.get(ref).data.get("AP").getRaw("N");
+      expect(
+        changes
+          .get(apRef)
+          .data.getString()
+          .match(/0 -5 Td/g).length
+      ).toEqual(3);
+    });
+
     it("should keep the background of a FreeText annotation (issue 18220)", async function () {
       const xref = (partialEvaluator.xref = new XRefMock());
       const changes = new RefMap();

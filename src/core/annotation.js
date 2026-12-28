@@ -5303,14 +5303,14 @@ class FreeTextAnnotation extends MarkupAnnotation {
 
     const hscale = totalWidth > w ? w / totalWidth : 1;
     let vscale = 1;
-    const lineHeight = LINE_FACTOR * fontSize;
-    const lineAscent = (LINE_FACTOR - LINE_DESCENT_FACTOR) * fontSize;
-    const totalHeight = lineHeight * lines.length;
+    const totalHeight = LINE_FACTOR * fontSize * lines.length;
     if (totalHeight > h) {
       vscale = h / totalHeight;
     }
     // Keep the font size, even if the font used in the editor is narrower.
     const newFontSize = fontSize * vscale;
+    const lineHeight = LINE_FACTOR * newFontSize;
+    const lineAscent = (LINE_FACTOR - LINE_DESCENT_FACTOR) * newFontSize;
     let firstPoint, clipBox, matrix;
     switch (rotation) {
       case 0:

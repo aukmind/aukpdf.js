@@ -42,6 +42,19 @@ describe("Default appearance", function () {
     });
   });
 
+  describe("FakeUnicodeFont.createAppearance", function () {
+    it("should keep all the lines in the height of the rectangle", function () {
+      if (isNodeJS) {
+        pending("OffscreenCanvas is not supported in Node.js.");
+      }
+      const appearance = new FakeUnicodeFont(
+        new XRefMock(),
+        "sans-serif"
+      ).createAppearance("a\nb\nc\nd", [0, 0, 100, 20], 0, 10, [0, 0, 0], 1);
+      expect(appearance.getString().match(/0 -5 Td/g).length).toEqual(4);
+    });
+  });
+
   describe("parseDefaultAppearance and createDefaultAppearance", function () {
     it("should parse and create default appearance", async function () {
       const da = "/F1 12 Tf 0.1 0.2 0.3 rg";
