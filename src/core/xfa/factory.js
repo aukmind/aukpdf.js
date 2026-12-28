@@ -91,16 +91,16 @@ class XFAFactory {
 
   setFonts(fonts) {
     this.form[$globalData].fontFinder = new FontFinder(fonts);
-    const missingFonts = [];
+    const missingFonts = new Set();
     for (let typeface of this.form[$globalData].usedTypefaces) {
       typeface = stripQuotes(typeface);
       const font = this.form[$globalData].fontFinder.find(typeface);
       if (!font) {
-        missingFonts.push(typeface);
+        missingFonts.add(typeface);
       }
     }
 
-    return missingFonts.length > 0 ? missingFonts : null;
+    return missingFonts.size > 0 ? [...missingFonts] : null;
   }
 
   appendFonts(fonts, reallyMissingFonts) {

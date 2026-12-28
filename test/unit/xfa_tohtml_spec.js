@@ -14,6 +14,8 @@
  */
 
 import { AnnotationStorage } from "../../src/display/annotation_storage.js";
+import { $globalData, $toPages } from "../../src/core/xfa/symbol_utils.js";
+import { FontFinder, getMetrics } from "../../src/core/xfa/fonts.js";
 import { convertTiffToBmp } from "../../src/core/xfa/tiff.js";
 import { isNodeJS } from "../../src/shared/util.js";
 import { PDFLinkService } from "../../web/pdf_link_service.js";
@@ -1157,6 +1159,59 @@ describe("XFAFactory", function () {
     expect(
       searchHtmlNode(pages, "value", "inherited").attributes.style.paddingLeft
     ).toEqual("30px");
+  });
+
+  describe("Fonts", function () {
+    const createFont = (fontFamily, props = {}) => ({
+      name: fontFamily,
+      cssFontInfo: { fontFamily, fontWeight: "400", italicAngle: "0" },
+      lineHeight: 1.5,
+      lineGap: 0.3,
+      ...props,
+    });
+    const getMissingFonts = (template, data) => {
+      const factory = createFactory(template, { data });
+      return { factory, missing: factory.setFonts([]) };
+    };
+
+    it("should load the fonts which come from the data", async () => {
+      const { factory, missing } = getMissingFonts(
+        `<pageSet>${createPageArea("page")}</pageSet>
+        <field name="A"><setProperty ref="$data.root.font" target="font.typeface"/><font typeface="Zed"/><ui><textEdit/></ui></field>`,
+        "<root><font>Foo Bar</font></root>"
+      );
+      expect(missing).toContain("Foo Bar");
+      // The font can still be missing.
+      expect(await factory.getNumPages()).toEqual(1);
+    });
+
+    it("should only load once a font whose name is quoted", function () {
+      const { missing } = getMissingFonts(
+        `<draw><font typeface="Zed"/></draw><draw><font typeface="'Zed'"/></draw>`
+      );
+      expect(missing).toEqual(["Zed"]);
+    });
+
+    it("should search a font when the fallback one is missing", function () {
+      const finder = new FontFinder([]);
+      finder.add([], new Set(["Zed"]));
+      expect(finder.find("Unknown", false)).toBeNull();
+    });
+
+    it("should use the regular font when a style is missing", function () {
+      const fontFinder = new FontFinder([createFont("Foo")]);
+      const font = {
+        typeface: "Foo",
+        size: 30,
+        [$globalData]: { fontFinder },
+      };
+      const expected = getMetrics(font);
+      expect(expected.lineHeight).toEqual(45);
+      expect(getMetrics({ ...font, weight: "bold" })).toEqual(expected);
+      expect(
+        getMetrics({ ...font, weight: "bold", posture: "italic" })
+      ).toEqual(expected);
+    });
   });
 
   it("should ignore a class step on a node without that class", async () => {

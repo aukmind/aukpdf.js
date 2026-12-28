@@ -34,12 +34,11 @@ class FontFinder {
       pdfFont.regular ||= pdfFont.italic || pdfFont.bold || pdfFont.bolditalic;
     }
 
-    if (!reallyMissingFonts || reallyMissingFonts.size === 0) {
-      return;
-    }
     const myriad = this.fonts.get("PdfJS-Fallback-PdfJS-XFA");
-    for (const missing of reallyMissingFonts) {
-      this.fonts.set(missing, myriad);
+    if (myriad) {
+      for (const missing of reallyMissingFonts ?? []) {
+        this.fonts.set(missing, myriad);
+      }
     }
   }
 
@@ -153,13 +152,10 @@ class FontFinder {
 }
 
 function selectFont(xfaFont, typeface) {
-  if (xfaFont.posture === "italic") {
-    return xfaFont.weight === "bold" ? typeface.bolditalic : typeface.italic;
-  } else if (xfaFont.weight === "bold") {
-    return typeface.bold;
-  }
-
-  return typeface.regular;
+  const style =
+    (xfaFont.weight === "bold" ? "bold" : "") +
+    (xfaFont.posture === "italic" ? "italic" : "");
+  return typeface[style] || typeface.regular;
 }
 
 function getMetrics(xfaFont, real = false) {
@@ -167,7 +163,7 @@ function getMetrics(xfaFont, real = false) {
   if (xfaFont) {
     const name = stripQuotes(xfaFont.typeface);
     const typeface = xfaFont[$globalData].fontFinder.find(name);
-    pdfFont = selectFont(xfaFont, typeface);
+    pdfFont = typeface && selectFont(xfaFont, typeface);
   }
 
   if (!pdfFont) {

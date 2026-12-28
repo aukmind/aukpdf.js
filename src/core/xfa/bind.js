@@ -25,6 +25,7 @@ import {
   $getDataValue,
   $getParent,
   $getRealChildrenByNameIt,
+  $globalData,
   $hasSettableValue,
   $indexOf,
   $insertAt,
@@ -357,6 +358,9 @@ class Binder {
           [attrs]
         );
         targetParent[name] = obj[name];
+        if (name === "typeface") {
+          targetParent[$globalData].usedTypefaces.add(obj[name]);
+        }
         continue;
       }
 
