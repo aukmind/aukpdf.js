@@ -8596,6 +8596,25 @@ Each glyph shifted up and right
         );
       });
 
+      it("keeps lower text in another font inline", async function () {
+        const pdfPage = await loadTextPage(
+          `BT /F1 20 Tf 50 150 Td (Big) Tj /F2 6 Tf 35 -8 Td (sub) Tj
+            /F1 20 Tf 12 8 Td (tail) Tj /F2 6 Tf 35 -8 Td (end) Tj ET`,
+          {
+            fonts: "/F2 6 0 R",
+            pageEntries: "/Annots [7 0 R]",
+            objects: [
+              "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>",
+              buildHighlightAnnotation([40, 130, 190, 170]),
+            ],
+          }
+        );
+        const expected = "Big sub tail\nend";
+        await checkText(pdfPage, expected);
+        const [{ overlaidText }] = await pdfPage.getAnnotations();
+        expect(overlaidText).toEqual(expected);
+      });
+
       it("keeps lower marked text inline", async function () {
         await expectText(
           "BT /F1 24 Tf 10 150 Td (A) Tj " +

@@ -435,7 +435,7 @@ function orderLtrLine(line) {
     }
   }
   const lineEnd = ordered.at(-1);
-  lineEnd.hasEOL = line.at(-1).hasEOL;
+  lineEnd.hasEOL = line.some(run => run.hasEOL);
   for (const run of line) {
     run.lineEndPart = lineEnd;
   }
@@ -3178,7 +3178,7 @@ class TextExtraction {
 
   #hasRTL = false;
 
-  // A line can span several chunks when the evaluator yields.
+  // A line can span several chunks when a form is drawn in it.
   #line = [];
 
   #sink;
@@ -3299,6 +3299,9 @@ class TextExtraction {
     for (const run of orderLtrLine(line)) {
       this.#appendRun(run);
     }
+    for (const run of line) {
+      run.isConsumed = true;
+    }
     line.length = 0;
   }
 
@@ -3350,7 +3353,7 @@ class TextExtraction {
 
   attachMark(run, glyph, unicode, charSpacing) {
     // Once the intersector has consumed the line, it needs the mark separately.
-    if (this.#intersector && !this.#line.includes(run)) {
+    if (this.#intersector && run.isConsumed) {
       return false;
     }
     glyph.unicode += unicode;
@@ -3359,7 +3362,7 @@ class TextExtraction {
     const part = run.tailPart ?? run;
     const entry = part.bidiRun;
     if (entry) {
-      // The evaluator may have yielded after emitting the base. Refresh its
+      // The base may have been collected before a form. Refresh its
       // bidi text while keeping the spacing measurements and glyph positions.
       const font = this.#fonts.get(run.fontName);
       Object.assign(

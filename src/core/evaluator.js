@@ -2910,7 +2910,6 @@ class PartialEvaluator {
 
     return new Promise(function promiseBody(resolve, reject) {
       const next = function (promise) {
-        collectTextContent();
         promise.then(function () {
           try {
             promiseBody(resolve, reject);
