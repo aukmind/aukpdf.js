@@ -477,6 +477,11 @@ class AnnotationFactory {
           const image = isOffscreenCanvasSupported
             ? await imagePromises?.get(annotation.bitmapId)
             : null;
+          if (!image && !annotation.oldAnnotation) {
+            // There's nothing to tag in the structure tree.
+            annotation.accessibilityData = null;
+            break;
+          }
           if (image?.imageStream) {
             const { imageStream, smaskStream } = image;
             if (smaskStream) {
@@ -593,6 +598,9 @@ class AnnotationFactory {
           const image = options.isOffscreenCanvasSupported
             ? await imagePromises?.get(annotation.bitmapId)
             : null;
+          if (!image && !annotation.oldAnnotation) {
+            break;
+          }
           if (image?.imageStream) {
             const {
               imageStream,

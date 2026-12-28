@@ -9062,6 +9062,49 @@ describe("annotation", function () {
     });
   });
 
+  describe("StampAnnotation without an image", function () {
+    it("should save and print the other annotations", async function () {
+      const xref = (partialEvaluator.xref = new XRefMock());
+      const task = new WorkerTask("test missing image");
+      const annotations = [
+        {
+          annotationType: AnnotationEditorType.STAMP,
+          bitmapId: "image_0",
+          rect: [12, 34, 56, 78],
+          rotation: 0,
+        },
+        {
+          annotationType: AnnotationEditorType.HIGHLIGHT,
+          rect: [12, 34, 56, 78],
+          rotation: 0,
+          opacity: 1,
+          color: [0, 0, 0],
+          quadPoints: [12, 78, 56, 78, 12, 34, 56, 34],
+          outlines: [[12, 35, 12, 37, 56, 37, 56, 35]],
+        },
+      ];
+
+      const printed = await AnnotationFactory.printNewAnnotations(
+        annotationGlobalsMock,
+        partialEvaluator,
+        task,
+        annotations,
+        null
+      );
+      expect(printed.length).toEqual(1);
+
+      const saved = await AnnotationFactory.saveNewAnnotations(
+        partialEvaluator,
+        xref,
+        task,
+        annotations,
+        null,
+        new RefMap()
+      );
+      expect(saved.annotations.length).toEqual(1);
+    });
+  });
+
   describe("StampAnnotation for signatures", function () {
     it("should create a new Stamp annotation", async function () {
       const xref = (partialEvaluator.xref = new XRefMock());
