@@ -198,7 +198,8 @@ const BUILT_IN_CMAPS = new Set([
 // Heuristic to avoid hanging the worker-thread for CMap data with ridiculously
 // large ranges, such as e.g. 0xFFFFFFFF (fixes issue11922_reduced.pdf).
 // Apply the entry limit across all ranges, including overlapping ones.
-const MAX_MAP_RANGE = 2 ** 24 - 1; // = 0xFFFFFF
+// The largest built-in CMap has about 30000 entries.
+const MAX_MAP_RANGE = 2 ** 18 - 1;
 
 // The number of leading bytes of an n-byte code within a codespace range, whose
 // bytes are each checked on their own.

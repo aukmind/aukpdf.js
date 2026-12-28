@@ -117,10 +117,10 @@ describe("cmap", function () {
   });
 
   it("ignores ranges once too many entries have been mapped", async function () {
-    // 16 overlapping (2^20 - 1)-entry ranges leave 15 entries.
+    // 16 overlapping (2^14 - 1)-entry ranges leave 15 entries.
     let str = "16 begincidrange\n";
     for (let i = 0; i < 16; i++) {
-      str += `<00000000> <000FFFFE> ${i}\n`;
+      str += `<00000000> <00003FFE> ${i}\n`;
     }
     // prettier-ignore
     str += "endcidrange\n" +
@@ -134,16 +134,23 @@ describe("cmap", function () {
            "<00000000> <00000000> 300\n" + // Budget exhausted.
            "endcidrange\n" +
            "1 begincidchar\n" +
-           "<00100000> 400\n" + // Not charged to the range budget.
+           "<00004000> 400\n" + // Not charged to the range budget.
            "endcidchar\n";
     const stream = new StringStream(str);
     const cmap = await CMapFactory.create({ encoding: stream });
     expect(cmap.lookup(0x00000)).toEqual(200);
     expect(cmap.lookup(0x0000e)).toEqual(214);
     expect(cmap.lookup(0x0000f)).toEqual(15 + 0xf);
-    expect(cmap.lookup(0xffffe)).toEqual(15 + 0xffffe);
-    expect(cmap.lookup(0xfffff)).toBeUndefined();
-    expect(cmap.lookup(0x100000)).toEqual(400);
+    expect(cmap.lookup(0x3ffe)).toEqual(15 + 0x3ffe);
+    expect(cmap.lookup(0x3fff)).toBeUndefined();
+    expect(cmap.lookup(0x4000)).toEqual(400);
+  });
+
+  it("ignores a range of a million codes", async function () {
+    const cmap = await parse(
+      "beginbfrange <01000000> <010FFFFF> <00410041> endbfrange"
+    );
+    expect(cmap.size).toEqual(0);
   });
 
   it("ignores an oversized range without affecting later ranges", async function () {
