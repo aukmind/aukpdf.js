@@ -2989,12 +2989,17 @@ class PushButtonWidgetAnnotationElement extends LinkAnnotationElement {
     container.append(input);
 
     const pickIcon = event => {
+      if (event.target === input) {
+        return;
+      }
       event.preventDefault();
       input.value = "";
       input.click();
     };
     (linkElement || container).addEventListener("click", pickIcon);
-    linkElement?.setAttribute("title", "Click to choose an image");
+    if (linkElement && !linkElement.title && !this.data.alternativeText) {
+      linkElement.dataset.l10nId = "pdfjs-annotation-icon-picker-button";
+    }
 
     input.addEventListener("change", async () => {
       const file = input.files?.[0];
@@ -3008,12 +3013,16 @@ class PushButtonWidgetAnnotationElement extends LinkAnnotationElement {
         warn(`PushButtonWidgetAnnotationElement: ${ex}`);
         return;
       }
-      const previousUrl = storage.getValue(id, {}).iconUrl;
+      const { bitmap: previousBitmap, iconUrl: previousUrl } = storage.getValue(
+        id,
+        {}
+      );
       const url = URL.createObjectURL(file);
       preview.src = url;
       preview.hidden = false;
       storage.setValue(id, { bitmap, iconUrl: url });
       if (previousUrl) {
+        previousBitmap.close();
         URL.revokeObjectURL(previousUrl);
       }
     });

@@ -265,5 +265,21 @@ describe("AnnotationLayer", function () {
       ).toEqual("");
       expect(getPointerEvents(await renderLayer(data))).toEqual("none");
     });
+
+    it("doesn't cancel the file dialog of an icon button without scripting", async function () {
+      const data = await openPage([getWidget("/FT /Btn /Ff 65536 /T (a)")]);
+      data.annotations[0].canSetIcon = true;
+      const { div } = await renderLayer(data);
+
+      let isPrevented;
+      div.addEventListener("click", event => {
+        if (event.target.type === "file") {
+          isPrevented = event.defaultPrevented;
+          event.preventDefault();
+        }
+      });
+      div.querySelector(".pushButton").click();
+      expect(isPrevented).toBeFalse();
+    });
   });
 });

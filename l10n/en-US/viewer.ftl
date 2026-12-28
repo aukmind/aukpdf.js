@@ -281,6 +281,10 @@ pdfjs-rendering-error = An error occurred while rendering the page.
 pdfjs-annotation-combo-box-button =
     .aria-label = Show choices
 
+# .title: This is used as a tooltip, for a button which shows a chosen image.
+pdfjs-annotation-icon-picker-button =
+    .title = Click to choose an image
+
 # Variables:
 #   $dateObj (Date) - the modification date and time of the annotation
 pdfjs-annotation-date-time-string = { DATETIME($dateObj, dateStyle: "short", timeStyle: "medium") }
