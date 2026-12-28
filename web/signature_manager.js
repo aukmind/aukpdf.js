@@ -299,11 +299,17 @@ class SignatureManager {
         this.#drawPath = null;
         this.#drawPlaceholder.hidden = false;
         this.#drawThickness.value = 1;
+        this.#drawThickness.setAttribute(
+          "data-l10n-args",
+          JSON.stringify({ thickness: 1 })
+        );
         break;
       case "image":
         this.#imagePlaceholder.hidden = false;
         this.#imagePath?.remove();
         this.#imagePath = null;
+        // Else picking the same file again doesn't trigger a change event.
+        this.#imagePicker.value = "";
         break;
     }
   }
@@ -1062,8 +1068,7 @@ class EditDescriptionDialog {
     const clearDescription = description.lastElementChild;
     clearDescription.addEventListener("click", () => {
       descriptionInput.value = "";
-      clearDescription.disabled = true;
-      updateButton.disabled = this.#previousDescription === "";
+      descriptionInput.dispatchEvent(new Event("input"));
     });
     descriptionInput.addEventListener(
       "input",

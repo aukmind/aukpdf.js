@@ -548,6 +548,26 @@ describe("Signature Editor", () => {
       );
     });
 
+    it("must update the label of the preview when the description is cleared", async () => {
+      await Promise.all(
+        pages.map(async ([_, page]) => {
+          await switchToSignature(page);
+          await openDialog(page);
+          await page.type("#addSignatureTypeInput", "PDF.js");
+          await page.click(`${addButtonSelector}:not(:disabled)`);
+          await waitForClosedDialog(page);
+
+          await page.click(`${getEditorSelector(0)} .altText.editDescription`);
+          await page.waitForSelector("#editSignatureView[aria-label='PDF.js']");
+          await page.click("#editSignatureDescription > button");
+          await page.waitForSelector("#editSignatureView[aria-label='']");
+          await page.waitForSelector(
+            "#editSignatureUpdateButton:not(:disabled)"
+          );
+        })
+      );
+    });
+
     it("must ignore an image which is loaded after the dialog is closed", async () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {
@@ -591,6 +611,48 @@ describe("Signature Editor", () => {
           expect(await page.$("#addSignatureImage > path"))
             .withContext(`In ${browserName}`)
             .toBeNull();
+        })
+      );
+    });
+
+    it("must reset the file and the thickness with the clear button", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await switchToSignature(page);
+          await openDialog(page);
+          await page.click("#addSignatureImageButton");
+          const input = await page.$("#addSignatureFilePicker");
+          await input.uploadFile(
+            path.join(__dirname, "../images/firefox_logo.png")
+          );
+          await page.waitForSelector(`${addButtonSelector}:not(:disabled)`);
+          await page.click("#clearSignatureButton");
+          // Else picking the same file again doesn't trigger a change event.
+          expect(await input.evaluate(el => el.value))
+            .withContext(`In ${browserName}`)
+            .toEqual("");
+
+          await page.click("#addSignatureDrawButton");
+          const { x, y } = await getRect(page, "#addSignatureDraw");
+          await page.mouse.move(x + 20, y + 20);
+          await page.mouse.down();
+          await page.mouse.move(x + 50, y + 50);
+          await page.mouse.up();
+          const thicknessSelector = "#addSignatureDrawThickness";
+          await page.$eval(thicknessSelector, el => {
+            el.value = 5;
+            el.dispatchEvent(new Event("input"));
+          });
+          await page.waitForSelector(`${addButtonSelector}:not(:disabled)`);
+          await page.click("#clearSignatureButton");
+          expect(
+            await page.$eval(thicknessSelector, el => [
+              el.value,
+              JSON.parse(el.getAttribute("data-l10n-args")),
+            ])
+          )
+            .withContext(`In ${browserName}`)
+            .toEqual(["1", { thickness: 1 }]);
         })
       );
     });
