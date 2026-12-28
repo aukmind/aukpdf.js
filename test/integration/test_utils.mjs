@@ -36,7 +36,23 @@ async function decodePNG(data) {
   return { width, height, data: ctx.getImageData(0, 0, width, height).data };
 }
 
-function loadAndWait(filename, selector, zoom, setups, options, viewport) {
+async function loadAndWait(
+  filename,
+  selector,
+  zoom,
+  setups,
+  options,
+  viewport
+) {
+  // Waiting for the selector would never end, and its error would be the one of
+  // another test.
+  if (
+    selector &&
+    /^[\w.-]+\.pdf$/.test(filename) &&
+    !fs.existsSync(new URL(`../pdfs/${filename}`, import.meta.url))
+  ) {
+    throw new Error(`"${filename}" is missing, it must be downloaded first.`);
+  }
   return Promise.all(
     global.integrationSessions.map(async session => {
       const page = await session.browser.newPage();
@@ -160,7 +176,8 @@ function awaitPromise(promise) {
 }
 
 function closePages(pages) {
-  return Promise.all(pages.map(([_, page]) => closeSinglePage(page)));
+  // They're undefined when loading them failed.
+  return Promise.all((pages || []).map(([_, page]) => closeSinglePage(page)));
 }
 
 const openedPages = [];
