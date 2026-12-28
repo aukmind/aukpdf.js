@@ -1616,6 +1616,11 @@ class PDFViewer {
       }
     }
     scrollIntoView(div, pageSpot);
+    if (pageSpot) {
+      // See `#getScrollPosition`.
+      this.#panPosition[0] = div.offsetLeft + div.clientLeft + pageSpot.left;
+      this.#panPosition[1] = div.offsetTop + div.clientTop + pageSpot.top;
+    }
 
     // Ensure that the correct *initial* document position is set, when any
     // OpenParameters are used, for documents with non-default Scroll/Spread
@@ -1659,6 +1664,22 @@ class PDFViewer {
   }
 
   /**
+   * Keep the fractions which the browser dropped when it snapped the offsets to
+   * the device pixels, else they'd be lost on every move, or multiplied by each
+   * scale update, and the content would drift away from the gesture. Anything
+   * else which moved the container, e.g. a boundary being hit, wins: the
+   * comparison is false as long as the position is unknown, hence NaN.
+   */
+  #getScrollPosition() {
+    const { scrollLeft, scrollTop } = this.container;
+    const [left, top] = this.#panPosition;
+    return [
+      Math.abs(scrollLeft - left) < 1 ? left : scrollLeft,
+      Math.abs(scrollTop - top) < 1 ? top : scrollTop,
+    ];
+  }
+
+  /**
    * Scroll the viewer by the given gesture deltas: like `GrabToPan` does, the
    * content follows the gesture.
    * @param {number} dx - Horizontal delta.
@@ -1667,17 +1688,9 @@ class PDFViewer {
   panBy(dx, dy) {
     const { container } = this;
     const position = this.#panPosition;
-    const { scrollLeft, scrollTop } = container;
-
-    // Keep the fractions which the browser dropped when it snapped the offsets
-    // to the device pixels, else they'd be lost on every move and the content
-    // would drift away from the gesture. Anything else which moved the
-    // container, e.g. a scale update or a boundary being hit, wins: the
-    // comparison is false as long as the position is unknown, hence NaN.
-    const left =
-      (Math.abs(scrollLeft - position[0]) < 1 ? position[0] : scrollLeft) - dx;
-    const top =
-      (Math.abs(scrollTop - position[1]) < 1 ? position[1] : scrollTop) - dy;
+    let [left, top] = this.#getScrollPosition();
+    left -= dx;
+    top -= dy;
     position[0] = left;
     position[1] = top;
     container.scrollLeft = left;
@@ -2112,10 +2125,10 @@ class PDFViewer {
 
     const pageNumber = firstPage.id;
     const currentPageView = this._pages[pageNumber - 1];
-    const container = this.container;
+    const [scrollLeft, scrollTop] = this.#getScrollPosition();
     const topLeft = currentPageView.getPagePoint(
-      container.scrollLeft - firstPage.x,
-      container.scrollTop - firstPage.y
+      scrollLeft - firstPage.x,
+      scrollTop - firstPage.y
     );
     const [left, top] = topLeft;
 
