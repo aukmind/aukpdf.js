@@ -53,6 +53,8 @@ class Hellbox {
 
   static #pendingData = new WeakMap();
 
+  static #textClips = new WeakMap();
+
   static #hasRequiredUrls({ useWorkerFetch, wasmUrl, standardFontDataUrl }) {
     return !useWorkerFetch || !!(wasmUrl && standardFontDataUrl);
   }
@@ -149,13 +151,18 @@ class Hellbox {
    */
   static async prepareTextClip(context, font) {
     if (
-      !font.missingFile ||
-      !font.systemFontInfo ||
-      font.data ||
-      !this.#hasRequiredUrls(context.options)
+      font.missingFile &&
+      font.systemFontInfo &&
+      !font.data &&
+      this.#hasRequiredUrls(context.options)
     ) {
-      return;
+      await this.#textClips.getOrInsertComputed(font, () =>
+        this.#generateTextClip(context, font)
+      );
     }
+  }
+
+  static async #generateTextClip(context, font) {
     if (!font.standardFontName) {
       const { bold, italic } = font;
       let family = "Helvetica",

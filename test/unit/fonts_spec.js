@@ -79,6 +79,24 @@ describe("Font", () => {
         [jasmine.any(ArrayBuffer)]
       );
     });
+
+    it("prepares the text clip of a font only once", async () => {
+      const context = {
+        handler: { sendWithPromise: () => Promise.reject(new Error("test")) },
+        options: { ...options, useWorkerFetch: false },
+      };
+      const font = {
+        missingFile: true,
+        systemFontInfo: {},
+        getMissingFileGlyphs: jasmine.createSpy().and.returnValue([]),
+      };
+      await Promise.all([
+        Hellbox.prepareTextClip(context, font),
+        Hellbox.prepareTextClip(context, font),
+      ]);
+      await Hellbox.prepareTextClip(context, font);
+      expect(font.getMissingFileGlyphs).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("spaceWidth", () => {
