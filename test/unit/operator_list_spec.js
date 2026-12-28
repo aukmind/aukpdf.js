@@ -31,16 +31,9 @@ describe("operator list", function () {
   const BBOX_PAGE = 100;
   function getBBox(bboxes, index) {
     const offset = index * 4;
-    if (bboxes[offset] > bboxes[offset + 2]) {
-      return null;
-    }
-    const step = BBOX_PAGE / 256;
-    return [
-      bboxes[offset] * step,
-      bboxes[offset + 1] * step,
-      (bboxes[offset + 2] + 1) * step,
-      (bboxes[offset + 3] + 1) * step,
-    ];
+    return bboxes[offset] > bboxes[offset + 2]
+      ? null
+      : Array.from(bboxes.subarray(offset, offset + 4));
   }
 
   function expectBBox(bboxes, index, expected) {
@@ -51,7 +44,7 @@ describe("operator list", function () {
     }
     for (let i = 0; i < bbox.length; i++) {
       const padding = i < 2 ? expected[i] - bbox[i] : bbox[i] - expected[i];
-      expect(padding).toBeGreaterThanOrEqual(0);
+      expect(padding).toBeGreaterThanOrEqual(-1e-4);
       expect(padding).toBeLessThan((2 * BBOX_PAGE) / 256);
     }
   }

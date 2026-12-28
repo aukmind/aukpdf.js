@@ -1486,15 +1486,16 @@ class PDFPageProxy {
     return clone;
   }
 
-  /**
-   * Bounds normalized to the canvas of the first render that records them.
-   * @type {ReturnType<OperatorBBoxes["getCanvasBBoxes"]> | null}
-   */
+  // Bounds normalized to the canvas of the first render that records them.
   get recordedBBoxes() {
     if (typeof this.#recordedBBoxes === "function") {
       this.#recordedBBoxes = this.#recordedBBoxes();
     }
     return this.#recordedBBoxes;
+  }
+
+  set recordedBBoxes(value) {
+    this.#recordedBBoxes = value;
   }
 
   /**
@@ -1722,10 +1723,10 @@ class PDFPageProxy {
       if (shouldRecordOperations && !error && !this.#recordedBBoxes && bboxes) {
         this.#recordedBBoxes = internalRenderTask.getCanvasBBoxes();
       }
-      if (internalRenderTask.stepper && bboxes) {
-        internalRenderTask.stepper.setOperatorBBoxes(
-          bboxes,
-          internalRenderTask.params.viewport
+      if (canvas && bboxes) {
+        internalRenderTask.stepper?.setOperatorBBoxes(
+          internalRenderTask.getCanvasBBoxes()(),
+          bboxes.getDebugMetadata()
         );
       }
 
@@ -2093,7 +2094,6 @@ class PDFPageProxy {
     if (operatorListChunk.bboxes) {
       intentState.operatorList.bboxes = new OperatorBBoxes(
         operatorListChunk.bboxes,
-        this.view,
         operatorListChunk.bboxDependencies
       );
     }

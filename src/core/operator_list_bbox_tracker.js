@@ -24,8 +24,6 @@ import {
 } from "../shared/util.js";
 import { IDENTITY_MATRIX } from "./core_utils.js";
 
-const EMPTY_BBOX = new Uint32Array(new Uint8Array([255, 255, 0, 0]).buffer)[0];
-
 const LINE_WIDTH = 0;
 const LINE_CAP = 1;
 const LINE_JOIN = 2;
@@ -191,7 +189,6 @@ class BoundingBoxState {
 
 /**
  * Computes operation bounds in page space, including dependent operations.
- * Stores four bytes per operation, quantized to 1/256 of the page box.
  */
 class OperatorListBBoxTracker {
   #annotationStates = [];
@@ -200,7 +197,7 @@ class OperatorListBBoxTracker {
 
   #bbox = [0, 0, 0, 0];
 
-  #boxes = new Uint8ClampedArray(0);
+  #boxes = new Float32Array(0);
 
   #closedGroups = [];
 
@@ -234,10 +231,6 @@ class OperatorListBBoxTracker {
 
   #renderingOps = null;
 
-  #scaleX;
-
-  #scaleY;
-
   #state;
 
   #stateStack = [];
@@ -255,10 +248,6 @@ class OperatorListBBoxTracker {
 
   #unbounded = false;
 
-  #x0;
-
-  #y0;
-
   /**
    * @param {Array<number>} pageBBox
    * @param {Map<string, object>} fonts - Fonts by loaded name.
@@ -272,11 +261,6 @@ class OperatorListBBoxTracker {
       this.#renderingOps = new Uint8Array(0);
     }
     this.#state = new BoundingBoxState(this.#pageBBox);
-    const [x0, y0, x1, y1] = this.#pageBBox || [0, 0, 1, 1];
-    this.#x0 = x0;
-    this.#y0 = y0;
-    this.#scaleX = 256 / (x1 - x0 || 1);
-    this.#scaleY = 256 / (y1 - y0 || 1);
   }
 
   #ensureLength(length) {
@@ -284,9 +268,11 @@ class OperatorListBBoxTracker {
       return;
     }
     const capacity = Math.max(length, 2 * (this.#boxes.length >> 2), 256);
-    const boxes = new Uint8ClampedArray(capacity * 4);
-    new Uint32Array(boxes.buffer).fill(EMPTY_BBOX);
+    const boxes = new Float32Array(capacity * 4);
     boxes.set(this.#boxes);
+    for (let i = this.#boxes.length, ii = boxes.length; i < ii; i += 4) {
+      boxes.set(BBOX_INIT, i);
+    }
     this.#boxes = boxes;
     const edgeStart = new Int32Array(capacity + 1);
     edgeStart.set(this.#edgeStart);
@@ -301,22 +287,10 @@ class OperatorListBBoxTracker {
   #expandIndex(index, minX, minY, maxX, maxY) {
     const boxes = this.#boxes;
     const offset = index * 4;
-    boxes[offset] = Math.min(
-      boxes[offset],
-      Math.floor((minX - this.#x0) * this.#scaleX)
-    );
-    boxes[offset + 1] = Math.min(
-      boxes[offset + 1],
-      Math.floor((minY - this.#y0) * this.#scaleY)
-    );
-    boxes[offset + 2] = Math.max(
-      boxes[offset + 2],
-      Math.ceil((maxX - this.#x0) * this.#scaleX)
-    );
-    boxes[offset + 3] = Math.max(
-      boxes[offset + 3],
-      Math.ceil((maxY - this.#y0) * this.#scaleY)
-    );
+    boxes[offset] = Math.min(boxes[offset], minX);
+    boxes[offset + 1] = Math.min(boxes[offset + 1], minY);
+    boxes[offset + 2] = Math.max(boxes[offset + 2], maxX);
+    boxes[offset + 3] = Math.max(boxes[offset + 3], maxY);
   }
 
   #addDependency(dependency) {
@@ -1263,7 +1237,7 @@ class OperatorListBBoxTracker {
   }
 
   /**
-   * @returns {Uint8ClampedArray} Packed `[minX, minY, maxX, maxY]` bounds,
+   * @returns {Float32Array} Packed `[minX, minY, maxX, maxY]` bounds,
    *   expanded to include dependent operations.
    */
   finish() {
@@ -1295,9 +1269,7 @@ class OperatorListBBoxTracker {
       }
     }
     for (const index of this.#keptIndices) {
-      const offset = index * 4;
-      boxes[offset] = boxes[offset + 1] = 0;
-      boxes[offset + 2] = boxes[offset + 3] = 255;
+      boxes.set(this.#pageBBox || [0, 0, 1, 1], index * 4);
     }
     return boxes;
   }

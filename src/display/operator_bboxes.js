@@ -17,7 +17,8 @@
 
 import { BBOX_INIT, transformedRectBoundingBox, Util } from "../shared/util.js";
 
-const BBOX_EPSILON = 1e-6;
+// More than the rounding errors of the 32-bit bounds.
+const BBOX_EPSILON = 1e-3;
 
 // Anti-aliasing and hinting can draw glyphs slightly past their outlines.
 const AREA_PADDING = 2;
@@ -61,29 +62,21 @@ class BBoxReader {
 }
 
 /**
- * Operation bounds stored as `[minX, minY, maxX, maxY]` bytes in 1/256 of the
- * page view box. Decoding adds one unit to the upper bounds.
+ * Operation bounds stored as `[minX, minY, maxX, maxY]` in page space.
  */
 class OperatorBBoxes {
   #data;
 
-  #view;
+  #dependencies;
 
   /**
-   * Dependency graph for the debugger, only recorded with `pdfBug`.
-   * @type {object | null}
+   * @param {Float32Array} data
+   * @param {object | null} [dependencies] - Dependency graph for the debugger,
+   *   only recorded with `pdfBug`.
    */
-  dependencies;
-
-  /**
-   * @param {Uint8ClampedArray} data
-   * @param {Array<number>} view
-   * @param {object | null} [dependencies]
-   */
-  constructor(data, view, dependencies = null) {
+  constructor(data, dependencies = null) {
     this.#data = data;
-    this.#view = view;
-    this.dependencies = dependencies;
+    this.#dependencies = dependencies;
   }
 
   get length() {
@@ -106,15 +99,12 @@ class OperatorBBoxes {
     if (!(data[offset] <= data[offset + 2])) {
       return null;
     }
-    const [x0, y0, x1, y1] = this.#view;
-    const scaleX = (x1 - x0 || 1) / 256;
-    const scaleY = (y1 - y0 || 1) / 256;
     const bbox = BBOX_INIT.slice();
     transformedRectBoundingBox(
-      x0 + data[offset] * scaleX,
-      y0 + data[offset + 1] * scaleY,
-      x0 + (data[offset + 2] + 1) * scaleX,
-      y0 + (data[offset + 3] + 1) * scaleY,
+      data[offset],
+      data[offset + 1],
+      data[offset + 2],
+      data[offset + 3],
       transform,
       bbox
     );
@@ -128,24 +118,49 @@ class OperatorBBoxes {
     for (let i = 0, ii = this.length; i < ii; i++) {
       const offset = i * 4;
       const bbox = this.#getBBox(i, transform);
-      if (
-        !bbox ||
-        bbox[0] > width ||
-        bbox[1] > height ||
-        bbox[2] < 0 ||
-        bbox[3] < 0
-      ) {
+      if (!bbox) {
         data[offset] = data[offset + 1] = 255;
         continue;
       }
-      const minX = Math.floor(bbox[0] * scaleX);
-      const minY = Math.floor(bbox[1] * scaleY);
-      data[offset] = minX;
-      data[offset + 1] = minY;
-      data[offset + 2] = Math.max(minX, Math.ceil(bbox[2] * scaleX) - 1);
-      data[offset + 3] = Math.max(minY, Math.ceil(bbox[3] * scaleY) - 1);
+      data[offset] = Math.floor(bbox[0] * scaleX + BBOX_EPSILON);
+      data[offset + 1] = Math.floor(bbox[1] * scaleY + BBOX_EPSILON);
+      data[offset + 2] = Math.ceil(bbox[2] * scaleX - BBOX_EPSILON);
+      data[offset + 3] = Math.ceil(bbox[3] * scaleY - BBOX_EPSILON);
     }
     return new BBoxReader(data);
+  }
+
+  /**
+   * @returns {Map<number, object>} The operations needed by each drawing one.
+   */
+  getDebugMetadata() {
+    const metadata = new Map();
+    if (!this.#dependencies) {
+      return metadata;
+    }
+    const { offsets, dependencies, renderingOps } = this.#dependencies;
+    for (let index = 0, ii = this.length; index < ii; index++) {
+      if (!renderingOps[index]) {
+        continue;
+      }
+      const reached = new Set();
+      const stack = [index];
+      while (stack.length > 0) {
+        const current = stack.pop();
+        for (let i = offsets[current], j = offsets[current + 1]; i < j; i++) {
+          const dependency = dependencies[i];
+          if (!reached.has(dependency)) {
+            reached.add(dependency);
+            stack.push(dependency);
+          }
+        }
+      }
+      metadata.set(index, {
+        dependencies: reached,
+        isRenderingOperation: true,
+      });
+    }
+    return metadata;
   }
 
   /**
@@ -165,24 +180,19 @@ class OperatorBBoxes {
       Util.inverseTransform(viewport.transform),
       bbox
     );
-    const [x0, y0, x1, y1] = this.#view;
-    const scaleX = 256 / (x1 - x0 || 1);
-    const scaleY = 256 / (y1 - y0 || 1);
-    const maxMinX = Math.floor((bbox[2] - x0) * scaleX + BBOX_EPSILON);
-    const maxMinY = Math.floor((bbox[3] - y0) * scaleY + BBOX_EPSILON);
-    const minMaxX = Math.ceil((bbox[0] - x0) * scaleX - BBOX_EPSILON) - 1;
-    const minMaxY = Math.ceil((bbox[1] - y0) * scaleY - BBOX_EPSILON) - 1;
+    const minX = bbox[0] - BBOX_EPSILON;
+    const minY = bbox[1] - BBOX_EPSILON;
+    const maxX = bbox[2] + BBOX_EPSILON;
+    const maxY = bbox[3] + BBOX_EPSILON;
     const data = this.#data;
     return index => {
       const offset = index * 4;
-      const minX = data[offset];
-      const maxX = data[offset + 2];
       return (
-        minX <= maxX &&
-        minX <= maxMinX &&
-        maxX >= minMaxX &&
-        data[offset + 1] <= maxMinY &&
-        data[offset + 3] >= minMaxY
+        data[offset] <= data[offset + 2] &&
+        data[offset] <= maxX &&
+        data[offset + 2] >= minX &&
+        data[offset + 1] <= maxY &&
+        data[offset + 3] >= minY
       );
     };
   }

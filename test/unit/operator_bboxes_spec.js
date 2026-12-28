@@ -23,8 +23,16 @@ describe("operator_bboxes", function () {
   describe("OperatorBBoxes", function () {
     const view = [100, 200, 356, 456];
     const bboxes = new OperatorBBoxes(
-      new Uint8ClampedArray([10, 20, 30, 40, 255, 255, 0, 0]),
-      view
+      new Float32Array([
+        110,
+        220,
+        131,
+        241,
+        Infinity,
+        Infinity,
+        -Infinity,
+        -Infinity,
+      ])
     );
 
     function getViewport(rotation = 0, viewBox = view, scale = 1) {
@@ -64,8 +72,7 @@ describe("operator_bboxes", function () {
       const viewport = getViewport(0, [0, 0, 256, 256], scale);
       // The area touches the operation once padded by two units.
       const filter = new OperatorBBoxes(
-        new Uint8ClampedArray([0, 0, 10, 63]),
-        [0, 0, 256, 256]
+        new Float32Array([0, 0, 11, 64])
       ).getFilter(viewport, [0, 0, 10 * scale, 192 * scale - 2]);
       expect(filter(0)).toBeTrue();
     });

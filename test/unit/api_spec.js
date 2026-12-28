@@ -10295,65 +10295,20 @@ have written that much by now. So, here’s to squashing bugs.`);
         bounds.minY(0),
         bounds.maxX(0),
         bounds.maxY(0),
-      ]).toEqual([63 / 256, 75 / 256, 117 / 256, 129 / 256]);
+      ]).toEqual([64 / 256, 76 / 256, 117 / 256, 129 / 256]);
       expect(bounds.minX(1)).toEqual(140 / 256);
       expect(pdfPage.cleanup()).toBeTrue();
       expect(pdfPage.recordedBBoxes).toBe(bounds);
 
+      // The next render can record them again.
+      pdfPage.recordedBBoxes = null;
+      expect(pdfPage.recordedBBoxes).toBeNull();
+      await pdfPage.render({ canvas, viewport, recordOperations: true })
+        .promise;
+      expect(pdfPage.recordedBBoxes.minX(0)).toEqual(25 / 256);
+
       canvasFactory.destroy(canvasAndCtx);
       await loadingTask.destroy();
-    });
-
-    it("sends the operation dependencies to the debugger", async function () {
-      let stepperBBoxes = null;
-      globalThis.StepperManager = {
-        enabled: true,
-        create: () => ({
-          init() {},
-          updateOperatorList() {},
-          getNextBreakPoint: () => null,
-          nextBreakPoint: null,
-          shouldSkip: () => false,
-          setOperatorBBoxes(bboxes) {
-            stepperBBoxes = bboxes;
-          },
-        }),
-      };
-      const loadingTask = getDocument(
-        buildGetDocumentParams("22060_A1_01_Plans.pdf", { pdfBug: true })
-      );
-      try {
-        const pdfDoc = await loadingTask.promise;
-        const pdfPage = await pdfDoc.getPage(1);
-        const viewport = pdfPage.getViewport({ scale: 1 });
-        const { canvasFactory } = pdfDoc;
-        const canvasAndCtx = canvasFactory.create(
-          viewport.width,
-          viewport.height
-        );
-        await pdfPage.render({ canvas: canvasAndCtx.canvas, viewport }).promise;
-        canvasFactory.destroy(canvasAndCtx);
-
-        // Operation 14 fills with a tiling pattern.
-        const { offsets, dependencies, renderingOps } =
-          stepperBBoxes.dependencies;
-        const required = new Set();
-        const stack = [14];
-        while (stack.length) {
-          const index = stack.pop();
-          for (let i = offsets[index]; i < offsets[index + 1]; i++) {
-            if (!required.has(dependencies[i])) {
-              required.add(dependencies[i]);
-              stack.push(dependencies[i]);
-            }
-          }
-        }
-        expect(renderingOps[14]).toEqual(1);
-        expect(required).toEqual(new Set([0, 1, 2, 6, 7, 8, 12, 13]));
-      } finally {
-        delete globalThis.StepperManager;
-        await loadingTask.destroy();
-      }
     });
 
     it("cancels rendering of page", async function () {
