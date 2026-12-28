@@ -3340,4 +3340,82 @@ describe("PDF viewer", () => {
       );
     });
   });
+
+  describe("URL parameters (issues 10773, 10772)", () => {
+    const setHash = (page, hash) =>
+      page.evaluate(h => {
+        window.location.hash = h;
+        return new Promise(resolve => {
+          setTimeout(resolve, 200);
+        });
+      }, hash);
+
+    // Where the window starts, in points from the top left corner of the page.
+    const getPosition = page =>
+      page.evaluate(() => {
+        const { pdfViewer } = window.PDFViewerApplication;
+        const { div, viewport } = pdfViewer.getPageView(
+          pdfViewer.currentPageNumber - 1
+        );
+        const { container } = pdfViewer;
+        return {
+          page: pdfViewer.currentPageNumber,
+          scale: pdfViewer.currentScaleValue,
+          left: Math.round(
+            (container.scrollLeft - div.offsetLeft - div.clientLeft) /
+              viewport.scale
+          ),
+          top: Math.round(
+            (container.scrollTop - div.offsetTop - div.clientTop) /
+              viewport.scale
+          ),
+          width: container.clientWidth / viewport.scale,
+          height: container.clientHeight / viewport.scale,
+        };
+      });
+
+    it("must support view and viewrect", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          for (const rotation of [0, 90]) {
+            await page.evaluate(r => {
+              window.PDFViewerApplication.pdfViewer.pagesRotation = r;
+            }, rotation);
+            const context = `In ${browserName}, rotation ${rotation}`;
+
+            await setHash(page, "page=3&view=FitH,150");
+            let position = await getPosition(page);
+            expect(position.scale).withContext(context).toEqual("page-width");
+            expect(position.page).withContext(context).toEqual(3);
+            expect(Math.abs(position.top - 150))
+              .withContext(context)
+              .toBeLessThanOrEqual(1);
+
+            await setHash(page, "page=2&view=Fit");
+            position = await getPosition(page);
+            expect(position.scale).withContext(context).toEqual("page-fit");
+            expect(position.page).withContext(context).toEqual(2);
+
+            await setHash(page, "page=2&viewrect=100,200,150,100");
+            position = await getPosition(page);
+            expect(position.page).withContext(context).toEqual(2);
+            expect(Math.abs(position.left - 100))
+              .withContext(context)
+              .toBeLessThanOrEqual(1);
+            expect(Math.abs(position.top - 200))
+              .withContext(context)
+              .toBeLessThanOrEqual(1);
+            // The whole rectangle is visible, and fills one of the directions.
+            expect(position.width).withContext(context).toBeGreaterThan(149);
+            expect(position.height).withContext(context).toBeGreaterThan(99);
+            expect(Math.min(position.width / 150, position.height / 100))
+              .withContext(context)
+              .toBeLessThan(1.2);
+          }
+        }
+      );
+    });
+  });
 });

@@ -448,6 +448,41 @@ class PDFLinkService {
           );
         }
       }
+      const pageView = this.pdfViewer.getPageView(
+        (pageNumber || this.page) - 1
+      );
+      if (pageView) {
+        // The coordinates of the following parameters start in the top left
+        // corner of the page, as displayed.
+        const { viewport } = pageView;
+        const toPagePoint = (x, y) =>
+          viewport.convertToPdfPoint(
+            (x || 0) * viewport.scale,
+            (y || 0) * viewport.scale
+          );
+
+        const [view, offset] = params.get("view")?.split(",") ?? [];
+        if (view === "Fit" || view === "FitB") {
+          dest = [null, { name: view }];
+        } else if (view === "FitH" || view === "FitBH") {
+          const point = toPagePoint(0, parseFloat(offset));
+          dest = [null, { name: "XYZ" }, ...point, "page-width"];
+        } else if (view === "FitV" || view === "FitBV") {
+          const point = toPagePoint(parseFloat(offset), 0);
+          dest = [null, { name: "XYZ" }, ...point, "page-height"];
+        }
+
+        const [left, top, width, height] =
+          params.get("viewrect")?.split(",").map(parseFloat) ?? [];
+        if (width > 0 && height > 0) {
+          dest = [
+            null,
+            { name: "FitR" },
+            ...toPagePoint(left, top),
+            ...toPagePoint(left + width, top + height),
+          ];
+        }
+      }
       if (dest) {
         this.pdfViewer.scrollPageIntoView({
           pageNumber: pageNumber || this.page,

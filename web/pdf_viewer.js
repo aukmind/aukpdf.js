@@ -1948,11 +1948,11 @@ class PDFViewer {
 
         widthScale =
           (this.container.clientWidth - hPadding) /
-          width /
+          (changeOrientation ? height : width) /
           PixelsPerInch.PDF_TO_CSS_UNITS;
         heightScale =
           (this.container.clientHeight - vPadding) /
-          height /
+          (changeOrientation ? width : height) /
           PixelsPerInch.PDF_TO_CSS_UNITS;
         scale = Math.min(Math.abs(widthScale), Math.abs(heightScale));
         break;
