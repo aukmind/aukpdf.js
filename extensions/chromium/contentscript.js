@@ -276,7 +276,7 @@ function createFullSizeIframe() {
   var iframe = document.createElement("iframe");
   iframe.style.background = "none";
   iframe.style.border = "none";
-  iframe.style.borderRadius = "none";
+  iframe.style.borderRadius = "0";
   iframe.style.boxShadow = "none";
   iframe.style.cssFloat = "none";
   iframe.style.display = "block";

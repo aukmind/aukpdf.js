@@ -146,7 +146,7 @@ function importTemplate(id) {
 
 function renderBooleanPref(shortDescription, description, prefName) {
   var wrapper = importTemplate("checkbox-template");
-  wrapper.title = description;
+  wrapper.firstElementChild.title = description;
 
   var checkbox = wrapper.querySelector('input[type="checkbox"]');
   checkbox.onchange = function () {

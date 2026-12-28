@@ -224,7 +224,7 @@ function requestAccessToLocalFile(fileUrl, overlayManager, callback) {
       // checkbox causes the extension to reload, and Chrome will close all
       // tabs upon reload.
       ChromeCom.request("openExtensionsPageForFileAccess", {
-        newTab: e.ctrlKey || e.metaKey || e.button === 1 || window !== top,
+        newTab: e.ctrlKey || e.metaKey || window !== top,
       });
     };
 
@@ -235,7 +235,12 @@ function requestAccessToLocalFile(fileUrl, overlayManager, callback) {
     document.getElementById("chrome-file-fallback").onchange = function () {
       const file = this.files[0];
       if (file) {
-        const originalFilename = decodeURIComponent(fileUrl.split("/").pop());
+        let originalFilename = fileUrl.split("/").pop();
+        try {
+          originalFilename = decodeURIComponent(originalFilename);
+        } catch {
+          // The name has a "%" which isn't an escape.
+        }
         let originalUrl = fileUrl;
         if (originalFilename !== file.name) {
           const msg =

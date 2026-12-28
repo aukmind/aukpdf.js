@@ -310,16 +310,7 @@ chrome.webNavigation.onBeforeNavigate.addListener(
     }
   },
   {
-    url: [
-      {
-        urlPrefix: "file://",
-        pathSuffix: ".pdf",
-      },
-      {
-        urlPrefix: "file://",
-        pathSuffix: ".PDF",
-      },
-    ],
+    url: [{ urlMatches: "(?i)^file://[^?]*\\.pdf(\\?|$)" }],
   }
 );
 
@@ -367,7 +358,7 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     // just give the full URL (e.g. data URLs).
     var origin = /^[^:]+:\/\/[^/]+/.exec(parentUrl);
     sendResponse(origin ? origin[0] : parentUrl);
-    return true;
+    return undefined;
   }
   if (message && message.action === "isAllowedFileSchemeAccess") {
     chrome.extension.isAllowedFileSchemeAccess(sendResponse);
