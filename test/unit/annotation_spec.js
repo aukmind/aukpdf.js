@@ -823,6 +823,37 @@ describe("annotation", function () {
       expect(data.popupRef).toEqual("820R");
     });
 
+    it("should handle a group whose main annotation is missing", async function () {
+      const groupRef = Ref.get(822, 0);
+      const missingRef = Ref.get(999, 0);
+      const groupDict = new Dict();
+      groupDict.set("Subtype", Name.get("Highlight"));
+      groupDict.set("IRT", missingRef);
+      groupDict.set("RT", Name.get("Group"));
+      groupDict.set("Contents", "Text");
+      const popupRef = Ref.get(823, 0);
+      const popupDict = new Dict();
+      popupDict.set("Subtype", Name.get("Popup"));
+      popupDict.set("Parent", groupRef);
+      const xref = new XRefMock([
+        { ref: groupRef, data: groupDict },
+        { ref: popupRef, data: popupDict },
+        { ref: missingRef, data: null },
+      ]);
+      groupDict.assignXref(xref);
+      popupDict.assignXref(xref);
+
+      for (const annotationRef of [groupRef, popupRef]) {
+        const { data } = await AnnotationFactory.create(
+          xref,
+          annotationRef,
+          annotationGlobalsMock,
+          idFactoryMock
+        );
+        expect(data.contentsObj).toEqual({ str: "Text", dir: "ltr" });
+      }
+    });
+
     it("should parse the annotation name", async function () {
       const annotationDict = new Dict();
       annotationDict.set("Type", Name.get("Annot"));

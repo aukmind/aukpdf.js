@@ -1805,11 +1805,13 @@ class MarkupAnnotation extends Annotation {
     }
     let popupRef = null;
 
-    if (this.data.replyType === AnnotationReplyType.GROUP) {
+    const parent =
+      this.data.replyType === AnnotationReplyType.GROUP
+        ? dict.get("IRT")
+        : null;
+    if (parent instanceof Dict) {
       // Subordinate annotations in a group should inherit
       // the group attributes from the primary annotation.
-      const parent = dict.get("IRT");
-
       this.setTitle(parent.get("T"));
       this.data.titleObj = this._title;
 
@@ -5003,7 +5005,7 @@ class PopupAnnotation extends Annotation {
     }
 
     let parentItem = dict.get("Parent");
-    if (!parentItem) {
+    if (!(parentItem instanceof Dict)) {
       warn("Popup annotation has a missing or invalid parent annotation.");
       return;
     }
@@ -5011,10 +5013,11 @@ class PopupAnnotation extends Annotation {
     this.data.creationDate = parentItem.get("CreationDate") || "";
 
     const rt = parentItem.get("RT");
-    if (isName(rt, AnnotationReplyType.GROUP)) {
+    const irt = parentItem.get("IRT");
+    if (isName(rt, AnnotationReplyType.GROUP) && irt instanceof Dict) {
       // Subordinate annotations in a group should inherit
       // the group attributes from the primary annotation.
-      parentItem = parentItem.get("IRT");
+      parentItem = irt;
     }
 
     if (!parentItem.has("M")) {
