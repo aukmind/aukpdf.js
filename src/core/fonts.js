@@ -150,6 +150,17 @@ function adjustWidths(properties) {
     glyphsWidths[glyph] *= scale;
   }
   properties.defaultWidth *= scale;
+
+  const { defaultVMetrics, vmetrics } = properties;
+  if (defaultVMetrics) {
+    for (let i = 0; i < defaultVMetrics.length; i++) {
+      defaultVMetrics[i] *= scale;
+    }
+    for (const cid in vmetrics) {
+      // The glyphs of a range share their metrics.
+      vmetrics[cid] = vmetrics[cid].map(x => x * scale);
+    }
+  }
 }
 
 function adjustTrueTypeToUnicode(properties, isSymbolicFont, nameRecords) {

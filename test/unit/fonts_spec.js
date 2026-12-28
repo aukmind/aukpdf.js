@@ -1349,6 +1349,27 @@ describe("Font", () => {
       expect(font.defaultWidth).toEqual(500);
     });
 
+    it("should scale the vertical metrics with the font matrix", () => {
+      const metrics = [-1000, 250, 800];
+      const font = createFont(
+        [0, 0, 1000, 1000],
+        [0.0005, 0, 0, 0.0005, 0, 0],
+        {
+          widths: { 65: 600 },
+          defaultWidth: 500,
+          vertical: true,
+          defaultVMetrics: [-900, 250, 880],
+          vmetrics: { 65: metrics, 66: metrics },
+        }
+      );
+      expect(font.widths).toEqual({ 65: 1200 });
+      expect(font.defaultVMetrics).toEqual([-1800, 500, 1760]);
+      expect(font.vmetrics).toEqual({
+        65: [-2000, 500, 1600],
+        66: [-2000, 500, 1600],
+      });
+    });
+
     function getHorizontalExtents(data) {
       const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
       const numTables = view.getUint16(4);
