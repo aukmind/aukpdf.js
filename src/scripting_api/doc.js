@@ -169,6 +169,8 @@ class Doc {
 
   #calculateNow;
 
+  #format;
+
   constructor(data) {
     this.#bookmarkRoot = new Bookmark("Root", null, { items: data.outline });
     this.#baseURL = data.baseURL || "";
@@ -220,6 +222,7 @@ class Doc {
     this.#actions = createMap(data.actions);
     this.#appObjects = data.appObjects;
     this.#calculateNow = data.calculateNow;
+    this.#format = data.format;
     this.#globalEval = data.globalEval;
     this.#send = data.send;
     this.#userActivationData = data.userActivationData;
@@ -1391,8 +1394,9 @@ class Doc {
       FieldInternals.setValue(field, field.defaultValue);
       FieldInternals.send(field, {
         value: field.defaultValue,
-        formattedValue: null,
-        selRange: [0, 0],
+        formattedValue: this.#format(field),
+        // With a selection, the value is the typed text and not an option.
+        ...(FieldInternals.getIsChoice(field) ? null : { selRange: [0, 0] }),
       });
     }
 

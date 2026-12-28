@@ -1891,6 +1891,34 @@ describe("Scripting", function () {
       ).toEqual([null, null, 1, 2, null, 5, 4, 3]);
     });
 
+    it("should show the default value of a reset field", async () => {
+      const number = createText({
+        defaultValue: "5",
+        actions: { Format: [`AFNumber_Format(2, 0, 0, 0, "$", true);`] },
+      });
+      const combo = createChoice(["US", "FR"], {
+        value: "FR",
+        currentValueIndices: 1,
+        defaultValue: "US",
+        editable: true,
+      });
+      createSandbox({ number: [number], combo: [combo] });
+
+      await myeval(`(resetForm(), 0)`);
+      expect(send_queue.get(number.id)).toEqual({
+        id: number.id,
+        value: "5",
+        formattedValue: "$5.00",
+        selRange: [0, 0],
+      });
+      // Without selRange, else the value is shown instead of its label.
+      expect(send_queue.get(combo.id)).toEqual({
+        id: combo.id,
+        value: "US",
+        formattedValue: null,
+      });
+    });
+
     it("should reset the descendants of a non-terminal field", async () => {
       const refIds = [0, 1, 2, 3, 4].map(_ => getId());
       const text = id => ({

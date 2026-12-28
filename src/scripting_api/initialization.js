@@ -117,6 +117,7 @@ function initSandbox(params) {
     appObjects,
     userActivationData,
     calculateNow: () => eventDispatcher.calculateNow(),
+    format: field => eventDispatcher.format(field),
   });
   eventDispatcher = new EventDispatcher(
     doc,
