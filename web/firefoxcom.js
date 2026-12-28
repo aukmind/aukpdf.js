@@ -533,16 +533,18 @@ class SignatureStorage {
       );
       this.#signal = null;
     }
-    if (!this.#signatures) {
-      this.#signatures = new Map();
-      const data = await this.#handleSignature({ action: "get" });
-      if (data) {
-        for (const { uuid, description, signatureData } of data) {
-          this.#signatures.set(uuid, { description, signatureData });
-        }
+    return (this.#signatures ||= this.#load());
+  }
+
+  async #load() {
+    const signatures = new Map();
+    const data = await this.#handleSignature({ action: "get" });
+    if (data) {
+      for (const { uuid, description, signatureData } of data) {
+        signatures.set(uuid, { description, signatureData });
       }
     }
-    return this.#signatures;
+    return signatures;
   }
 
   async isFull() {
@@ -565,7 +567,7 @@ class SignatureStorage {
     if (!uuid) {
       return null;
     }
-    this.#signatures.set(uuid, data);
+    (await this.getAll()).set(uuid, data);
     return uuid;
   }
 
