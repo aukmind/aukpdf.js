@@ -289,5 +289,27 @@ describe("pdfHandler", function () {
         expect(response).toEqual(expected);
       }
     });
+
+    it("opens the viewer when the extension URL is missing", function () {
+      const { listeners, updatedTabs } = loadBackground();
+      listeners.navigationError.dispatch({
+        error: "net::ERR_FILE_NOT_FOUND",
+        frameId: 0,
+        tabId: 3,
+        url,
+      });
+      expect(updatedTabs).toEqual([[3, viewerUrl]]);
+    });
+
+    it("doesn't open the viewer when the user went to another page", function () {
+      const { listeners, updatedTabs } = loadBackground();
+      listeners.navigationError.dispatch({
+        error: "net::ERR_ABORTED",
+        frameId: 0,
+        tabId: 3,
+        url,
+      });
+      expect(updatedTabs).toEqual([]);
+    });
   });
 });

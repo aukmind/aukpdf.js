@@ -92,6 +92,10 @@ limitations under the License.
         // Not a top-level frame. Cannot easily navigate a specific child frame.
         return;
       }
+      if (details.error === "net::ERR_ABORTED") {
+        // The user went to another page.
+        return;
+      }
       const url = resolveViewerURL(details.url);
       if (url) {
         console.log(`Redirecting ${details.url} to ${url} (fallback)`);
