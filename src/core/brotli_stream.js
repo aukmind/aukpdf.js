@@ -15,7 +15,6 @@
 
 import { DecodeStream } from "./decode_stream.js";
 import { makeBrotliDecode } from "../../external/brotli/decode.js";
-import { Stream } from "./stream.js";
 
 class BrotliStream extends DecodeStream {
   static #decode = null;
@@ -55,26 +54,13 @@ class BrotliStream extends DecodeStream {
   }
 
   async asyncGetBytes() {
-    const { decompressed, compressed } =
-      await this.asyncGetBytesFromDecompressionStream("brotli");
-    if (decompressed) {
-      return decompressed;
-    }
-    // DecompressionStream failed (for example because there are some extra
-    // bytes after the end of the compressed data), so we fallback to our
+    const data = await this.asyncGetBytesFromDecompressionStream("brotli");
+    // DecompressionStream can fail (for example because there are some extra
+    // bytes after the end of the compressed data), then we fallback to our
     // decoder.
-    // We already get the bytes from the underlying stream, so we just reuse
-    // them to avoid get them again.
-
-    this.#isAsync = false;
-    this.stream = new Stream(
-      compressed,
-      0,
-      compressed.length,
-      this.stream.dict
-    );
+    this.#isAsync = !!data;
     this.reset();
-    return null;
+    return data;
   }
 
   get isAsync() {

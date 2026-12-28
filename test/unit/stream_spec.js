@@ -15,6 +15,7 @@
 
 import { isNodeJS, stringToBytes } from "../../src/shared/util.js";
 import { Stream, StringStream } from "../../src/core/stream.js";
+import { BrotliStream } from "../../src/core/brotli_stream.js";
 import { ChunkedStreamManager } from "../../src/core/chunked_stream.js";
 import { createImage } from "../../src/core/editor/pdf_images.js";
 import { Dict } from "../../src/core/primitives.js";
@@ -98,6 +99,31 @@ describe("stream", function () {
       await expectAsync(manager.requestAllChunks()).toBeRejected();
       const stream = await manager.requestAllChunks();
       expect(stream.isDataLoaded).toBeTrue();
+    });
+  });
+
+  describe("BrotliStream", function () {
+    const input = [
+      27, 26, 0, 248, 141, 212, 78, 249, 195, 140, 170, 145, 208, 216, 222, 52,
+      72, 8, 75, 153, 82, 100, 159, 72, 32, 184, 14, 9,
+    ];
+    const expected = "Hello, hello, hello, hello!";
+
+    it("should be readable again after an async read", async function () {
+      // Not all browsers support "brotli" here.
+      const bytes = stringToBytes(expected);
+      spyOn(globalThis, "DecompressionStream").and.returnValue(
+        new TransformStream({
+          transform() {},
+          flush(controller) {
+            controller.enqueue(bytes);
+          },
+        })
+      );
+      const stream = new BrotliStream(new Stream(new Uint8Array(input)));
+      expect(await stream.asyncGetBytes()).toEqual(bytes);
+      stream.reset();
+      expect(stream.getString()).toEqual(expected);
     });
   });
 
@@ -210,6 +236,29 @@ describe("stream", function () {
       it("should decode a large stream", async function () {
         const flate = new FlateStream(new Stream(compressed));
         expect(await flate.asyncGetBytes()).toEqual(data);
+      });
+
+      it("should be readable again after native decompression", async function () {
+        for (const bytes of [compressed, await deflate(compressed)]) {
+          let flate = new FlateStream(new Stream(bytes));
+          if (bytes !== compressed) {
+            flate = new FlateStream(flate);
+          }
+          expect(await flate.asyncGetBytes()).toEqual(data);
+          expect(flate.getBytes()).toEqual(data);
+          flate.reset();
+          expect(await flate.asyncGetBytes()).toEqual(data);
+        }
+      });
+
+      it("should keep the original stream when native decompression fails", async function () {
+        const bytes = compressed.subarray(0, -100);
+        const flate = new FlateStream(new Stream(bytes));
+        expect(await flate.asyncGetBytes()).toBeNull();
+
+        const original = flate.getOriginalStream();
+        original.reset();
+        expect(original.getBytes()).toEqual(bytes);
       });
 
       it("should decode an image stream, whatever its expected length", async function () {

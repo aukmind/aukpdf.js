@@ -124,6 +124,8 @@ class DecodeStream extends BaseStream {
     const bytes =
       (this.stream.isAsync && (await this.stream.asyncGetBytes())) ||
       this.stream.getBytes();
+    // Let the JS decoder read the same input later.
+    this.stream.reset();
 
     try {
       const { readable, writable } = new DecompressionStream(name);
@@ -150,7 +152,7 @@ class DecodeStream extends BaseStream {
       }
       // Avoid copying single-chunk output.
       if (chunks.length === 1) {
-        return { decompressed: chunks[0], compressed: bytes };
+        return chunks[0];
       }
       const data = new Uint8Array(totalLength);
       let offset = 0;
@@ -158,9 +160,9 @@ class DecodeStream extends BaseStream {
         data.set(chunk, offset);
         offset += chunk.byteLength;
       }
-      return { decompressed: data, compressed: bytes };
+      return data;
     } catch {
-      return { decompressed: null, compressed: bytes };
+      return null;
     }
   }
 

@@ -192,29 +192,20 @@ class FlateStream extends DecodeStream {
       this.reset();
       return this.getBytes(decodedLength);
     }
-    // After native decoding succeeds, the JS decoder cannot reuse the input.
     this.#decodeInJS = false;
-    const { decompressed, compressed } =
-      await this.asyncGetBytesFromDecompressionStream("deflate");
-    if (decompressed) {
-      return decompressed;
-    }
-    // Restart the JS decoder with the captured input. A filter chain may have
-    // already partially decoded this stream.
+    const data = await this.asyncGetBytesFromDecompressionStream("deflate");
+    this.#isAsync = !!data;
 
-    this.#isAsync = false;
-    this.stream = new Stream(
-      compressed,
-      2 /* zlib header */,
-      compressed.length - 2,
-      this.stream.dict
-    );
+    // Restart the JS decoder, for a later `getBytes`. A filter chain may have
+    // already partially decoded this stream.
+    this.stream.reset();
+    this.stream.skip(2); // zlib header
     this.bufferLength = 0;
     this.eof = false;
     this.codeBuf = 0;
     this.codeSize = 0;
     this.reset();
-    return null;
+    return data;
   }
 
   get isAsync() {
