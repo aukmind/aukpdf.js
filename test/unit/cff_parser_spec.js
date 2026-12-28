@@ -546,6 +546,27 @@ describe("CFFParser", function () {
     expect(result.seacs.size).toEqual(0);
   });
 
+  it("ignores what follows endchar", function () {
+    const subrs = new CFFIndex();
+    subrs.add(new Uint8Array([/* endchar */ 14, /* callsubr */ 10]));
+    const glyphs = [
+      [144, 22, 149, 6, 14, /* callsubr */ 10],
+      [144, 22, 149, 6, 32, /* callsubr */ 10, 10],
+    ];
+    const charStrings = new CFFIndex();
+    for (const glyph of glyphs) {
+      charStrings.add(new Uint8Array(glyph));
+    }
+
+    parser.parseCharStrings({
+      charStrings,
+      localSubrIndex: subrs,
+      privateDict: privateDictStub,
+    });
+
+    expect(charStrings.objects.map(data => [...data])).toEqual(glyphs);
+  });
+
   it("duplicates glyph 0 with its width and FDSelect", function () {
     const { charStrings, widths } = cff;
     cff.isCIDFont = true;
@@ -853,6 +874,36 @@ describe("CFFParser", function () {
 
       expect(subrs.get(0)).withContext(name).toEqual(new Uint8Array(subrBytes));
       expect(widths).withContext(name).toEqual(expectedWidths);
+    }
+  });
+
+  it("doesn't repair a shared subroutine for an invalid glyph", function () {
+    const invalid = [32, /* callsubr */ 10, 14];
+    for (const [subr, valid] of [
+      [
+        [/* rlineto */ 5, 142, /* hlineto */ 6, 11],
+        [140, 141, 32, 10, 14],
+      ],
+      [
+        [/* hintmask */ 19, 128, 11],
+        [139, 139, /* hstem */ 1, 32, 10, 14],
+      ],
+    ]) {
+      const subrs = new CFFIndex();
+      subrs.add(new Uint8Array(subr));
+      const charStrings = new CFFIndex();
+      charStrings.add(new Uint8Array(invalid));
+      charStrings.add(new Uint8Array(valid));
+
+      parser.parseCharStrings({
+        charStrings,
+        localSubrIndex: subrs,
+        privateDict: privateDictStub,
+      });
+
+      expect(subrs.get(0)).toEqual(new Uint8Array(subr));
+      expect(charStrings.get(0)).toEqual(new Uint8Array([14]));
+      expect(charStrings.get(1)).toEqual(new Uint8Array(valid));
     }
   });
 

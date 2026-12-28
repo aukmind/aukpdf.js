@@ -686,6 +686,9 @@ class CFFParser {
       } else if (value === 19 || value === 20) {
         state.hints += stackSize >> 1;
         if (state.hints === 0) {
+          if (state.callDepth > 0) {
+            return false; // Other glyphs can use the subroutine.
+          }
           // Not a valid value (see bug 1529502): just remove it.
           removeCharStringBytes(cursor, data, j - 1, j);
           continue;
@@ -729,6 +732,9 @@ class CFFParser {
           return false;
         }
         state.callDepth--;
+        if (state.ended) {
+          return true;
+        }
         stackSize = state.stackSize;
         argStarts[0] = -1;
         continue;
@@ -772,7 +778,7 @@ class CFFParser {
               validationCommand.min
           );
 
-          if (stackSize === 0) {
+          if (stackSize === 0 && state.callDepth === 0) {
             // Just "fix" the outline in replacing command by a endchar:
             // it could lead to wrong rendering of some glyphs or not.
             // For example, the pdf in #6132 is well-rendered.
@@ -806,6 +812,10 @@ class CFFParser {
               argStarts[extraArgs]
             );
           }
+        }
+        if (validationCommand.id === "endchar") {
+          state.ended = true;
+          return true;
         }
         if ("stackDelta" in validationCommand) {
           if ("stackFn" in validationCommand) {
@@ -850,6 +860,7 @@ class CFFParser {
         seac: null,
         width: null,
         hasVStems: false,
+        ended: false,
       };
       let valid = true;
       let localSubrToUse = null;
