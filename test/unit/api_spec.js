@@ -436,6 +436,30 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    it("creates pdf doc from a DataView and from shared memory", async function () {
+      const pdf = await DefaultFileReaderFactory.fetch({
+        path: TEST_PDFS_PATH + basicApiFileName,
+      });
+      const padded = new Uint8Array(pdf.length + 20);
+      padded.set(pdf, 10);
+      const views = [new DataView(padded.buffer, 10, pdf.length)];
+
+      // Only defined in cross-origin isolated pages, and in Node.js.
+      if (typeof SharedArrayBuffer !== "undefined") {
+        const shared = new Uint8Array(new SharedArrayBuffer(pdf.length));
+        shared.set(pdf);
+        views.push(shared);
+      }
+
+      for (const data of views) {
+        const loadingTask = getDocument({ data });
+        const pdfDoc = await loadingTask.promise;
+        expect(pdfDoc.numPages).toEqual(3);
+        expect(data.byteLength).toEqual(pdf.length);
+        await loadingTask.destroy();
+      }
+    });
+
     it("creates pdf doc from ArrayBuffer", async function () {
       const { buffer: arrayBufferPdf } = await DefaultFileReaderFactory.fetch({
         path: TEST_PDFS_PATH + basicApiFileName,

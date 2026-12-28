@@ -72,7 +72,11 @@ function getDataProp(val) {
       "Please provide binary data as `Uint8Array`, rather than `Buffer`."
     );
   }
-  if (val instanceof Uint8Array && val.byteLength === val.buffer.byteLength) {
+  if (
+    val instanceof Uint8Array &&
+    val.buffer instanceof ArrayBuffer && // Shared memory can't be transferred.
+    val.byteLength === val.buffer.byteLength
+  ) {
     // Use the data as-is when it's already a Uint8Array that completely
     // "utilizes" its underlying ArrayBuffer, to prevent any possible
     // issues when transferring it to the worker-thread.
@@ -80,6 +84,9 @@ function getDataProp(val) {
   }
   if (typeof val === "string") {
     return stringToBytes(val);
+  }
+  if (val instanceof DataView) {
+    return new Uint8Array(val.buffer, val.byteOffset, val.byteLength).slice();
   }
   if (
     val instanceof ArrayBuffer ||
