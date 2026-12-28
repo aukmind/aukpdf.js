@@ -15,8 +15,14 @@
 
 import { Util, warn } from "../shared/util.js";
 import { ColorSpace } from "./colorspace.js";
+import { MathClamp } from "../shared/proposals.js";
 import { QCMS } from "../../external/qcms/qcms_utils.js";
 import { WasmLoader } from "./wasm_loader.js";
+
+// The fraction is truncated when the value is converted to an integer.
+function toByte(value) {
+  return MathClamp(value * 255, 0, 255);
+}
 
 class IccColorSpace extends ColorSpace {
   #transformer;
@@ -42,16 +48,16 @@ class IccColorSpace extends ColorSpace {
       case 1:
         inType = qcms.DataType.Gray8;
         this.#convertPixel = (src, srcOffset) =>
-          qcms.qcms_convert_one(this.#transformer, src[srcOffset] * 255);
+          qcms.qcms_convert_one(this.#transformer, toByte(src[srcOffset]));
         break;
       case 3:
         inType = qcms.DataType.RGB8;
         this.#convertPixel = (src, srcOffset) =>
           qcms.qcms_convert_three(
             this.#transformer,
-            src[srcOffset] * 255,
-            src[srcOffset + 1] * 255,
-            src[srcOffset + 2] * 255
+            toByte(src[srcOffset]),
+            toByte(src[srcOffset + 1]),
+            toByte(src[srcOffset + 2])
           );
         break;
       case 4:
@@ -59,10 +65,10 @@ class IccColorSpace extends ColorSpace {
         this.#convertPixel = (src, srcOffset) =>
           qcms.qcms_convert_four(
             this.#transformer,
-            src[srcOffset] * 255,
-            src[srcOffset + 1] * 255,
-            src[srcOffset + 2] * 255,
-            src[srcOffset + 3] * 255
+            toByte(src[srcOffset]),
+            toByte(src[srcOffset + 1]),
+            toByte(src[srcOffset + 2]),
+            toByte(src[srcOffset + 3])
           );
         break;
       default:
@@ -98,9 +104,8 @@ class IccColorSpace extends ColorSpace {
     const { numComps } = this;
     const length = count * numComps;
     const scaled = new Uint8Array(length);
-    // Uint8Array matches the truncation and wrapping of the scalar Wasm calls.
     for (let i = 0; i < length; i++) {
-      scaled[i] = src[i] * 255;
+      scaled[i] = toByte(src[i]);
     }
     QCMS._destBuffer = dest;
     QCMS._destOffset = destOffset;

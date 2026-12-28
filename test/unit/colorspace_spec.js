@@ -14,6 +14,12 @@
  */
 
 import { AlternateCS, ColorSpace, LabCS } from "../../src/core/colorspace.js";
+import {
+  DefaultBinaryDataFactory,
+  ICC_URL,
+  WASM_URL,
+  XRefMock,
+} from "./test_utils.js";
 import { Dict, Name, Ref } from "../../src/core/primitives.js";
 import { FunctionType, PDFFunctionFactory } from "../../src/core/function.js";
 import {
@@ -22,7 +28,7 @@ import {
 } from "../../src/core/image_utils.js";
 import { Stream, StringStream } from "../../src/core/stream.js";
 import { ColorSpaceUtils } from "../../src/core/colorspace_utils.js";
-import { XRefMock } from "./test_utils.js";
+import { IccColorSpace } from "../../src/core/icc_colorspace.js";
 
 describe("colorspace", function () {
   describe("ColorSpace.isDefaultDecode", function () {
@@ -65,6 +71,41 @@ describe("colorspace", function () {
           9, 0, 64, 128, 9, 255, 191, 128, 9, 26, 51, 77, 9, 9,
         ])
       );
+    });
+  });
+
+  describe("IccColorSpace", function () {
+    it("should clamp values that are out of range", async function () {
+      const factory = new DefaultBinaryDataFactory({
+        iccUrl: ICC_URL,
+        wasmUrl: WASM_URL,
+      });
+      const cmyk = await IccColorSpace.createCmyk({
+        handler: { sendWithPromise: (_name, params) => factory.fetch(params) },
+        options: { useWasm: true, useWorkerFetch: false },
+      });
+
+      for (const [color, clamped] of [
+        [
+          [0, 0, 0, 1.1],
+          [0, 0, 0, 1],
+        ],
+        [
+          [0, 0, 0, -0.1],
+          [0, 0, 0, 0],
+        ],
+        [
+          [2, -1, 0.5, 0],
+          [1, 0, 0.5, 0],
+        ],
+      ]) {
+        const expected = cmyk.getRgb(clamped, 0);
+        expect(cmyk.getRgb(color, 0)).withContext(color).toEqual(expected);
+
+        const dest = new Uint8ClampedArray(3);
+        cmyk.getRgbItems(color, 1, dest, 0, /* alpha01 = */ 0);
+        expect(dest).withContext(color).toEqual(expected);
+      }
     });
   });
 
