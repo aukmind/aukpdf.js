@@ -146,6 +146,7 @@ async function writeStream(stream, buffer, transform) {
       let newFilter, newParams;
       if (!filter) {
         newFilter = Name.get("FlateDecode");
+        dict.delete("DecodeParms");
       } else if (!isFilterZeroFlateDecode) {
         newFilter = Array.isArray(filter)
           ? [Name.get("FlateDecode"), ...filter]

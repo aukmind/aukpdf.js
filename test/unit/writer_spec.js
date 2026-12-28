@@ -296,6 +296,21 @@ describe("Writer", function () {
       }
     });
 
+    it("should drop unused DecodeParms when compressing a stream", async function () {
+      const params = new Dict();
+      params.set("Predictor", 12);
+      params.set("Columns", 4);
+      const stream = new StringStream("a".repeat(300), new Dict());
+      stream.dict.set("DecodeParms", params);
+
+      const buffer = [];
+      await writeValue(stream, buffer, null);
+
+      expect(buffer.join("")).toMatch(
+        /^<< \/Filter \/FlateDecode \/Length \d+>> stream\n/
+      );
+    });
+
     it("should not compress a metadata stream", async function () {
       // Above the compression threshold.
       const string = "a".repeat(300);
