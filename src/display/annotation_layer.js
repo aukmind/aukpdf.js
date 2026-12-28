@@ -124,6 +124,14 @@ const SHAPE_TYPES = new Set([
   AnnotationType.INK,
 ]);
 
+// Fonts to measure with, by the start of the name in the default appearance.
+const MEASURED_FONTS = new Map([
+  ["Ar", "Arial"],
+  ["Co", "Courier"],
+  ["He", "Helvetica"],
+  ["Ti", "Times"],
+]);
+
 // True during a focus() call requested by the sandbox.
 let isScriptFocusing = false;
 
@@ -1777,7 +1785,8 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
     const PADDING = 6;
     const fontSize = Math.max(
       MIN_FONT_SIZE,
-      (this.#fieldWidth - PADDING) / getTextWidth(element.value, "sans-serif")
+      (this.#fieldWidth - PADDING) /
+        getTextWidth(element.value, element.style.fontFamily || "sans-serif")
     );
     element.style.fontSize = `calc(${Math.min(fontSize, this._fontSize)}px * var(--total-scale-factor))`;
   }
@@ -1793,10 +1802,16 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
     if (!change || !doNotScroll || !fontSize || multiLine || comb || password) {
       return false;
     }
+    const font = MEASURED_FONTS.get(fontName.slice(0, 2));
+    if (!font) {
+      return false;
+    }
     const text =
       value.slice(0, selectionStart) + change + value.slice(selectionEnd);
-    const font = fontName.startsWith("Ti") ? "Times" : "Helvetica";
-    return getTextWidth(text, font) * fontSize > this.#fieldWidth;
+    const width = getTextWidth(text, font);
+    return (
+      width * fontSize > this.#fieldWidth && width > getTextWidth(value, font)
+    );
   }
 
   render() {

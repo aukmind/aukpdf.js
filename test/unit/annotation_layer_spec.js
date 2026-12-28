@@ -540,5 +540,26 @@ describe("AnnotationLayer", function () {
         [6, 26, 31, 6],
       ]);
     });
+
+    it("accepts a change which shortens a text that is too long", async function () {
+      const data = await openPage([
+        getWidget(`/FT /Tx /T (a) /Ff 8388608 /V (${"m".repeat(50)})`),
+      ]);
+      await renderLayer(data);
+      const isRefused = (start, end) => {
+        const input = getElement("4R");
+        input.setSelectionRange(start, end);
+        return !input.dispatchEvent(
+          new InputEvent("beforeinput", { data: "m", cancelable: true })
+        );
+      };
+      expect(isRefused(0, 5)).toBeFalse();
+      expect(isRefused(0, 0)).toBeTrue();
+
+      data.annotations[0].defaultAppearanceData.fontName = "F1";
+      pageDiv.replaceChildren();
+      await renderLayer(data);
+      expect(isRefused(0, 5)).toBeFalse();
+    });
   });
 });
