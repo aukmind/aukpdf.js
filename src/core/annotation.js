@@ -3618,28 +3618,41 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
 
   // Draw the button again when a script changed its colors.
   #updateAppearances(xref, annotationStorage) {
-    if (!this._updateColors(annotationStorage)) {
-      return false;
-    }
+    const hasNewColors = this._updateColors(annotationStorage);
     if (this.data.pushButton) {
-      // The caption, unless there's an icon.
-      const mk = xref.fetchIfRef(this.ref)?.get("MK");
-      const caption = mk instanceof Dict ? mk.get("CA") : null;
       this._hasText =
-        typeof caption === "string" && !mk.has("I") && !mk.get("TP");
-      if (this._hasText) {
-        this.#caption = stringToPDFString(caption);
-        this.data.textAlignment = 1;
-      }
+        hasNewColors && this.#updateCaption(xref, annotationStorage);
       return this._hasText;
     }
-    if (!this.#mark) {
+    if (!hasNewColors || !this.#mark) {
       return false;
     }
     this._ensureDefaultAppearance();
     this.appearance = null;
     this.checkedAppearance = this.#createAppearance(xref, this.#mark, true);
     this.uncheckedAppearance = this.#createAppearance(xref, this.#mark, false);
+    return true;
+  }
+
+  // Returns false when the button can't be drawn from its caption and colors.
+  #updateCaption(xref, annotationStorage) {
+    const dict = xref.fetchIfRef(this.ref)?.get("MK");
+    const mk = dict instanceof Dict ? dict : Dict.empty;
+    const caption = mk.get("CA");
+    const hasCaption = typeof caption === "string";
+    const { backgroundColor, borderColor } = annotationStorage.get(
+      this.data.id
+    );
+    if (
+      mk.has("I") ||
+      mk.get("TP") ||
+      (!hasCaption && !backgroundColor && !borderColor)
+    ) {
+      return false;
+    }
+    this.#caption = hasCaption ? stringToPDFString(caption) : "";
+    this.data.textAlignment = 1;
+    this._ensureDefaultAppearance();
     return true;
   }
 
@@ -3665,7 +3678,12 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     { width, height, transform = IDENTITY_MATRIX },
     annotationStorage
   ) {
-    const { width: rectWidth, height: rectHeight } = this;
+    const rotation =
+      annotationStorage?.get(this.data.id)?.rotation ?? this.rotation;
+    const [rectWidth, rectHeight] =
+      rotation % 180 === 0
+        ? [this.width, this.height]
+        : [this.height, this.width];
     const scale = Math.min(rectWidth / width, rectHeight / height);
     const w = width * scale,
       h = height * scale;
@@ -3684,6 +3702,9 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     appearanceDict.setIfName("Subtype", "Form");
     appearanceDict.set("FormType", 1);
     appearanceDict.set("BBox", [0, 0, rectWidth, rectHeight]);
+    if (rotation) {
+      appearanceDict.set("Matrix", this.getRotationMatrix(annotationStorage));
+    }
     appearanceDict.set("Resources", resources);
 
     const colors = this.getBorderAndBackgroundAppearances(annotationStorage);
@@ -3696,9 +3717,9 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
   /**
    * Get the icon of an other button, when a script used it for this one.
    */
-  #getFieldIcon(xref, annotationStorage) {
+  async #getFieldIcon(xref, annotationStorage) {
     const id = annotationStorage?.get(this.data.id)?.icon;
-    const dict = id && xref.fetchIfRef(Ref.fromString(id));
+    const dict = id && (await xref.fetchIfRefAsync(Ref.fromString(id)));
     if (!(dict instanceof Dict)) {
       return null;
     }
@@ -3706,9 +3727,9 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
       ["MK", "I"],
       ["AP", "N"],
     ]) {
-      const parent = dict.get(name);
+      const parent = await dict.getAsync(name);
       const ref = parent instanceof Dict ? parent.getRaw(key) : null;
-      const icon = xref.fetchIfRef(ref);
+      const icon = await xref.fetchIfRefAsync(ref);
       if (!(icon instanceof BaseStream)) {
         continue;
       }
@@ -3746,15 +3767,42 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     return createImage(bitmap, xref, { closeBitmap: true });
   }
 
+  async #getIconAppearance(evaluator, annotationStorage, useBitmap = true) {
+    const { xref } = evaluator;
+    const image =
+      (useBitmap
+        ? await this.#createIconImage(evaluator, annotationStorage)
+        : null) || (await this.#getFieldIcon(xref, annotationStorage));
+    if (!image) {
+      return null;
+    }
+    let stream = image.ref;
+    if (!stream) {
+      const { imageStream, imageRenderStream, smaskStream, smaskRenderStream } =
+        image;
+      stream =
+        imageRenderStream ||
+        new JpegStream(imageStream, imageStream.length, null, xref.pdfManager);
+      if (smaskStream) {
+        stream.dict.set("SMask", smaskRenderStream || smaskStream);
+      }
+    }
+    // The icon replaces the caption.
+    this._hasText = false;
+    return this.#createIconAppearance(xref, stream, image, annotationStorage);
+  }
+
   async #savePushButton(evaluator, task, annotationStorage, changes) {
     const { xref } = evaluator;
     const originalDict = xref.fetchIfRef(this.ref);
     if (!(originalDict instanceof Dict)) {
       return;
     }
+    const storageEntry = annotationStorage?.get(this.data.id);
+    const flags = this._buildFlags(storageEntry?.noView, storageEntry?.noPrint);
     const image =
       (await this.#createIconImage(evaluator, annotationStorage)) ||
-      this.#getFieldIcon(xref, annotationStorage);
+      (await this.#getFieldIcon(xref, annotationStorage));
     const hasNewColors = this._updateColors(annotationStorage);
     let appearance;
     if (image) {
@@ -3783,27 +3831,42 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
         RenderingIntentFlag.SAVE
       );
     }
-    if (!appearance) {
+    if (!appearance && flags === undefined) {
       return;
     }
 
-    const apRef = xref.getNewTemporaryRef();
-    changes.put(apRef, { data: appearance });
-
     const dict = originalDict.clone();
-    const AP = new Dict(xref);
-    AP.set("N", apRef);
-    dict.set("AP", AP);
+    if (flags !== undefined) {
+      dict.set("F", flags);
+    }
+    let iconRef = null;
+    if (appearance) {
+      const apRef = (iconRef = xref.getNewTemporaryRef());
+      changes.put(apRef, { data: appearance });
+      const AP = new Dict(xref);
+      AP.set("N", apRef);
+      dict.set("AP", AP);
 
-    if (hasNewColors) {
-      this._setMKDict(dict, this.rotation);
+      if (hasNewColors) {
+        this._setMKDict(dict, storageEntry?.rotation ?? this.rotation);
+      }
     }
     if (image) {
+      if (appearance.dict.has("Matrix")) {
+        // The rotation in /MK also applies to the icon.
+        const iconDict = appearance.dict.clone();
+        iconDict.delete("Matrix");
+        iconRef = xref.getNewTemporaryRef();
+        changes.put(iconRef, {
+          data: new StringStream(appearance.getString(), iconDict),
+        });
+        appearance.reset();
+      }
       const originalMK = dict.get("MK");
       const mk =
         originalMK instanceof Dict ? originalMK.clone() : new Dict(xref);
       // The icon must be a form XObject.
-      mk.set("I", apRef);
+      mk.set("I", iconRef);
       dict.set("MK", mk);
     }
     dict.set("M", `D:${getModificationDate()}`);
@@ -3831,19 +3894,13 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
       this.data.hasOwnCanvas = false;
     }
     // The annotation layer shows the picked icon in interactive forms.
-    const image =
-      (intent & RenderingIntentFlag.ANNOTATIONS_FORMS
-        ? null
-        : await this.#createIconImage(evaluator, annotationStorage)) ||
-      this.#getFieldIcon(evaluator.xref, annotationStorage);
-    if (!image) {
+    const appearance = await this.#getIconAppearance(
+      evaluator,
+      annotationStorage,
+      /* useBitmap = */ !(intent & RenderingIntentFlag.ANNOTATIONS_FORMS)
+    );
+    if (!appearance) {
       return super.getOperatorList(evaluator, task, intent, annotationStorage);
-    }
-    const { imageStream, imageRenderStream, smaskStream, smaskRenderStream } =
-      image;
-    const stream = image.ref || imageRenderStream || imageStream;
-    if (smaskStream) {
-      stream.dict.set("SMask", smaskRenderStream || smaskStream);
     }
     return this.#getOperatorListForAppearance(
       evaluator,
@@ -3851,12 +3908,7 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
       intent,
       annotationStorage,
       /* rotation = */ null,
-      this.#createIconAppearance(
-        evaluator.xref,
-        stream,
-        image,
-        annotationStorage
-      )
+      appearance
     );
   }
 
@@ -3964,11 +4016,9 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     this.#updateAppearances(evaluator.xref, annotationStorage);
 
     if (this.data.pushButton) {
-      return super.getFlattenedAppearance(
-        evaluator,
-        task,
-        annotationStorage,
-        intent
+      return (
+        (await this.#getIconAppearance(evaluator, annotationStorage)) ||
+        super.getFlattenedAppearance(evaluator, task, annotationStorage, intent)
       );
     }
     const value = this.#getAppearanceValue(annotationStorage);

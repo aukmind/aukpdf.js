@@ -48,6 +48,8 @@ import { Dict, Name, Ref, RefMap } from "../../src/core/primitives.js";
 import { Lexer, Parser } from "../../src/core/parser.js";
 import { Catalog } from "../../src/core/catalog.js";
 import { FlateStream } from "../../src/core/flate_stream.js";
+import { GlobalImageCache } from "../../src/core/image_utils.js";
+import { MissingDataException } from "../../src/core/core_utils.js";
 import { PartialEvaluator } from "../../src/core/evaluator.js";
 import { StringStream } from "../../src/core/stream.js";
 import { WorkerTask } from "../../src/core/worker.js";
@@ -130,6 +132,7 @@ describe("annotation", function () {
       idFactory: createIdFactory(/* pageIndex = */ 0),
       fontCache: new RefMap(),
       builtInCMapCache,
+      globalImageCache: new GlobalImageCache(),
       systemFontCache: new Map(),
     });
   });
@@ -5317,6 +5320,158 @@ describe("annotation", function () {
       expect(stream.getString()).toMatch(
         /^\/Tx BMC q 1 0 0 rg 0 0 40 10 re f BT .+\(OK\) Tj ET Q EMC$/
       );
+    });
+
+    it("should save the colors of a push button without a caption", async function () {
+      buttonWidgetDict.set("Ff", AnnotationFieldFlag.PUSHBUTTON);
+      buttonWidgetDict.set("Rect", [0, 0, 40, 10]);
+      buttonWidgetDict.set("A", new Dict());
+      const { getOperatorList, ref, save } =
+        await createWidget(buttonWidgetDict);
+
+      const entry = { backgroundColor: [255, 0, 0] };
+      const { opList } = await getOperatorList(entry);
+      expect(opList.argsArray).toContain(["#ff0000"]);
+
+      const changes = await save(entry);
+      const { data } = changes.get(ref);
+      expect(data.get("MK").get("BG")).toEqual([1, 0, 0]);
+      expect(changes.get(data.get("AP").getRaw("N")).data.getString()).toEqual(
+        "/Tx BMC q 1 0 0 rg 0 0 40 10 re f Q EMC"
+      );
+    });
+
+    it("should draw the artwork of a push button after a print with new colors", async function () {
+      const mk = new Dict();
+      mk.set("CA", "OK");
+      const appearanceDict = new Dict();
+      appearanceDict.set("BBox", [0, 0, 40, 10]);
+      const apDict = new Dict();
+      apDict.set("N", new StringStream("0 0 40 10 re f", appearanceDict));
+      buttonWidgetDict.set("DA", "/Helv 5 Tf 0 g");
+      buttonWidgetDict.set("Ff", AnnotationFieldFlag.PUSHBUTTON);
+      buttonWidgetDict.set("Rect", [0, 0, 40, 10]);
+      buttonWidgetDict.set("A", new Dict());
+      buttonWidgetDict.set("MK", mk);
+      buttonWidgetDict.set("AP", apDict);
+      const { getOperatorList } = await createWidget(buttonWidgetDict);
+
+      const printed = await getOperatorList({ backgroundColor: [255, 0, 0] });
+      expect(printed.opList.fnArray).toContain(OPS.showText);
+
+      const { opList } = await getOperatorList({}, RenderingIntentFlag.DISPLAY);
+      expect(opList.fnArray).not.toContain(OPS.showText);
+      expect(opList.fnArray).toContain(OPS.constructPath);
+    });
+
+    it("should save the visibility of a push button", async function () {
+      const apDict = new Dict();
+      apDict.set("N", new StringStream("0 0 40 10 re f", new Dict()));
+      buttonWidgetDict.set("Ff", AnnotationFieldFlag.PUSHBUTTON);
+      buttonWidgetDict.set("A", new Dict());
+      buttonWidgetDict.set("AP", apDict);
+      const { ref, save } = await createWidget(buttonWidgetDict);
+
+      const changes = await save({ noView: true, noPrint: true });
+      expect(changes.size).toEqual(1);
+      const { data } = changes.get(ref);
+      expect(data.get("F") & AnnotationFlag.HIDDEN).toBeTruthy();
+      expect(data.get("AP")).toBe(apDict);
+    });
+
+    it("should use the icon of another button instead of the caption", async function () {
+      const iconRef = Ref.get(201, 0);
+      const iconDict = new Dict();
+      iconDict.set("Subtype", Name.get("Form"));
+      iconDict.set("BBox", [0, 0, 10, 10]);
+      const sourceMK = new Dict();
+      sourceMK.set("I", iconRef);
+      const sourceRef = Ref.get(200, 0);
+      const sourceDict = new Dict();
+      sourceDict.set("MK", sourceMK);
+
+      const mk = new Dict();
+      mk.set("CA", "OK");
+      mk.set("R", 90);
+      buttonWidgetDict.set("Ff", AnnotationFieldFlag.PUSHBUTTON);
+      buttonWidgetDict.set("Rect", [0, 0, 100, 20]);
+      buttonWidgetDict.set("A", new Dict());
+      buttonWidgetDict.set("MK", mk);
+      const { annotation, getOperatorList, ref, save, xref } =
+        await createWidget(buttonWidgetDict, [
+          { ref: sourceRef, data: sourceDict },
+          { ref: iconRef, data: new StringStream("0 0 10 10 re f", iconDict) },
+        ]);
+      sourceMK.xref = xref;
+
+      // The other button may not be loaded yet.
+      const { fetchIfRef } = xref;
+      spyOn(xref, "fetchIfRef").and.callFake(obj => {
+        if (obj === sourceRef) {
+          throw new MissingDataException(1, 2);
+        }
+        return fetchIfRef.call(xref, obj);
+      });
+      spyOn(xref, "fetchIfRefAsync").and.callFake(async obj =>
+        fetchIfRef.call(xref, obj)
+      );
+
+      const entry = { backgroundColor: [255, 0, 0], icon: "200R" };
+      const { opList } = await getOperatorList(entry);
+      expect(opList.fnArray).not.toContain(OPS.showText);
+      expect(opList.fnArray).toContain(OPS.paintFormXObjectBegin);
+
+      const changes = await save(entry);
+      const { data } = changes.get(ref);
+      const { data: normal } = changes.get(data.get("AP").getRaw("N"));
+      const flattened = await annotation.getFlattenedAppearance(
+        partialEvaluator,
+        new WorkerTask("test flatten"),
+        new Map([[annotation.data.id, entry]]),
+        RenderingIntentFlag.PRINT
+      );
+      // The appearance is upright, then rotated.
+      for (const appearance of [normal, flattened]) {
+        expect(appearance.dict.get("BBox")).toEqual([0, 0, 20, 100]);
+        expect(appearance.dict.get("Matrix")).toEqual([0, 1, -1, 0, 100, 0]);
+        expect(appearance.getString()).toEqual(
+          "q 1 0 0 rg 0 0 20 100 re f Q q 2 0 0 2 0 40 cm /Img0 Do Q"
+        );
+      }
+      const { data: icon } = changes.get(data.get("MK").getRaw("I"));
+      expect(icon.dict.has("Matrix")).toBeFalse();
+    });
+
+    it("should decode the photo used as an icon", async function () {
+      if (typeof OffscreenCanvas === "undefined") {
+        pending("OffscreenCanvas is not supported in Node.js.");
+      }
+      buttonWidgetDict.set("Ff", AnnotationFieldFlag.PUSHBUTTON);
+      buttonWidgetDict.set("Rect", [0, 0, 64, 64]);
+      buttonWidgetDict.set("A", new Dict());
+      const { annotation } = await createWidget(buttonWidgetDict);
+
+      // Enough colors to be saved as a JPEG image.
+      const image = new ImageData(64, 64);
+      for (let i = 0, ii = image.data.length; i < ii; i += 4) {
+        image.data.set([i >> 6, (i >> 2) & 0xff, i & 0xff, 255], i);
+      }
+      const evaluator = Object.create(partialEvaluator, {
+        options: { value: { isOffscreenCanvasSupported: true } },
+      });
+      const appearance = await annotation.getFlattenedAppearance(
+        evaluator,
+        new WorkerTask("test flatten"),
+        new Map([
+          [annotation.data.id, { bitmap: await createImageBitmap(image) }],
+        ]),
+        RenderingIntentFlag.PRINT
+      );
+      const stream = appearance.dict
+        .get("Resources")
+        .get("XObject")
+        .get("Img0");
+      expect(stream.getBytes().length).toEqual(64 * 64 * 3);
     });
 
     it("should embed a new icon into the push button's appearance stream", async function () {
