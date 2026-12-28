@@ -5916,6 +5916,47 @@ page 1 / 3`);
       await loadingTask.destroy();
     });
 
+    it("gets the text of a FreeText annotation while the page is rendered", async function () {
+      const font = name =>
+        `<< /Type /Font /Subtype /Type1 /BaseFont /${name} ` +
+        "/Encoding /WinAnsiEncoding >>";
+      const data = buildTextPdf("BT /F1 10 Tf 10 100 Td (Page) Tj ET", {
+        pageEntries: "/Annots [6 0 R]",
+        objects: [
+          "<< /Type /Annot /Subtype /FreeText /Rect [10 10 90 30] " +
+            "/DA (/F1 10 Tf) /AP << /N 7 0 R >> >>",
+          streamObject(
+            "BT 0 5 Td /F2 10 Tf (Free) Tj /F3 10 Tf ( te) Tj " +
+              "/F4 10 Tf (xt) Tj ET",
+            "/Type /XObject /Subtype /Form /BBox [0 0 80 20] " +
+              "/Resources << /Font << /F2 8 0 R /F3 9 0 R /F4 10 0 R >> >>"
+          ),
+          font("Times-Roman"),
+          font("Courier"),
+          font("Helvetica-Bold"),
+        ],
+      });
+      // The parsing pauses while the standard fonts are fetched.
+      const loadingTask = getDocument({
+        data,
+        useSystemFonts: false,
+        standardFontDataUrl: STANDARD_FONT_DATA_URL,
+      });
+      const pdfDoc = await loadingTask.promise;
+      const pdfPage = await pdfDoc.getPage(1);
+      const options = { _includeFreeTexts: true };
+      const [{ fnArray }, ...texts] = await Promise.all([
+        pdfPage.getOperatorList(),
+        pdfPage.getTextContent(options),
+        pdfPage.getTextContent(options),
+      ]);
+      expect(fnArray.filter(fn => fn === OPS.showText).length).toEqual(4);
+      for (const { items } of texts) {
+        expect(mergeText(items)).toEqual("Page\nFree text");
+      }
+      await loadingTask.destroy();
+    });
+
     it("gets text content, without the fonts of the text layer by default", async function () {
       const loadingTask = getDocument(tracemonkeyGetDocumentParams);
       const pdfDoc = await loadingTask.promise;

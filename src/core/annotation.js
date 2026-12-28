@@ -1444,6 +1444,17 @@ class Annotation {
     return false;
   }
 
+  // The appearance can be rendered while its text is extracted.
+  #getAppearanceForText() {
+    const { appearance } = this;
+    if (appearance.isAsync) {
+      return appearance; // The evaluator reads a copy.
+    }
+    const stream = appearance.clone();
+    stream.dict = appearance.dict;
+    return stream;
+  }
+
   async extractTextContent(evaluator, task, viewBox) {
     if (!this.appearance) {
       return;
@@ -1477,7 +1488,7 @@ class Annotation {
     });
 
     await evaluator.getTextContent({
-      stream: this.appearance,
+      stream: this.#getAppearanceForText(),
       task,
       resources,
       keepWhiteSpace: true,
@@ -1485,7 +1496,6 @@ class Annotation {
       viewBox,
     });
     textExtraction.send();
-    this.reset();
 
     if (firstPositionX !== Infinity) {
       firstPosition = [firstPositionX, firstPositionY];
@@ -1522,7 +1532,7 @@ class Annotation {
       lookupMatrix(dict.getArray("Matrix"), IDENTITY_MATRIX)
     );
     const xobjects = new Dict(dict.xref);
-    xobjects.set("Annot", appearance);
+    xobjects.set("Annot", this.#getAppearanceForText());
     const resources = new Dict(dict.xref);
     resources.set("XObject", xobjects);
     return {

@@ -796,7 +796,6 @@ class Page {
           lang,
         });
       }
-      annotation.reset();
     }
     textExtraction.send();
   }
