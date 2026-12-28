@@ -82,7 +82,7 @@ const converters = {
     const parent = node[$getSubformParent]();
     let width = node.w;
     const height = node.h;
-    if (parent.layout?.includes("row")) {
+    if (parent[$extra]?.columnWidths) {
       const extra = parent[$extra];
       const colSpan = node.colSpan;
       let w;
@@ -325,7 +325,7 @@ function computeBbox(node, html, availableSpace) {
 
 function fixDimensions(node) {
   const parent = node[$getSubformParent]();
-  if (parent.layout?.includes("row")) {
+  if (parent[$extra]?.columnWidths) {
     const extra = parent[$extra];
     const colSpan = node.colSpan;
     let width;

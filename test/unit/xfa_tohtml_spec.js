@@ -1693,6 +1693,16 @@ describe("XFAFactory", function () {
     }
   });
 
+  it("should lay out a row which isn't in a table", async () => {
+    const row = `<subform layout="row">${createDraw("foo")}</subform>`;
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <area>${row}</area>
+      ${row}`);
+
+    expect(await getLayout(factory)).toEqual(["a{foo foo}"]);
+  });
+
   it("should align the content of a subform vertically", async () => {
     const values = ["middle", "bottom", "top"];
     const factory = createFactory(`

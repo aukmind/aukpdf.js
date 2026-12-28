@@ -179,9 +179,10 @@ function getAvailableSpace(node) {
       };
     case "rl-row":
     case "row":
-      const width = Math.sumPrecise(
-        node[$extra].columnWidths.slice(node[$extra].currentColumn)
-      );
+      const { columnWidths, currentColumn } = node[$extra];
+      const width = columnWidths
+        ? Math.sumPrecise(columnWidths.slice(currentColumn))
+        : availableSpace.width - marginH - node[$extra].width;
       return { width, height: availableSpace.height - marginH };
     case "table":
     case "tb":
