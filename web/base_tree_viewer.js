@@ -30,6 +30,9 @@ class BaseTreeViewer {
     this.eventBus = options.eventBus;
     this._l10n = options.l10n;
 
+    this.container.addEventListener("click", this.#onClick.bind(this));
+    this.container.addEventListener("keydown", this.#onKeyDown.bind(this));
+
     this.reset();
   }
 
@@ -43,6 +46,60 @@ class BaseTreeViewer {
     // Ensure that the left (right in RTL locales) margin is always reset,
     // to prevent incorrect tree alignment if a new document is opened.
     this.container.classList.remove("withNesting");
+  }
+
+  #onClick(evt) {
+    const { target } = evt;
+    if (!target.classList.contains("treeItemToggler")) {
+      return;
+    }
+    stopEvent(evt);
+    target.classList.toggle("treeItemsHidden");
+    if (evt.shiftKey) {
+      const shouldShowAll = !target.classList.contains("treeItemsHidden");
+      this._toggleTreeItem(target.parentNode, shouldShowAll);
+    }
+  }
+
+  #onKeyDown(evt) {
+    const { container } = this;
+    const item = evt.target.closest(".treeItem");
+    if (!item || evt.altKey || evt.ctrlKey || evt.metaKey || evt.shiftKey) {
+      return;
+    }
+    const isRTL = getComputedStyle(container).direction === "rtl";
+    const toggler = item.querySelector(":scope > .treeItemToggler");
+    const isOpen = toggler?.classList.contains("treeItemsHidden") === false;
+    let nextItem;
+
+    switch (evt.key) {
+      case isRTL ? "ArrowLeft" : "ArrowRight":
+        if (isOpen) {
+          nextItem = item.querySelector(".treeItem");
+        } else {
+          toggler?.classList.remove("treeItemsHidden");
+        }
+        break;
+      case isRTL ? "ArrowRight" : "ArrowLeft":
+        if (isOpen) {
+          toggler.classList.add("treeItemsHidden");
+        } else {
+          nextItem = item.parentNode.closest(".treeItem");
+        }
+        break;
+      case "ArrowDown":
+      case "ArrowUp":
+        const items = Array.from(
+          container.querySelectorAll(".treeItem")
+        ).filter(el => el.offsetParent);
+        nextItem =
+          items[items.indexOf(item) + (evt.key === "ArrowDown" ? 1 : -1)];
+        break;
+      default:
+        return;
+    }
+    stopEvent(evt);
+    nextItem?.querySelector("[href], [tabindex], input").focus();
   }
 
   /**
@@ -120,18 +177,6 @@ class BaseTreeViewer {
     if (hasAnyNesting) {
       this.container.classList.add("withNesting");
       this._lastToggleIsShow = !fragment.querySelector(".treeItemsHidden");
-      this.container.addEventListener("click", e => {
-        const { target } = e;
-        if (!target.classList.contains("treeItemToggler")) {
-          return;
-        }
-        stopEvent(e);
-        target.classList.toggle("treeItemsHidden");
-        if (e.shiftKey) {
-          const shouldShowAll = !target.classList.contains("treeItemsHidden");
-          this._toggleTreeItem(target.parentNode, shouldShowAll);
-        }
-      });
     }
     // Pause translation when inserting the tree into the DOM.
     this._l10n.pause();

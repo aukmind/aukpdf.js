@@ -131,6 +131,7 @@ class PDFAttachmentViewer extends BaseTreeViewer {
       }
     };
 
+    element.href = this.linkService.getAnchorUrl("");
     element.onclick = () => {
       openAttachment();
       return false;
@@ -183,11 +184,12 @@ class PDFAttachmentViewer extends BaseTreeViewer {
         return; // The FileAttachment annotation belongs to a previous document.
       }
       const attachments = new Map(this._attachments);
+      const id = item.attachmentIds?.[0] ?? item.filename;
 
-      if (attachments.has(item.filename)) {
+      if (attachments.has(id) || attachments.has(item.filename)) {
         return; // Ignore the new attachment if it already exists.
       }
-      attachments.set(item.filename, item);
+      attachments.set(id, item);
 
       this.render({
         attachments,

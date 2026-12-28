@@ -115,6 +115,7 @@ class PDFLayerViewer extends BaseTreeViewer {
    * @private
    */
   _setNestedName(element, { name = null }) {
+    element.tabIndex = 0;
     if (typeof name === "string") {
       element.textContent = this._normalizeTextContent(name);
       return;
@@ -223,6 +224,7 @@ class PDFLayerViewer extends BaseTreeViewer {
       return; // The document was closed while the optional content resolved.
     }
     if (promise) {
+      this._optionalContentConfig = optionalContentConfig;
       // Ensure that the UI displays the correct state (e.g. with RBGroups).
       for (const [groupId, cached] of this._optionalContentVisibility) {
         const group = optionalContentConfig.getGroup(groupId);
