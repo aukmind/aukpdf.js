@@ -13,7 +13,15 @@
  * limitations under the License.
  */
 
-import { createIdFactory, XRefMock } from "./test_utils.js";
+import {
+  buildPdfWithFont,
+  buildTextPdf,
+  CMAP_URL,
+  createIdFactory,
+  STANDARD_FONT_DATA_URL,
+  streamObject,
+  XRefMock,
+} from "./test_utils.js";
 import { Dict, Name, Ref, RefMap } from "../../src/core/primitives.js";
 import {
   DrawOPS,
@@ -21,13 +29,14 @@ import {
   OPS,
   RenderingIntentFlag,
 } from "../../src/shared/util.js";
+import { EvalState, PartialEvaluator } from "../../src/core/evaluator.js";
 import {
   GlobalColorSpaceCache,
   GlobalImageCache,
 } from "../../src/core/image_utils.js";
 import { Stream, StringStream } from "../../src/core/stream.js";
+import { getDocument } from "../../src/display/api.js";
 import { OperatorList } from "../../src/core/operator_list.js";
-import { PartialEvaluator } from "../../src/core/evaluator.js";
 import { TextExtraction } from "../../src/core/text_extraction.js";
 import { WorkerTask } from "../../src/core/worker.js";
 
@@ -46,6 +55,43 @@ describe("evaluator", function () {
       operatorList,
     });
     return operatorList;
+  }
+
+  function makeDict(entries) {
+    const dict = new Dict();
+    for (const [key, value] of Object.entries(entries)) {
+      dict.set(key, value);
+    }
+    return dict;
+  }
+
+  function makeForm(content, entries = {}) {
+    const form = new StringStream(content);
+    form.dict = makeDict({ Subtype: Name.get("Form"), ...entries });
+    return form;
+  }
+
+  function createFontEvaluator(params = {}) {
+    return new PartialEvaluator({
+      xref: new XRefMock(),
+      handler: { send() {} },
+      pageIndex: 0,
+      idFactory: createIdFactory(/* pageIndex = */ 0),
+      fontCache: new RefMap(),
+      globalColorSpaceCache: new GlobalColorSpaceCache(),
+      globalImageCache: new GlobalImageCache(),
+      systemFontCache: new Map(),
+      ...params,
+    });
+  }
+
+  // Ignores errors, as the API does by default.
+  function runTolerantCheck(content, resources = {}) {
+    return runOperatorListCheck(
+      partialEvaluator.clone({ ignoreErrors: true }),
+      new StringStream(content),
+      makeDict(resources)
+    );
   }
 
   let partialEvaluator;
@@ -470,13 +516,6 @@ describe("evaluator", function () {
     });
 
     it("should make Type3 text depend on the images of its glyphs", async function () {
-      const makeDict = entries => {
-        const dict = new Dict();
-        for (const [key, value] of Object.entries(entries)) {
-          dict.set(key, value);
-        }
-        return dict;
-      };
       const image = new Stream(new Uint8Array(400));
       image.dict = makeDict({
         Subtype: Name.get("Image"),
@@ -549,6 +588,36 @@ describe("evaluator", function () {
       const stream = new StringStream("Q q Q Q");
       const result = await runOperatorListCheck(partialEvaluator, stream);
       expect(result.fnArray).toEqual([OPS.save, OPS.restore]);
+    });
+
+    async function getGState(gState, resources) {
+      const { fnArray, argsArray } = await runTolerantCheck("/GS gs", {
+        ExtGState: makeDict({ GS: makeDict(gState) }),
+        ...resources,
+      });
+      const i = fnArray.indexOf(OPS.setGState);
+      return { fnArray, states: argsArray[i]?.[0] };
+    }
+
+    it("should handle a soft mask without a group or a subtype", async function () {
+      const { fnArray, states } = await getGState({
+        LW: 3,
+        SMask: makeDict({
+          G: makeForm("0 0 5 5 re f", { BBox: [0, 0, 5, 5] }),
+        }),
+      });
+      expect(fnArray).toEqual([
+        OPS.beginGroup,
+        OPS.paintFormXObjectBegin,
+        OPS.constructPath,
+        OPS.paintFormXObjectEnd,
+        OPS.endGroup,
+        OPS.setGState,
+      ]);
+      expect(states).toEqual([
+        ["LW", 3],
+        ["SMask", true],
+      ]);
     });
 
     it("should close opened saves", async function () {

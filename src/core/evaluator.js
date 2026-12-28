@@ -461,8 +461,12 @@ class PartialEvaluator {
       operatorList.addOp(OPS.beginMarkedContentProps, ["OC", optionalContent]);
     }
 
-    const group = dict.get("Group");
-    let newOpList;
+    let group = dict.get("Group");
+    if (!(group instanceof Dict)) {
+      // The content of a soft mask is never painted directly.
+      group = smask ? Dict.empty : null;
+    }
+    let newOpList = operatorList;
 
     // If it's a group, a new canvas will be created that is the size of the
     // bounding box and translated to the correct position so we don't need to
@@ -953,7 +957,7 @@ class PartialEvaluator {
   ) {
     const smaskContent = smask.get("G");
     const smaskOptions = {
-      subtype: smask.get("S").name,
+      subtype: smask.get("S")?.name,
       backdrop: smask.get("BC"),
     };
 
