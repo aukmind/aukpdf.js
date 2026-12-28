@@ -8,13 +8,16 @@
 // Run `gulp dist-install` to generate 'pdfjs-dist' npm package files.
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
+// Some PDFs need external cmaps.
+const CMAP_URL = "../../node_modules/pdfjs-dist/cmaps/";
+
 // Loading file from file system into typed array
 const pdfPath =
   process.argv[2] || "../../web/compressed.tracemonkey-pldi-09.pdf";
 
 // Will be using promises to load document, pages and misc data instead of
 // callback.
-const loadingTask = getDocument({ url: pdfPath });
+const loadingTask = getDocument({ url: pdfPath, cMapUrl: CMAP_URL });
 try {
   const pdfDoc = await loadingTask.promise;
 
@@ -51,8 +54,10 @@ try {
     pdfPage.cleanup();
   }
 
-  await loadingTask.destroy();
   console.log("# End of Document");
 } catch (ex) {
   console.error(`Error: ${ex}`);
+  process.exitCode = 1;
+} finally {
+  await loadingTask.destroy();
 }

@@ -62,15 +62,13 @@ try {
   await renderTask.promise;
   // Convert the canvas to an image buffer.
   const image = canvasAndContext.canvas.toBuffer("image/png");
-  fs.writeFile("output.png", image, function (error) {
-    if (error) {
-      console.error("Error: " + error);
-    } else {
-      console.log("Finished converting first page of PDF file to a PNG image.");
-    }
-  });
+  fs.writeFileSync("output.png", image);
+  console.log("Finished converting first page of PDF file to a PNG image.");
   // Release page resources.
   page.cleanup();
 } catch (reason) {
-  console.log(reason);
+  console.error(reason);
+  process.exitCode = 1;
+} finally {
+  await loadingTask.destroy();
 }
