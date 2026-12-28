@@ -5281,6 +5281,7 @@ class Subform extends XFAObject {
 
     const root = this[$getTemplateRoot]();
     const savedNoLayoutFailure = root[$extra].noLayoutFailure;
+    const overflowCount = root[$extra].overflowNodes.length;
 
     const isSplittable = this[$isSplittable]();
     if (!isSplittable) {
@@ -5349,6 +5350,8 @@ class Subform extends XFAObject {
     const isLrTb = this.layout === "lr-tb" || this.layout === "rl-tb";
     const maxRun = isLrTb ? MAX_ATTEMPTS_FOR_LRTB_LAYOUT : 1;
     for (; this[$extra].attempt < maxRun; this[$extra].attempt++) {
+      // Forget the failures of the previous attempt.
+      root[$extra].overflowNodes.length = overflowCount;
       if (isLrTb && this[$extra].attempt === MAX_ATTEMPTS_FOR_LRTB_LAYOUT - 1) {
         // If the layout is lr-tb then having attempt equals to
         // MAX_ATTEMPTS_FOR_LRTB_LAYOUT-1 means that we're trying to layout
@@ -5360,6 +5363,7 @@ class Subform extends XFAObject {
         include: true,
       });
       if (result.success) {
+        root[$extra].overflowNodes.length = overflowCount;
         break;
       }
       if (result.isBreak()) {
@@ -5785,6 +5789,7 @@ class Template extends XFAObject {
 
         if (html.isBreak()) {
           const node = html.breakNode;
+          this[$extra].overflowNodes = [];
           flush(i);
 
           if (node.targetType === "auto") {

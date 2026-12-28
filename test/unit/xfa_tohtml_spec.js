@@ -1383,6 +1383,29 @@ describe("XFAFactory", function () {
     expect(await getLayout(factory)).toEqual(["a{head 1 2}", "a{head 3}"]);
   });
 
+  it("should ignore the overflow of an attempt which has been retried", async () => {
+    // The subform doesn't fit at the end of the first line but on the second.
+    const xml = `
+<?xml version="1.0"?>
+<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">
+  <template xmlns="http://www.xfa.org/schema/xfa-template/3.3">
+    <subform name="root" layout="lr-tb">
+      <pageSet>${createPageArea("a", [50])}${createPageArea("b", [50])}</pageSet>
+      <draw w="400pt" h="20pt"><value><text>1</text></value></draw>
+      <subform layout="tb">
+        <overflow target="b"/>
+        <subform layout="tb" w="100pt">${createDraw("2")}</subform>
+      </subform>
+      <draw w="400pt" h="20pt"><value><text>3</text></value></draw>
+    </subform>
+  </template>
+</xdp:xdp>`;
+    const factory = new XFAFactory(new Map([["xdp:xdp", xml]]));
+    factory.setFonts([]);
+
+    expect(await getLayout(factory)).toEqual(["a{1 2}", "a{3}"]);
+  });
+
   it("should break the page with an old break element", async () => {
     const factory = createFactory(`
       <pageSet>${createPageArea("a")}</pageSet>
