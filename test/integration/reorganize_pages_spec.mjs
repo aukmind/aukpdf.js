@@ -24,6 +24,7 @@ import {
   getRect,
   getTextLayerFonts,
   getThumbnailSelector,
+  highlightSpan,
   kbCopy,
   kbCut,
   kbDelete,
@@ -3648,6 +3649,44 @@ describe("Reorganize Pages View", () => {
           .withContext(`In ${browserName}`)
           .toEqual([1, 3]);
       });
+    });
+
+    it("must copy the drawings of a pasted page which hasn't been displayed", async () => {
+      await withDrawings([1, 2], async (browserName, page) => {
+        await editPages(page, "duplicate", [1, 2], 17);
+        await editPages(page, "duplicate", [18, 19], 18);
+        expect(await getStoredPages(page))
+          .withContext(`In ${browserName}`)
+          .toEqual([1, 2, 18, 19, 20, 21]);
+      });
+    });
+
+    it("must keep a highlight on a pasted page which is rendered again", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await switchToEditor("Highlight", page);
+          await highlightSpan(page, 1, "Abstract");
+          await waitForSerialized(page, 1);
+          await editPages(page, "duplicate", [1], 1);
+          await page.evaluate(() => {
+            window.PDFViewerApplication.page = 2;
+          });
+          const selector = `.page[data-page-number="2"] .highlightEditor`;
+          await page.waitForSelector(selector);
+          await page.evaluate(() => {
+            const { pdfViewer } = window.PDFViewerApplication;
+            pdfViewer.getPageView(1).destroy();
+            pdfViewer.update();
+          });
+          await page.waitForSelector(selector);
+          await waitForSerialized(page, 2);
+          expect(await getSavedPages(page))
+            .withContext(`In ${browserName}`)
+            .toEqual([1, 2]);
+        }
+      );
     });
   });
 

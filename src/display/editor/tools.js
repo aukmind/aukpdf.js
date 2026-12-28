@@ -2068,10 +2068,16 @@ class AnnotationEditorUIManager {
   }
 
   clonePage(pageIndex, newPageIndex) {
-    for (const editor of this.getEditors(pageIndex)) {
-      const serialized = editor.serialize(
-        editor.mode !== AnnotationEditorType.HIGHLIGHT
-      );
+    for (const editor of this.#savedEditorsByPage.get(pageIndex) || []) {
+      let serialized = null;
+      if (this.#allEditors.has(editor.id)) {
+        serialized = editor.serialize(
+          editor.mode !== AnnotationEditorType.HIGHLIGHT
+        );
+      } else if (editor.isClone) {
+        // The page hasn't been displayed since it was pasted.
+        serialized = structuredClone(editor);
+      }
       if (!serialized) {
         continue;
       }
@@ -2087,7 +2093,11 @@ class AnnotationEditorUIManager {
     const promises = [];
     const { pageIndex } = layer;
     for (const [id, editor] of this.#annotationStorage) {
-      if (editor.pageIndex === pageIndex && editor.isClone) {
+      if (
+        editor.pageIndex === pageIndex &&
+        editor.isClone &&
+        !this.#allEditors.has(id)
+      ) {
         this.#annotationStorage.remove(id);
         promises.push(
           layer.deserialize(editor).then(deserializedEditor => {
