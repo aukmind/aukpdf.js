@@ -641,7 +641,7 @@ class Parser {
 
     while (stream.pos < stream.end) {
       const scanBytes = stream.peekBytes(SCAN_BLOCK_LENGTH);
-      const scanLength = scanBytes.length - signatureLength;
+      const scanLength = scanBytes.length - signatureLength + 1;
 
       if (scanLength <= 0) {
         break;
