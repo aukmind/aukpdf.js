@@ -32,7 +32,8 @@ limitations under the License.
 
 /* exported canRequestBody */ // Used in pdfHandler.js
 
-// g_referrers[tabId][frameId] = referrer of PDF frame.
+// g_referrers[tabId][url] = referrer of the request for that URL. Not by frame,
+// since the viewer can be in another one than the PDF, e.g. in <object>.
 var g_referrers = {};
 var g_referrerTimers = {};
 // The background script will eventually suspend after 30 seconds of inactivity.
@@ -46,15 +47,15 @@ var g_postRequests = {};
 var rIsReferer = /^referer$/i;
 chrome.webRequest.onSendHeaders.addListener(
   function saveReferer(details) {
-    const { tabId, frameId, requestHeaders, method } = details;
+    const { tabId, frameId, requestHeaders, method, url } = details;
     g_referrers[tabId] ??= {};
-    g_referrers[tabId][frameId] = requestHeaders.find(h =>
+    g_referrers[tabId][url] = requestHeaders.find(h =>
       rIsReferer.test(h.name)
     )?.value;
     setCanRequestBody(tabId, frameId, method !== "GET");
     forgetReferrerEventually(tabId);
   },
-  { urls: ["*://*/*"], types: ["main_frame", "sub_frame"] },
+  { urls: ["*://*/*"], types: ["main_frame", "sub_frame", "object"] },
   ["requestHeaders", "extraHeaders"]
 );
 
@@ -96,21 +97,16 @@ chrome.runtime.onConnect.addListener(function onReceivePort(port) {
   if (port.name !== "chromecom-referrer") {
     return;
   }
-  var tabId = port.sender.tab.id;
-  var frameId = port.sender.frameId;
+  // The viewer isn't always in a tab, e.g. in a side panel.
+  var tabId = port.sender.tab?.id ?? -1;
   var dnrRequestId;
 
-  // If the PDF is viewed for the first time, then the referer will be set here.
-  // Note: g_referrers could be empty if the background script was suspended by
-  // the browser. In that case, chromecom.js may send us the referer (below).
-  var referer = (g_referrers[tabId] && g_referrers[tabId][frameId]) || "";
   port.onMessage.addListener(function (data) {
-    // If the viewer was opened directly (without opening a PDF URL first), then
-    // the background script does not know about g_referrers, but the viewer may
-    // know about the referer if stored in the history state (see chromecom.js).
-    if (data.referer) {
-      referer = data.referer;
-    }
+    // If the viewer was opened directly (without opening a PDF URL first), or
+    // if the background script was suspended by the browser, then g_referrers
+    // doesn't have the referer, but the viewer may know about it if stored in
+    // the history state (see chromecom.js).
+    const referer = data.referer || g_referrers[tabId]?.[data.requestUrl] || "";
     dnrRequestId = data.dnrRequestId;
     setStickyReferrer(dnrRequestId, tabId, data.requestUrl, referer, () => {
       // Acknowledge the message, and include the latest referer for this frame.

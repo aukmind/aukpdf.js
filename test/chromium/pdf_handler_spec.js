@@ -213,6 +213,60 @@ describe("pdfHandler", function () {
     });
   });
 
+  describe("Referer", function () {
+    const url = "https://example.com/a.pdf";
+    const referer = "https://example.com/page.html";
+
+    // Connect like the viewer, and return the rule which sets the Referer.
+    async function getRefererRule(background, sender) {
+      const port = {
+        name: "chromecom-referrer",
+        onDisconnect: new MockEvent(),
+        onMessage: new MockEvent(),
+        postMessage: () => {},
+        sender,
+      };
+      background.listeners.connect.dispatch(port);
+      port.onMessage.dispatch({ dnrRequestId: 1, requestUrl: url });
+      await background.settle();
+      return background.sessionRules.get(1);
+    }
+
+    it("is kept when the viewer is in another frame than the PDF", async function () {
+      const background = loadBackground();
+      await background.settle();
+      background.listeners.sendHeaders.dispatch({
+        tabId: 3,
+        frameId: 5,
+        method: "GET",
+        requestHeaders: [{ name: "Referer", value: referer }],
+        type: "object",
+        url,
+      });
+      const rule = await getRefererRule(background, {
+        frameId: 6,
+        tab: { id: 3 },
+      });
+      expect(rule.action.requestHeaders[0].value).toEqual(referer);
+      expect(rule.condition.tabIds).toEqual([3]);
+    });
+
+    it("is kept when the viewer is not in a tab", async function () {
+      const background = loadBackground();
+      await background.settle();
+      background.listeners.sendHeaders.dispatch({
+        tabId: -1,
+        frameId: 5,
+        method: "GET",
+        requestHeaders: [{ name: "Referer", value: referer }],
+        type: "sub_frame",
+        url,
+      });
+      const rule = await getRefererRule(background, { frameId: 5 });
+      expect(rule.condition.tabIds).toEqual([-1]);
+    });
+  });
+
   describe("extension URL router", function () {
     const base = `chrome-extension://${EXTENSION_ID}/`;
     const url = `${base}https://example.com/a.pdf`;

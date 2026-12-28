@@ -398,7 +398,7 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
     return undefined;
   }
   if (message && message.action === "canRequestBody") {
-    sendResponse(canRequestBody(sender.tab.id, sender.frameId));
+    sendResponse(canRequestBody(sender.tab?.id ?? -1, sender.frameId));
     return undefined;
   }
   return undefined;
