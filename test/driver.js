@@ -1221,7 +1221,7 @@ class Driver {
                         xfaHtml,
                         task.fontRules,
                         task.pdfDoc.annotationStorage,
-                        task.renderPrint
+                        renderPrint
                       )
                     );
                 }
@@ -1392,7 +1392,7 @@ class Driver {
                 }
 
                 if (annotationCanvasMap) {
-                  Rasterize.annotationLayer(
+                  await Rasterize.annotationLayer(
                     annotationLayerContext,
                     viewport,
                     outputScale,
@@ -1404,12 +1404,9 @@ class Driver {
                     IMAGE_RESOURCES_PATH,
                     renderForms,
                     task.optionalContentConfigPromise
-                  ).then(() => {
-                    completeRender(false);
-                  });
-                } else {
-                  completeRender(false);
+                  );
                 }
+                completeRender(false);
               })
               .catch(error => {
                 completeRender("render : " + error);
