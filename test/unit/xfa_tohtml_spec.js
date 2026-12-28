@@ -68,6 +68,24 @@ describe("XFAFactory", function () {
       </pageArea>`;
   }
 
+  function createDraw(text, h = 20) {
+    return `<draw w="50pt" h="${h}pt"><value><text>${text}</text></value></draw>`;
+  }
+
+  // One string per page, e.g. "a{x y | z}": its name and what is in each of its
+  // content areas.
+  async function getLayout(factory) {
+    const getTexts = ({ value, attributes, children = [] }) =>
+      [value || attributes?.value, ...children.flatMap(getTexts)].filter(
+        text => text
+      );
+    const pages = await factory._createPagesHelper();
+    return pages.children.map(
+      ({ attributes, children }) =>
+        `${attributes.xfaName}{${children.map(child => getTexts(child).join(" ")).join(" | ")}}`
+    );
+  }
+
   describe("toHTML", function () {
     it("should convert some basic properties to CSS", async () => {
       const xml = `
@@ -1633,6 +1651,16 @@ describe("XFAFactory", function () {
     const pages = await factory._createPagesHelper();
     const { style } = searchHtmlNode(pages, "xfaName", "foo", true).attributes;
     expect(style.width).toEqual("calc(100% - 40px)");
+  });
+
+  it("should lay out a subform whose only margin is the one of its border", async () => {
+    const border = '<border><margin leftInset="2pt"/></border>';
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <subform layout="tb" w="100pt">${border}${createDraw("foo")}</subform>
+      <exclGroup layout="tb" w="100pt">${border}</exclGroup>`);
+
+    expect(await getLayout(factory)).toEqual(["a{foo}"]);
   });
 
   it("should validate a text with a picture", async () => {
