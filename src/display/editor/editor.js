@@ -102,8 +102,6 @@ class AnnotationEditor {
 
   _editToolbar = null;
 
-  _erasable = false;
-
   _initialOptions = Object.create(null);
 
   _initialData = null;
@@ -223,7 +221,7 @@ class AnnotationEditor {
   }
 
   get erasable() {
-    return this._erasable;
+    return false;
   }
 
   static get isDrawer() {

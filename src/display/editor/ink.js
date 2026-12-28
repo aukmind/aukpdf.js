@@ -79,7 +79,6 @@ class InkEditor extends DrawingEditor {
 
   constructor(params) {
     super({ ...params, name: "inkEditor" });
-    this._erasable = true;
     this._willKeepAspectRatio = true;
     this.defaultL10nId = "pdfjs-editor-ink-editor";
   }
@@ -97,6 +96,11 @@ class InkEditor extends DrawingEditor {
     const clone = this._defaultDrawingOptions.clone(uiManager.viewParameters);
     clone.updateProperties(options);
     return clone;
+  }
+
+  /** @inheritdoc */
+  get erasable() {
+    return true;
   }
 
   /** @inheritdoc */

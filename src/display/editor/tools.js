@@ -61,15 +61,15 @@ const NON_TEXT_INPUT_TYPES = new Set([
   "submit",
 ]);
 
-/**
- * Class to store current pointers used by the editor to be able to handle
- * multiple pointers (e.g. two fingers, a pen, a mouse, ...).
- */
 const textInputChecker = (_self, { target: el }) =>
   el instanceof HTMLInputElement
     ? NON_TEXT_INPUT_TYPES.has(el.type)
     : !(el instanceof HTMLTextAreaElement || el.isContentEditable);
 
+/**
+ * Class to store current pointers used by the editor to be able to handle
+ * multiple pointers (e.g. two fingers, a pen, a mouse, ...).
+ */
 class CurrentPointers {
   // To manage the pointer events.
 

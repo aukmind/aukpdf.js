@@ -139,7 +139,7 @@ class AltText {
   hasData() {
     return this.#useNewAltTextFlow
       ? this.#altText !== null || !!this.#guessedText
-      : this.isEmpty();
+      : !this.isEmpty();
   }
 
   get guessedText() {
@@ -236,6 +236,8 @@ class AltText {
   }
 
   destroy() {
+    clearTimeout(this.#altTextTooltipTimeout);
+    this.#altTextTooltipTimeout = null;
     this.#altTextButton?.remove();
     this.#altTextButton = null;
     this.#altTextButtonLabel = null;
@@ -281,14 +283,6 @@ class AltText {
 
       const DELAY_TO_SHOW_TOOLTIP = 100;
       const signal = this.#editor._uiManager._signal;
-      signal.addEventListener(
-        "abort",
-        () => {
-          clearTimeout(this.#altTextTooltipTimeout);
-          this.#altTextTooltipTimeout = null;
-        },
-        { once: true }
-      );
       button.addEventListener(
         "mouseenter",
         () => {

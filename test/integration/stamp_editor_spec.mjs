@@ -1866,6 +1866,43 @@ describe("Stamp Editor", () => {
       await closePages(pages);
     });
   });
+
+  describe("Tooltip of the alt text button", () => {
+    it("must not be shown once the image is deleted", async () => {
+      await withPages(
+        "empty.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          const errors = [];
+          page.on("pageerror", ex => errors.push(ex.message));
+          await switchToStamp(page);
+          const selector = getEditorSelector(0);
+          await copyImage(page, "../images/firefox_logo.png", selector);
+          await applyFunctionToEditor(page, "pdfjs_internal_editor_0", ed => {
+            ed.altTextData = { altText: "Fox", decorative: false };
+          });
+          await page.waitForSelector(`${selector} .altText.done`);
+          await page.evaluate(sel => {
+            document
+              .querySelector(`${sel} .altText`)
+              .dispatchEvent(new MouseEvent("mouseenter"));
+          }, selector);
+          await applyFunctionToEditor(page, "pdfjs_internal_editor_0", ed => {
+            ed.remove();
+          });
+          // The tooltip is shown after 100 ms.
+          await page.evaluate(
+            () =>
+              new Promise(resolve => {
+                setTimeout(resolve, 200);
+              })
+          );
+          expect(errors).withContext(`In ${browserName}`).toEqual([]);
+        }
+      );
+    });
+  });
+
   describe("Undo deletion popup has the expected behaviour", () => {
     let pages;
 
