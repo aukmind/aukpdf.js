@@ -98,6 +98,8 @@ class Type1CharString {
 
   flexing = false;
 
+  ended = false;
+
   output = [];
 
   stack = [];
@@ -203,6 +205,7 @@ class Type1CharString {
             error = this.executeCommand(2, COMMAND_MAP.hmoveto);
             break;
           case 14: // endchar
+            this.ended = true;
             this.output.push(COMMAND_MAP.endchar[0]);
             error = this.output.length > MAX_CHARSTRING_LENGTH;
             break;
@@ -253,6 +256,11 @@ class Type1CharString {
           case (12 << 8) + 6: // seac
             // seac is like type 2's special endchar but it doesn't use the
             // first argument asb, so remove it.
+            if (this.stack.length < 5) {
+              error = true;
+              break;
+            }
+            this.ended = true;
             if (seacAnalysisEnabled) {
               const asb = this.stack.at(-5);
               this.seac = this.stack.splice(-4, 4);
@@ -297,6 +305,10 @@ class Type1CharString {
             subrNumber = this.stack.pop();
             const numArgs = this.stack.pop();
             if (subrNumber === 0 && numArgs === 3) {
+              if (this.stack.length < 17) {
+                error = true;
+                break;
+              }
               const flexArgs = this.stack.splice(-17, 17);
               this.stack.push(
                 flexArgs[2] + flexArgs[0], // bcp1x + rpx
@@ -336,7 +348,7 @@ class Type1CharString {
             warn('Unknown type 1 charstring command of "' + value + '"');
             break;
         }
-        if (error) {
+        if (error || this.ended) {
           break;
         }
         continue;

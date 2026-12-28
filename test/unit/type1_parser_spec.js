@@ -236,6 +236,41 @@ describe("Type1Parser", function () {
     expect(hinted).toEqual(plain);
   });
 
+  it("ignores what follows the end of a glyph", function () {
+    const line = [149, /* hlineto */ 6];
+    const [plain, trailing, inSubr, seac] = convertCharstrings(
+      [[14, 11]],
+      [
+        [...hsbw, ...line, 14],
+        [...hsbw, ...line, 14, /* callsubr */ 10],
+        [...hsbw, ...line, /* 0 callsubr */ 139, 10, 10],
+        [...hsbw, ...repeat([139], 5), /* seac */ 12, 6, 10],
+      ]
+    );
+    expect(plain).not.toEqual([14]);
+    expect(trailing).toEqual(plain);
+    expect(inSubr).toEqual(plain);
+    expect(seac).not.toEqual([14]);
+  });
+
+  it("rejects a flex or seac with missing operands", function () {
+    expect(
+      convertCharstrings(
+        [],
+        [
+          [
+            ...hsbw,
+            ...repeat([139], 16),
+            /* 3 0 callothersubr */ 142,
+            139,
+            12,
+          ].concat(16, 14),
+          [...hsbw, ...repeat([139], 4), /* seac */ 12, 6],
+        ]
+      )
+    ).toEqual([[14], [14]]);
+  });
+
   it("rejects charstrings exceeding the maximum length", function () {
     // Here, hsbw/rlineto emit 7 bytes and hlineto emits 4.
     const [tooLong, longest] = convertCharstrings(
