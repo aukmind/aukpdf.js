@@ -548,6 +548,18 @@ describe("struct tree", function () {
     ]);
   });
 
+  it("adds an annotation when the next key of the parent tree is missing", async function () {
+    const data = await saveEditor(
+      buildTaggedPdf({ nextKey: null }),
+      newNote("A note")
+    );
+    expect(await getAlts(data)).toEqual([
+      ["P", undefined],
+      ["Figure", "Old alt"],
+      ["Note", "A note"],
+    ]);
+  });
+
   it("edits the alt text of an annotation missing from the parent tree", async function () {
     const data = await saveEditor(
       buildTaggedPdf({

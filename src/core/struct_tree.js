@@ -380,8 +380,7 @@ class StructTreeRoot {
 
     let nextKey = this.dict.get("ParentTreeNextKey");
     if (!Number.isInteger(nextKey) || nextKey < 0) {
-      warn("Cannot update the struct tree: invalid next key.");
-      return false;
+      nextKey = 0;
     }
 
     let parentTree;
@@ -392,7 +391,8 @@ class StructTreeRoot {
       return false;
     }
     const nums = parentTree.get("Nums");
-    // Some files, e.g. saved by an older version, have a too small next key.
+    // The next key can be missing, or too small in files saved by an older
+    // version.
     for (let i = 0, ii = nums.length; i < ii; i += 2) {
       if (nums[i] >= nextKey) {
         nextKey = nums[i] + 1;
