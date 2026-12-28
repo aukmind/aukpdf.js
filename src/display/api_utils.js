@@ -139,6 +139,8 @@ function isSameOrigin(baseUrl, otherUrl) {
   return base.origin === other.origin;
 }
 
+const workerWrappers = new Map();
+
 // Wrap cross-origin workers in blob modules for generic builds.
 function getWorkerSrc(src) {
   if (
@@ -146,9 +148,12 @@ function getWorkerSrc(src) {
     PDFJSDev.test("GENERIC") &&
     !isSameOrigin(window.location, src)
   ) {
-    const wrapper = `await import("${new URL(src, window.location).href}");`;
-    return URL.createObjectURL(
-      new Blob([wrapper], { type: "text/javascript" })
+    return workerWrappers.getOrInsertComputed(
+      new URL(src, window.location).href,
+      href =>
+        URL.createObjectURL(
+          new Blob([`await import("${href}");`], { type: "text/javascript" })
+        )
     );
   }
   return src;

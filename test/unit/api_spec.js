@@ -60,7 +60,11 @@ import {
   PDFWorker,
   RenderTask,
 } from "../../src/display/api.js";
-import { isSameOrigin, StatTimer } from "../../src/display/api_utils.js";
+import {
+  getWorkerSrc,
+  isSameOrigin,
+  StatTimer,
+} from "../../src/display/api_utils.js";
 import { Lexer, Parser } from "../../src/core/parser.js";
 import { AutoPrintRegExp } from "../../web/ui_utils.js";
 import { CipherTransformFactory } from "../../src/core/crypto.js";
@@ -1644,6 +1648,23 @@ describe("api", function () {
       const { workerSrc } = PDFWorker;
       expect(typeof workerSrc).toEqual("string");
       expect(workerSrc).toEqual(GlobalWorkerOptions.workerSrc);
+    });
+
+    it("uses one blob URL for each cross-origin worker", function () {
+      if (!isNodeJS) {
+        pending("The worker is only wrapped in the generic builds.");
+      }
+      const src = "https://www.example.com/pdf.worker.mjs";
+      globalThis.window = { location: "https://www.mozilla.org/" };
+      try {
+        const workerSrc = getWorkerSrc(src);
+
+        expect(workerSrc).toMatch(/^blob:/);
+        expect(getWorkerSrc(src)).toEqual(workerSrc);
+        expect(getWorkerSrc(`${src}?v=2`)).not.toEqual(workerSrc);
+      } finally {
+        delete globalThis.window;
+      }
     });
 
     describe("isSameOrigin", function () {

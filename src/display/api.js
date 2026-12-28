@@ -1773,7 +1773,6 @@ class PDFPageProxy {
         transform,
         background,
         recordImages: shouldRecordImages,
-        recordOperations: shouldRecordOperations,
         partialFrames,
         recordForDebugger,
       },
