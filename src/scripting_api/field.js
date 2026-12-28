@@ -358,6 +358,11 @@ class Field {
 
   // Update the view of the current widget and of its siblings.
   #sendToView(data) {
+    const time = this.#originalValue;
+    if (this.#hasDateOrTime && time !== undefined && data.value === time) {
+      // The view edits the timestamp, but saves the text.
+      data = { ...data, _dateText: this.#value };
+    }
     const siblings = this.#siblings;
     this.#send(
       siblings ? { id: this.#id, siblings, ...data } : { id: this.#id, ...data }

@@ -1858,8 +1858,16 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
         fieldFormattedValues = fieldFormattedValues.replaceAll(/\s+/g, "");
       }
 
+      const { datetimeFormat, datetimeType, timeStep } = this.data;
+      const hasDateOrTime = !!datetimeType && this.enableScripting;
+      const { _dateText, _timestamp } = storedData;
+
       const elementData = {
-        userValue: textContent,
+        // The timestamp of a date, or the text when it isn't known.
+        userValue:
+          hasDateOrTime && _dateText && _dateText === storedData.value
+            ? _timestamp
+            : textContent,
         formattedValue: fieldFormattedValues,
         lastCommittedValue: null,
         commitKey: 1,
@@ -1899,8 +1907,6 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
       element.disabled = this.data.readOnly;
       element.name = this.data.fieldName;
       element.tabIndex = 0;
-      const { datetimeFormat, datetimeType, timeStep } = this.data;
-      const hasDateOrTime = !!datetimeType && this.enableScripting;
       if (datetimeFormat) {
         element.title = datetimeFormat;
       }
@@ -1959,7 +1965,12 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
             return;
           }
           const { target } = event;
-          if (hasDateOrTime) {
+          // A text which isn't known as a date is edited as it is.
+          const isDateOrTime =
+            hasDateOrTime &&
+            (!elementData.userValue ||
+              typeof elementData.userValue === "number");
+          if (isDateOrTime) {
             target.type = datetimeType;
             if (timeStep) {
               target.step = timeStep;
@@ -1968,7 +1979,7 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
 
           if (elementData.userValue) {
             const value = elementData.userValue;
-            if (hasDateOrTime) {
+            if (isDateOrTime) {
               const date = new Date(value);
               if (datetimeType === "time") {
                 const parts = [
@@ -2012,7 +2023,14 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
             if (isFormatOutdated) {
               elementData.formattedValue = null;
             }
-            if (!hasDateOrTime) {
+            const { _dateText: dateText } = detail;
+            if (hasDateOrTime && dateText) {
+              storage.setValue(id, {
+                value: dateText,
+                _dateText: dateText,
+                _timestamp: value,
+              });
+            } else if (!hasDateOrTime) {
               const storedValue = isTyped ? this._toStorageValue(value) : value;
               const data = {
                 value: storedValue.toString(),
@@ -2022,7 +2040,7 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
               }
               storage.setValue(id, data);
             }
-            event.target.value = elementData.userValue;
+            event.target.value = dateText || elementData.userValue;
           },
           formattedValue(event) {
             const { formattedValue } = event.detail;
@@ -2040,6 +2058,9 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
             if (hasDateOrTime) {
               // Date/time fields store formatted text for Keystroke actions.
               data.value = formattedValue;
+              if (typeof elementData.userValue === "number") {
+                data._dateText = formattedValue;
+              }
             }
             storage.setValue(id, data);
           },
@@ -2134,7 +2155,7 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
           }
           const { target } = event;
           let { value } = target;
-          if (hasDateOrTime) {
+          if (hasDateOrTime && target.type !== "text") {
             if (value && datetimeType === "time") {
               const parts = value.split(":").map(v => parseInt(v, 10));
               value = new Date(

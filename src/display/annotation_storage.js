@@ -222,6 +222,10 @@ class AnnotationStorage {
         value[name] = val;
       }
     }
+    if (detail._dateText) {
+      value.value = detail._dateText;
+      value._timestamp = detail.value;
+    }
     this.setValue(key, value);
   }
 

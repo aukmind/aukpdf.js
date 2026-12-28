@@ -348,6 +348,47 @@ describe("AnnotationLayer", function () {
       expect(input.value).toEqual("2026-07-14");
     });
 
+    it("keeps the date of a field when its page is rendered again", async function () {
+      const data = await openPage([getWidget("/FT /Tx /T (a)")]);
+      data.annotations[0].datetimeType = "date";
+      const time = new Date(2026, 6, 5).valueOf();
+      const detail = {
+        value: time,
+        formattedValue: "05/07/2026",
+        _dateText: "05/07/2026",
+      };
+
+      for (const isRendered of [true, false]) {
+        const annotationStorage = new AnnotationStorage();
+        const params = { ...scripting, annotationStorage };
+        if (isRendered) {
+          const layer = await renderLayer(data, params);
+          updateFromSandbox(getElement("4R"), detail);
+          layer.destroy();
+          pageDiv.replaceChildren();
+        } else {
+          annotationStorage.setScriptValue("4R", detail);
+        }
+        expect(annotationStorage.getRawValue("4R").value).toEqual("05/07/2026");
+
+        await renderLayer(data, params);
+        const input = getElement("4R");
+        expect(input.value).toEqual("05/07/2026");
+        input.dispatchEvent(new Event("focus"));
+        expect([input.type, input.value]).toEqual(["date", "2026-07-05"]);
+        pageDiv.replaceChildren();
+      }
+    });
+
+    it("edits a text which isn't a date as it is", async function () {
+      const data = await openPage([getWidget("/FT /Tx /T (a) /V (soon)")]);
+      data.annotations[0].datetimeType = "date";
+      await renderLayer(data, scripting);
+      const input = getElement("4R");
+      input.dispatchEvent(new Event("focus"));
+      expect([input.type, input.value]).toEqual(["text", "soon"]);
+    });
+
     it("lets the user type in a field which isn't in the form", async function () {
       const entries = "/FT /Tx /AA << /K << /S /JavaScript /JS (1) >> >>";
       const data = await openPage(
