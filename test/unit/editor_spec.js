@@ -24,6 +24,7 @@ import {
   InkDrawOutliner,
 } from "../../src/display/editor/drawers/inkdraw.js";
 import { AnnotationEditor } from "../../src/display/editor/editor.js";
+import { FreeTextEditor } from "../../src/display/editor/freetext.js";
 import { InkEditor } from "../../src/display/editor/ink.js";
 import { InputSmoother } from "../../src/display/editor/drawers/input_smoother.js";
 import { SignatureEditor } from "../../src/display/editor/signature.js";
@@ -72,6 +73,34 @@ describe("editor", function () {
         .toBeCloseTo(value, precision);
     }
   }
+
+  it("must take the direction of a detached FreeText from its text", async function () {
+    for (const [value, direction, expected] of [
+      ["1. Hello!", "rtl", undefined],
+      ["1. \u05e9\u05dc\u05d5\u05dd!", "ltr", true],
+    ]) {
+      const { editor } = createEditor(InkEditor);
+      const editorFreeText = await FreeTextEditor.deserialize(
+        {
+          value,
+          color: [0, 0, 0],
+          fontSize: 10,
+          rect: [10, 10, 50, 30],
+          rotation: 0,
+          annotationElementId: "1R",
+        },
+        editor.parent,
+        Object.assign(editor._uiManager, {
+          direction,
+          getId: () => "id",
+        })
+      );
+      editorFreeText.editorDiv = { innerText: value };
+      expect(editorFreeText.serialize(true).isRTL)
+        .withContext(value)
+        .toEqual(expected);
+    }
+  });
 
   it("must restore detached drawing paths after moving to a rotated page and zooming", function () {
     for (const Editor of [InkEditor, SignatureEditor]) {

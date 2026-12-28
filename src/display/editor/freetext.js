@@ -1038,11 +1038,8 @@ class FreeTextEditor extends AnnotationEditor {
       return this.serializeDeleted();
     }
 
-    const style = this.isAttachedToDOM
-      ? getComputedStyle(this.editorDiv)
-      : null;
     const color = AnnotationEditor._colorManager.convert(
-      style?.color ?? this.color
+      this.isAttachedToDOM ? getComputedStyle(this.editorDiv).color : this.color
     );
     const serialized = Object.assign(super.serialize(isForCopying), {
       color,
@@ -1050,8 +1047,10 @@ class FreeTextEditor extends AnnotationEditor {
       fontSize: this.#fontSize,
       value: FreeTextEditor.#serializeContent(this.#content),
     });
-    // The print canvas doesn't inherit the direction of the editor layer.
-    if ((style?.direction ?? this._uiManager.direction) === "rtl") {
+    // The first letter gives the direction, as in the DOM and in the worker.
+    if (
+      /^\P{L}*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/u.test(this.#content)
+    ) {
       serialized.isRTL = true;
     }
     if (!isForCopying && this.annotationElementId) {
