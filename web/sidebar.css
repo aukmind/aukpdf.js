@@ -71,6 +71,7 @@
     background-color: transparent;
     forced-color-adjust: none;
     cursor: ew-resize;
+    touch-action: none;
     position: absolute;
     inset-block: 0;
     inset-inline-start: var(--resizer-shift);

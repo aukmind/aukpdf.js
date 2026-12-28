@@ -44,8 +44,6 @@ class Sidebar {
    * @typedef {object} SidebarElements
    * @property {HTMLElement} sidebar - The sidebar element.
    * @property {HTMLElement} resizer - The sidebar resizer element.
-   * @property {HTMLElement} toggleButton - The button used to toggle the
-   *   sidebar.
    */
 
   /**
@@ -55,7 +53,7 @@ class Sidebar {
    * @param {boolean} isResizerOnTheLeft
    */
   constructor(
-    { sidebar, resizer, toggleButton },
+    { sidebar, resizer },
     ltr,
     isResizerOnTheLeft,
     globalAbortSignal
@@ -71,13 +69,10 @@ class Sidebar {
     );
     resizer.ariaValueMin =
       parseFloat(style.getPropertyValue("--sidebar-min-width")) || 0;
-    resizer.ariaValueMax =
-      parseFloat(style.getPropertyValue("--sidebar-max-width")) || Infinity;
+    resizer.ariaValueMax = parseFloat(style.maxWidth) || Infinity;
     resizer.ariaValueNow = this.#width;
 
     this.#makeSidebarResizable();
-    toggleButton.addEventListener("click", this.toggle.bind(this));
-    this._isOpen = false;
     sidebar.hidden = true;
     globalAbortSignal?.addEventListener("abort", this.destroy.bind(this), {
       once: true,
@@ -89,6 +84,9 @@ class Sidebar {
           borderBoxSize: [{ inlineSize }],
         },
       ]) => {
+        if (sidebar.hidden) {
+          return;
+        }
         if (!isNaN(this.#prevX)) {
           this.#prevX += this.#coefficient * (inlineSize - this.#width);
         }
@@ -138,6 +136,7 @@ class Sidebar {
         { signal, capture: true }
       );
       window.addEventListener("blur", cancelResize, { signal });
+      window.addEventListener("pointercancel", cancelResize, { signal });
       window.addEventListener(
         "pointerup",
         ev => {
@@ -172,6 +171,8 @@ class Sidebar {
   #setWidth(newWidth) {
     this.#width = newWidth;
     this.#resizer.ariaValueNow = Math.round(newWidth);
+    this.#resizer.ariaValueMax =
+      parseFloat(getComputedStyle(this._sidebar).maxWidth) || Infinity;
     if (this.#isResizerOnTheLeft) {
       this._sidebar.parentElement.style.insetInlineStart = `${(this.#initialWidth - newWidth).toFixed(3)}px`;
     }
@@ -209,14 +210,6 @@ class Sidebar {
    * @param {number} _newWidth - The new width of the sidebar in pixels.
    */
   onResizing(_newWidth) {}
-
-  /**
-   * Toggle the sidebar's visibility.
-   * @param {boolean} [visibility] - The visibility state to set.
-   */
-  toggle(visibility = !this._isOpen) {
-    this._sidebar.hidden = !(this._isOpen = visibility);
-  }
 
   destroy() {
     this.#resizeObserver?.disconnect();

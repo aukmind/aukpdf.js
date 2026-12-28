@@ -106,7 +106,6 @@ class ViewsManager extends Sidebar {
       {
         sidebar: sidebarContainer,
         resizer,
-        toggleButton,
       },
       l10n.getDirection() === "ltr",
       /* isResizerOnTheLeft = */ false,
@@ -352,8 +351,14 @@ class ViewsManager extends Sidebar {
     this._sidebar.hidden = true;
     toggleExpandedBtn(this.toggleButton, false);
 
-    this.outerContainer.classList.add("viewsManagerMoving");
-    this.outerContainer.classList.remove("viewsManagerOpen");
+    // The hidden sidebar has no transition, only the viewer moves.
+    this.outerContainer.classList.remove(
+      "viewsManagerMoving",
+      "viewsManagerOpen"
+    );
+    if (!this.#hasAnimations) {
+      this.eventBus.dispatch("resize", { source: this });
+    }
 
     this.onToggled();
     this.#dispatchEvent();
@@ -365,7 +370,6 @@ class ViewsManager extends Sidebar {
   }
 
   toggle(evt = null) {
-    super.toggle();
     if (this.isOpen) {
       this.close(evt);
     } else {
@@ -416,8 +420,11 @@ class ViewsManager extends Sidebar {
     const { eventBus, outerContainer } = this;
 
     if (this.#hasAnimations) {
-      this.sidebarContainer.addEventListener("transitionend", evt => {
-        if (evt.target === this.sidebarContainer) {
+      outerContainer.addEventListener("transitionend", ({ target }) => {
+        if (
+          target === this.sidebarContainer ||
+          target.id === "viewerContainer"
+        ) {
           outerContainer.classList.remove("viewsManagerMoving");
           // Ensure that rendering is triggered after opening/closing the
           // sidebar.
@@ -435,6 +442,8 @@ class ViewsManager extends Sidebar {
         eventBus.dispatch("resetlayers", { source: this });
       }
     });
+
+    this.toggleButton.addEventListener("click", this.toggle.bind(this));
 
     // Buttons for switching views.
     this.thumbnailButton.addEventListener("click", () => {

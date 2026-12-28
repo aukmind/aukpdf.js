@@ -19,6 +19,7 @@ import { PDFAttachmentViewer } from "../../web/pdf_attachment_viewer.js";
 import { PDFLayerViewer } from "../../web/pdf_layer_viewer.js";
 import { PDFLinkService } from "../../web/pdf_link_service.js";
 import { PDFOutlineViewer } from "../../web/pdf_outline_viewer.js";
+import { Sidebar } from "../../web/sidebar.js";
 import { SidebarView } from "../../web/ui_utils.js";
 
 describe("Sidebar", function () {
@@ -242,6 +243,54 @@ describe("Sidebar", function () {
       button.click();
       window.onerror = onerror;
       expect(onError).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Resizer", function () {
+    let resizer, sidebar, component;
+
+    beforeEach(function () {
+      const element = add("div");
+      element.style.cssText =
+        "--sidebar-width:200px;width:200px;max-width:50vw";
+      resizer = add("div", element);
+      sidebar = element;
+      component = new Sidebar(
+        { sidebar, resizer, toggleButton: add("button") },
+        /* ltr = */ true,
+        /* isResizerOnTheLeft = */ false
+      );
+    });
+
+    afterEach(function () {
+      component.destroy();
+    });
+
+    const frames = () =>
+      new Promise(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      });
+
+    it("has values in pixels, also when the sidebar is hidden", async function () {
+      sidebar.hidden = false;
+      await frames();
+      sidebar.hidden = true;
+      await frames();
+
+      expect(component.width).toEqual(200);
+      expect(Number(resizer.ariaValueNow)).toEqual(200);
+      expect(Number(resizer.ariaValueMax)).toBeCloseTo(
+        document.documentElement.clientWidth / 2,
+        -2
+      );
+    });
+
+    it("stops when the browser takes over the gesture", function () {
+      sidebar.hidden = false;
+      resizer.dispatchEvent(new PointerEvent("pointerdown", { clientX: 1 }));
+      expect(sidebar.classList.contains("resizing")).toBeTrue();
+      window.dispatchEvent(new PointerEvent("pointercancel"));
+      expect(sidebar.classList.contains("resizing")).toBeFalse();
     });
   });
 });

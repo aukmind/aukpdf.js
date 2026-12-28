@@ -240,7 +240,7 @@ class CommentSidebar extends Sidebar {
     globalAbortSignal
   ) {
     super(
-      { sidebar, resizer: sidebarResizer, toggleButton: commentToolbarButton },
+      { sidebar, resizer: sidebarResizer },
       ltr,
       /* isResizerOnTheLeft = */ true,
       globalAbortSignal

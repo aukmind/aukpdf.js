@@ -88,6 +88,40 @@ describe("PDF Thumbnail View", () => {
       );
     });
 
+    it("must fit the page again when the sidebar is closed", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          await page.waitForSelector(".textLayer .endOfContent");
+          const getScale = () =>
+            page.evaluate(
+              () => window.PDFViewerApplication.pdfViewer.currentScale
+            );
+          await page.evaluate(() => {
+            window.PDFViewerApplication.pdfViewer.currentScaleValue =
+              "page-width";
+          });
+          const scale = await getScale();
+          await showViewsManager(page);
+          expect(await getScale())
+            .withContext(`In ${browserName}`)
+            .toBeLessThan(scale);
+
+          await page.click("#viewsManagerToggleButton");
+          await page.waitForFunction(
+            value =>
+              Math.abs(
+                window.PDFViewerApplication.pdfViewer.currentScale - value
+              ) < 1e-6,
+            {},
+            scale
+          );
+          await page.waitForSelector(
+            "#outerContainer:not(.viewsManagerMoving, .viewsManagerOpen)"
+          );
+        })
+      );
+    });
+
     it("should have accessible label on resizer", async () => {
       await Promise.all(
         pages.map(async ([browserName, page]) => {
