@@ -1362,13 +1362,13 @@ class PDFDocument {
         return false;
       }
       if (field.has("Kids")) {
-        if (++recursionDepth > RECURSION_LIMIT) {
+        if (recursionDepth >= RECURSION_LIMIT) {
           warn("#hasOnlyDocumentSignatures: maximum recursion depth reached");
           return false;
         }
         return this.#hasOnlyDocumentSignatures(
           field.get("Kids"),
-          recursionDepth
+          recursionDepth + 1
         );
       }
       const isSignature = isName(
@@ -1705,9 +1705,13 @@ class PDFDocument {
     }
 
     try {
+      const sigFlags = acroForm.get("SigFlags");
+      formInfo.hasSignatures = !!(sigFlags & 0x1);
+
       const fields = acroForm.get("Fields");
       const hasFields = Array.isArray(fields) && fields.length > 0;
       formInfo.hasFields = hasFields; // Used by the `fieldObjects` getter.
+      formInfo.hasAcroForm = hasFields;
 
       // The document contains XFA data if the `XFA` entry is a non-empty
       // array or stream.
@@ -1723,12 +1727,9 @@ class PDFDocument {
       // store (invisible) document signatures. This can be detected using
       // the first bit of the `SigFlags` integer (see Table 219 in the
       // specification).
-      const sigFlags = acroForm.get("SigFlags");
-      const hasSignatures = !!(sigFlags & 0x1);
-      const hasOnlyDocumentSignatures =
-        hasSignatures && this.#hasOnlyDocumentSignatures(fields);
-      formInfo.hasAcroForm = hasFields && !hasOnlyDocumentSignatures;
-      formInfo.hasSignatures = hasSignatures;
+      if (formInfo.hasSignatures && this.#hasOnlyDocumentSignatures(fields)) {
+        formInfo.hasAcroForm = false;
+      }
     } catch (ex) {
       if (ex instanceof MissingDataException) {
         throw ex;

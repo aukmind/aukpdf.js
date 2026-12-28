@@ -448,6 +448,39 @@ describe("document", function () {
       });
     });
 
+    it("should get form info when a signature field is unreadable", function () {
+      const acroForm = new Dict();
+      acroForm.set("SigFlags", 3);
+      acroForm.set("Fields", [Ref.get(10, 0)]);
+      const xref = new XRefMock();
+      spyOn(xref, "fetch").and.throwError("Unreadable field.");
+
+      expect(getDocument(acroForm, xref).formInfo).toEqual({
+        hasAcroForm: true,
+        hasSignatures: true,
+        hasXfa: false,
+        hasFields: true,
+      });
+    });
+
+    it("should get form info with many signature fields having kids", function () {
+      const acroForm = new Dict();
+      acroForm.set("SigFlags", 3);
+
+      const widget = new Dict();
+      widget.set("FT", Name.get("Sig"));
+      widget.set("Rect", [0, 0, 0, 0]);
+      const field = new Dict();
+      field.set("Kids", [widget]);
+      acroForm.set("Fields", new Array(12).fill(field));
+
+      expect(getDocument(acroForm).formInfo.hasAcroForm).toBeFalse();
+
+      // A field which is its own kid.
+      field.set("Kids", [field]);
+      expect(getDocument(acroForm).formInfo.hasAcroForm).toBeTrue();
+    });
+
     describe("getSignatures", function () {
       function makeSigDict({
         byteRange,
