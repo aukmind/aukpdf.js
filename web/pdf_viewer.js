@@ -671,11 +671,6 @@ class PDFViewer {
     for (const pageView of this._pages) {
       pageView.pageColors = pageColors;
     }
-    // The deleted pages can come back.
-    for (const pageView of this.#savedPageViews || []) {
-      pageView.pageColors = pageColors;
-      pageView.update({});
-    }
     this.refresh();
   }
 
@@ -1333,25 +1328,30 @@ class PDFViewer {
     }
 
     if (type === "cancelDelete") {
+      const deletedPageNumbers = this.#deletedPageNumbers;
       this.#deletedPageNumbers = null;
       if (!this.#savedPageViews) {
         return;
       }
-      const viewerElement =
-        this._scrollMode === ScrollMode.PAGE ? null : this.viewer;
-      if (viewerElement) {
-        this.#annotationEditorUIManager?.startUpdatePages();
-        const fragment = document.createDocumentFragment();
-        for (let i = 0, ii = this.#savedPageViews.length; i < ii; i++) {
-          const page = this.#savedPageViews[i];
-          page.updatePageNumber(i + 1);
-          fragment.append(page.div);
-        }
-        viewerElement.replaceChildren(fragment);
-        this.#annotationEditorUIManager?.endUpdatePages();
-      }
+      const currentPage = this._pages[this._currentPageNumber - 1];
       this._pages = this.#savedPageViews;
       this.#savedPageViews = null;
+
+      this.#annotationEditorUIManager?.startUpdatePages();
+      for (let i = 0, ii = this._pages.length; i < ii; i++) {
+        this._pages[i].updatePageNumber(i + 1);
+      }
+      this.#annotationEditorUIManager?.endUpdatePages();
+
+      for (const pageNum of deletedPageNumbers) {
+        this.#updateRestoredPage(this._pages[pageNum - 1]);
+      }
+      this.#updatePageLabels();
+      this._setCurrentPageNumber(currentPage?.id ?? 1);
+      this._updateSpreadMode();
+      setTimeout(() => {
+        this.forceRendering();
+      });
       return;
     }
 
@@ -1380,6 +1380,7 @@ class PDFViewer {
         let page = this.#copiedPageViews.get(-prevPageNumber);
         if (hasBeenCut) {
           page.updatePageNumber(i);
+          this.#updateRestoredPage(page);
         } else {
           this.#annotationEditorUIManager?.clonePage(
             -prevPageNumber - 1,
@@ -1387,6 +1388,7 @@ class PDFViewer {
           );
           page = page.clone(i);
         }
+        this.l10n.translateOnce(page.div);
         newPages.push(page);
         continue;
       }
@@ -1399,21 +1401,36 @@ class PDFViewer {
 
     if (type === "paste") {
       this.#copiedPageViews = null;
-    }
-
-    const viewerElement =
-      this._scrollMode === ScrollMode.PAGE ? null : this.viewer;
-    if (viewerElement) {
-      const fragment = document.createDocumentFragment();
-      for (const { div } of newPages) {
-        fragment.append(div);
+      if (hasBeenCut) {
+        // The cut pages are used again, they must not be deleted later.
+        this.#savedPageViews = null;
+        this.#deletedPageNumbers = null;
       }
-      viewerElement.replaceChildren(fragment);
+    }
+    this.#updatePageLabels();
+
+    // With `ScrollMode.PAGE` the page is replaced once there's a current one.
+    if (this._scrollMode !== ScrollMode.PAGE) {
+      this._updateSpreadMode();
     }
 
     setTimeout(() => {
       this.forceRendering();
     });
+  }
+
+  // The pages which aren't displayed miss the changes of the view.
+  #updateRestoredPage(pageView) {
+    pageView.pageColors = this.#pageColors;
+    pageView.update({
+      scale: this._currentScale,
+      rotation: this._pagesRotation,
+      optionalContentConfigPromise: this._optionalContentConfigPromise,
+    });
+  }
+
+  #updatePageLabels() {
+    this._pageLabels &&= this._pages.map(({ pageLabel }) => pageLabel);
   }
 
   /**
@@ -1455,6 +1472,10 @@ class PDFViewer {
     this._scrollMode = ScrollMode.VERTICAL;
     this._previousScrollMode = ScrollMode.UNKNOWN;
     this._spreadMode = SpreadMode.NONE;
+    this.#copiedPageViews = null;
+    this.#savedPageViews = null;
+    this.#deletedPageNumbers = null;
+    this.#highlightedPageDiv = null;
 
     this.#scrollModePageState = {
       previousPageNumber: 1,

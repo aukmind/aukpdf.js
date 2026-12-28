@@ -13,10 +13,13 @@
  * limitations under the License.
  */
 
+import { isNodeJS } from "../../src/shared/util.js";
 import { PDFPageViewBuffer, PDFViewer } from "../../web/pdf_viewer.js";
 import { ScrollMode, SpreadMode } from "../../web/ui_utils.js";
+import { assemblePdf } from "./test_utils.js";
 import { EventBus } from "../../web/event_utils.js";
-import { isNodeJS } from "../../src/shared/util.js";
+import { getDocument } from "../../src/display/api.js";
+import { PDFLinkService } from "../../web/pdf_link_service.js";
 import { PDFPageView } from "../../web/pdf_page_view.js";
 import { PDFSinglePageViewer } from "../../web/pdf_single_page_viewer.js";
 
@@ -63,6 +66,234 @@ describe("PDFViewer", function () {
       const recordedBBoxes = {};
       pageView.pdfPage = { recordedBBoxes };
       expect(pageView.recordedBBoxes).toBe(recordedBBoxes);
+    });
+  });
+
+  describe("With a document", function () {
+    const DARK = { background: "#101010", foreground: "#e0e0e0" };
+    let loadingTask, card, stylesheet, viewer;
+
+    beforeAll(async function () {
+      if (isNodeJS) {
+        return;
+      }
+      stylesheet = document.createElement("link");
+      stylesheet.rel = "stylesheet";
+      stylesheet.href = new URL("../../web/pdf_viewer.css", import.meta.url);
+      const { promise, resolve } = Promise.withResolvers();
+      stylesheet.onload = resolve;
+      document.head.append(stylesheet);
+      await promise;
+    });
+
+    afterAll(function () {
+      stylesheet?.remove();
+    });
+
+    beforeEach(function () {
+      if (isNodeJS) {
+        pending("The DOM is not supported in Node.js.");
+      }
+    });
+
+    afterEach(async function () {
+      viewer?.setDocument(null);
+      card?.remove();
+      await loadingTask?.destroy();
+      viewer = card = loadingTask = null;
+    });
+
+    // The width of the page n is 100 + n, unless there are entries for it.
+    async function openViewer({
+      pages = Array(5).fill(""),
+      catalog = "",
+      options = {},
+      params = {},
+      scale = 1,
+      wait = true,
+      onPagesInit = null,
+    } = {}) {
+      card = document.createElement("div");
+      card.style.cssText = "position:absolute;left:300px;top:50px;z-index:-1";
+      const container = document.createElement("div");
+      container.style.cssText =
+        "position:absolute;width:440px;height:405px;overflow:auto";
+      const viewerDiv = document.createElement("div");
+      viewerDiv.className = "pdfViewer";
+      container.append(viewerDiv);
+      card.append(container);
+      document.body.append(card);
+
+      const eventBus = new EventBus();
+      const linkService = new PDFLinkService({ eventBus });
+      viewer = new PDFViewer({
+        container,
+        eventBus,
+        linkService,
+        l10n: { pause() {}, resume() {}, translateOnce() {} },
+        ...options,
+      });
+      linkService.setViewer(viewer);
+
+      const kids = pages.map((_, i) => `${i + 3} 0 R`).join(" ");
+      loadingTask = getDocument({
+        data: assemblePdf([
+          `1 0 obj\n<< /Type /Catalog /Pages 2 0 R ${catalog} >>\nendobj\n`,
+          `2 0 obj\n<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>\nendobj\n`,
+          ...pages.map(
+            (entries, i) =>
+              `${i + 3} 0 obj\n<< /Type /Page /Parent 2 0 R ` +
+              `${entries || `/MediaBox [0 0 ${101 + i} 200]`} >>\nendobj\n`
+          ),
+        ]),
+        ...params,
+      });
+      const pdfDocument = await loadingTask.promise;
+      const pagesInit = new Promise(resolve => {
+        eventBus.on("pagesinit", () => {
+          viewer.currentScale = scale;
+          onPagesInit?.();
+          resolve();
+        });
+      });
+      viewer.setDocument(pdfDocument);
+      linkService.setDocument(pdfDocument);
+      await pagesInit;
+      if (wait) {
+        await viewer.pagesPromise;
+      }
+      return { eventBus, linkService, pdfDocument };
+    }
+
+    function edit(type, pageNumbers) {
+      const { pagesMapper } = viewer.pdfDocument;
+      if (type === "copy" || type === "cut") {
+        pageNumbers = Uint32Array.from(pageNumbers);
+        pagesMapper.copyPages(pageNumbers);
+        viewer.onPagesEdited({ pagesMapper, type: "copy", pageNumbers });
+      }
+      if (type === "delete" || type === "cut") {
+        pagesMapper.deletePages(pageNumbers);
+        viewer.onPagesEdited({ pagesMapper, type, pageNumbers });
+        viewer.currentPageNumber = 1;
+      }
+    }
+
+    function paste(index, hasBeenCut = false) {
+      const { pagesMapper } = viewer.pdfDocument;
+      pagesMapper.pastePages(index);
+      viewer.onPagesEdited({ pagesMapper, type: "paste", hasBeenCut });
+      viewer.currentPageNumber = 1;
+    }
+
+    function undo() {
+      const { pagesMapper } = viewer.pdfDocument;
+      pagesMapper.cancelDelete();
+      viewer.onPagesEdited({ pagesMapper, type: "cancelDelete" });
+    }
+
+    const pageIds = () => viewer._pages.map(({ id }) => id);
+
+    it("renumbers the pages when a deletion is undone, with page scrolling", async function () {
+      const { pdfDocument } = await openViewer();
+      viewer.scrollMode = ScrollMode.PAGE;
+
+      edit("delete", [2]);
+      viewer.currentPageNumber = 3;
+      const pageView = viewer.getPageView(2);
+      undo();
+
+      expect(pageIds()).toEqual([1, 2, 3, 4, 5]);
+      expect(viewer.currentPageNumber).toEqual(4);
+      expect([...viewer.viewer.children]).toEqual([pageView.div]);
+      expect((await pdfDocument.getPage(2)).view[2]).toEqual(102);
+    });
+
+    it("applies the changes of the view to the restored pages", async function () {
+      await openViewer();
+      const pageView = viewer.getPageView(1);
+
+      edit("delete", [2]);
+      viewer.currentScale = 2;
+      viewer.pagesRotation = 90;
+      viewer.pageColors = DARK;
+      undo();
+
+      expect(viewer.getPageView(1)).toBe(pageView);
+      expect(pageView.scale).toEqual(2);
+      expect(pageView.viewport.rotation).toEqual(90);
+      expect(pageView.pageColors).toEqual(DARK);
+
+      edit("cut", [2]);
+      viewer.currentScale = 1;
+      viewer.pagesRotation = 0;
+      paste(0, /* hasBeenCut = */ true);
+
+      expect(viewer.getPageView(0)).toBe(pageView);
+      expect(pageView.scale).toEqual(1);
+      expect(pageView.viewport.rotation).toEqual(0);
+    });
+
+    it("doesn't delete the cut pages after they were pasted", async function () {
+      await openViewer();
+      const pageView = viewer.getPageView(1);
+      spyOn(pageView, "deleteMe");
+      edit("cut", [2]);
+      paste(0, /* hasBeenCut = */ true);
+      viewer.onPagesEdited({ type: "cleanSavedData" });
+      expect(pageView.deleteMe).not.toHaveBeenCalled();
+    });
+
+    it("keeps the spreads when the pages are edited", async function () {
+      await openViewer();
+      viewer.spreadMode = SpreadMode.ODD;
+      const getSpreads = () =>
+        Array.from(viewer.viewer.children, ({ className, children }) => [
+          className,
+          ...Array.from(children, ({ dataset }) => +dataset.pageNumber),
+        ]);
+
+      edit("delete", [2]);
+      expect(getSpreads()).toEqual([
+        ["spread", 1, 2],
+        ["spread", 3, 4],
+      ]);
+      undo();
+      expect(getSpreads()).toEqual([
+        ["spread", 1, 2],
+        ["spread", 3, 4],
+        ["spread", 5],
+      ]);
+    });
+
+    it("keeps the labels of the pages when they're edited", async function () {
+      await openViewer({ pages: Array(4).fill("") });
+      viewer.setPageLabels(["i", "ii", "1", "2"]);
+
+      edit("delete", [1]);
+      expect(viewer.currentPageLabel).toEqual("ii");
+      expect(viewer.pageLabelToPageNumber("1")).toEqual(2);
+      expect(JSON.parse(viewer.getPageView(1).div.dataset.l10nArgs)).toEqual({
+        page: "1",
+      });
+      undo();
+      expect(viewer.pageLabelToPageNumber("1")).toEqual(3);
+
+      edit("copy", [2]);
+      paste(4);
+      expect(viewer.getPageView(4).pageLabel).toEqual("ii");
+      expect(viewer.pageLabelToPageNumber("2")).toEqual(4);
+    });
+
+    it("forgets the page edits when the document is closed", async function () {
+      const { pdfDocument } = await openViewer();
+      edit("delete", [2]);
+      viewer.setDocument(null);
+      viewer.onPagesEdited({
+        pagesMapper: pdfDocument.pagesMapper,
+        type: "cancelDelete",
+      });
+      expect(viewer.pagesCount).toEqual(0);
     });
   });
 
