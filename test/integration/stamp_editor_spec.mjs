@@ -310,7 +310,11 @@ describe("Stamp Editor", () => {
     let pages;
 
     beforeEach(async () => {
-      pages = await loadAndWait("empty.pdf", ".annotationEditorLayer", 50);
+      pages = await loadAndWait("empty.pdf", ".annotationEditorLayer", 50, {
+        eventBusSetup: eventBus => {
+          eventBus.on("annotationeditoruimanager", ({ uiManager }) => {
+            window.uiManager = uiManager;
+          });
         },
       });
     });
@@ -479,6 +483,42 @@ describe("Stamp Editor", () => {
         await (browserName === "chrome"
           ? page.waitForSelector(`${buttonSelector}:focus`)
           : page.waitForSelector(`${buttonSelector}:focus-visible`));
+      }
+    });
+
+    it("must reset the position of the dialog in a right-to-left viewer", async () => {
+      // Run sequentially to avoid clipboard issues.
+      for (const [browserName, page] of pages) {
+        await switchToStamp(page);
+        const editorSelector = getEditorSelector(0);
+        await copyImage(page, "../images/firefox_logo.png", editorSelector);
+        await page.evaluate(() => {
+          Object.defineProperty(window.uiManager, "direction", {
+            value: "rtl",
+          });
+        });
+        await page.click(`${editorSelector} button.altText`);
+        await page.waitForSelector("#altTextDialog.positioned", {
+          visible: true,
+        });
+        const getRight = () =>
+          page.$eval("#altTextDialog", el => el.style.right);
+        expect(await getRight())
+          .withContext(`In ${browserName}`)
+          .not.toEqual("");
+
+        // The image fills the window.
+        await page.$eval(editorSelector, el => {
+          el.getBoundingClientRect = () =>
+            new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+          window.PDFViewerApplication.eventBus.dispatch("resize", {
+            source: window,
+          });
+        });
+        await page.waitForSelector("#altTextDialog:not(.positioned)");
+        expect(await getRight())
+          .withContext(`In ${browserName}`)
+          .toEqual("");
       }
     });
   });

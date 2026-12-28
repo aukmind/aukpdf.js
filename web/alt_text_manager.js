@@ -250,7 +250,7 @@ class AltTextManager {
       style.top = `${top}px`;
     } else {
       dialog.classList.remove("positioned");
-      style.left = "";
+      style.left = style.right = "";
       style.top = "";
     }
   }
