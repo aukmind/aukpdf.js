@@ -1428,6 +1428,9 @@ const PDFViewerApplication = {
       } catch {
         // Ignoring errors, to ensure that document closing won't break.
       }
+      if (!this.pdfLoadingTask) {
+        return; // It was closed by another call while saving.
+      }
     }
 
     if (typeof PDFJSDev !== "undefined" && PDFJSDev.test("COVERAGE")) {
@@ -1463,6 +1466,8 @@ const PDFViewerApplication = {
       this.pdfDocumentProperties?.setDocument(null);
       this.signaturePropertiesManager?.setDocument(null);
     }
+    this.appConfig.viewerContainer.replaceChildren(); // Remove any old error.
+    delete this._mergedDocumentNeedsSaving;
     this.pdfLinkService.externalLinkEnabled = true;
     this.store = null;
     this.isInitialViewSet = false;
@@ -1504,9 +1509,14 @@ const PDFViewerApplication = {
    * @returns {Promise} - Promise that is resolved when the document is opened.
    */
   async open(args) {
+    const openId = (this._lastOpenId = Symbol("open"));
     if (this.pdfLoadingTask) {
       // We need to destroy already opened document.
       await this.close();
+
+      if (openId !== this._lastOpenId) {
+        return undefined; // Another document was opened in the meantime.
+      }
     }
     this.appConfig.viewerContainer.replaceChildren(); // Remove any old error.
 
@@ -1553,7 +1563,9 @@ const PDFViewerApplication = {
 
     return loadingTask.promise.then(
       pdfDocument => {
-        this.load(pdfDocument);
+        if (loadingTask === this.pdfLoadingTask) {
+          this.load(pdfDocument);
+        }
       },
       reason => {
         if (loadingTask !== this.pdfLoadingTask) {
@@ -1832,6 +1844,7 @@ const PDFViewerApplication = {
 
   load(pdfDocument) {
     this.pdfDocument = pdfDocument;
+    this._initializeAnnotationStorageCallbacks(pdfDocument);
 
     this._printPermissionPromise = new Promise(resolve => {
       this.eventBus.on(
@@ -1907,7 +1920,6 @@ const PDFViewerApplication = {
 
     firstPagePromise.then(pdfPage => {
       this.loadingBar?.setWidth(this.appConfig.viewerContainer);
-      this._initializeAnnotationStorageCallbacks(pdfDocument);
 
       Promise.all([
         animationStarted,
@@ -1917,6 +1929,9 @@ const PDFViewerApplication = {
         openActionPromise,
       ])
         .then(async ([timeStamp, stored, pageLayout, pageMode, openAction]) => {
+          if (pdfDocument !== this.pdfDocument) {
+            return; // The document was closed while initializing.
+          }
           const viewOnLoad = AppOptions.get("viewOnLoad");
 
           this._initializePdfHistory({
@@ -1987,7 +2002,7 @@ const PDFViewerApplication = {
               setTimeout(resolve, FORCE_PAGES_LOADED_TIMEOUT);
             }),
           ]);
-          if (!initialBookmark && !hash) {
+          if (pdfDocument !== this.pdfDocument || (!initialBookmark && !hash)) {
             return;
           }
           if (pdfViewer.hasEqualPageSizes) {
@@ -2363,9 +2378,6 @@ const PDFViewerApplication = {
    * @private
    */
   _initializeAnnotationStorageCallbacks(pdfDocument) {
-    if (pdfDocument !== this.pdfDocument) {
-      return;
-    }
     const { annotationStorage } = pdfDocument;
 
     annotationStorage.onSetModified = () => {
@@ -2944,10 +2956,11 @@ const PDFViewerApplication = {
   },
 
   async onSaveAndLoad({ data: { pageInfos, copyLevels } }) {
-    if (!this.pdfDocument) {
+    const { pdfDocument } = this;
+    if (!pdfDocument) {
       return;
     }
-    const modifiedPdfBytes = await this.pdfDocument.extractPages(
+    const modifiedPdfBytes = await pdfDocument.extractPages(
       pageInfos,
       copyLevels,
       { printToPDF: this.externalServices.printToPDF }
@@ -2958,16 +2971,21 @@ const PDFViewerApplication = {
       );
       return;
     }
-    this._mergedDocumentNeedsSaving = true;
-
+    if (pdfDocument !== this.pdfDocument) {
+      return; // The document was closed while merging.
+    }
     // Keep the original download URL when reopening the merged PDF.
-    const downloadUrl = this._downloadUrl;
+    const { _downloadUrl, _docFilename } = this;
+    await this.close();
+    if (this.pdfLoadingTask) {
+      return; // Another document was opened in the meantime.
+    }
+    this._downloadUrl = _downloadUrl;
+    this._mergedDocumentNeedsSaving = this._isMergedDocument = true;
     await this.open({
       data: modifiedPdfBytes,
-      filename: this._docFilename,
+      filename: _docFilename,
     });
-    this._downloadUrl = downloadUrl;
-    this._isMergedDocument = true;
   },
 
   _accumulateTicks(ticks, prop) {

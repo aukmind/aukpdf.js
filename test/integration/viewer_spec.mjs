@@ -2790,6 +2790,138 @@ describe("PDF viewer", () => {
     });
   });
 
+  describe("Changing the document", () => {
+    const hasChangesAfter = (page, callback) =>
+      page.evaluate(async cb => {
+        const app = window.PDFViewerApplication;
+        // eslint-disable-next-line no-eval
+        await eval(`(${cb})`)(app);
+        return app._hasChanges();
+      }, callback.toString());
+
+    it("must notice the values which are set right after opening", async () => {
+      await withPages(
+        "empty.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          expect(
+            await hasChangesAfter(page, async app => {
+              await app.open({ url: "/test/pdfs/basicapi.pdf" });
+              app.pdfDocument.annotationStorage.setValue("x", { value: "y" });
+              await app.pdfViewer.pagesPromise;
+            })
+          )
+            .withContext(`In ${browserName}`)
+            .toBeTrue();
+        }
+      );
+    });
+
+    it("must forget a merge which wasn't saved", async () => {
+      await withPages(
+        "empty.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          expect(
+            await hasChangesAfter(page, async app => {
+              app.pdfDocument.annotationStorage.setValue("x", { value: "y" });
+              const { close } = app;
+              app.close = function () {
+                // It would download the file from before the merge.
+                window.isSaving ||= !!this._annotationStorageModified;
+                return close.call(this);
+              };
+              await app.onSaveAndLoad({
+                data: {
+                  pageInfos: [{ document: null }, { document: null }],
+                  copyLevels: null,
+                },
+              });
+              app.close = close;
+            })
+          )
+            .withContext(`In ${browserName}, merged`)
+            .toBeTrue();
+          expect(
+            await page.evaluate(() => {
+              const app = window.PDFViewerApplication;
+              return [
+                app.pagesCount,
+                app._isMergedDocument,
+                app._downloadUrl.endsWith("/empty.pdf"),
+                window.isSaving,
+              ];
+            })
+          )
+            .withContext(`In ${browserName}`)
+            .toEqual([2, true, true, false]);
+
+          expect(
+            await hasChangesAfter(page, app =>
+              app.open({ url: "/test/pdfs/basicapi.pdf" })
+            )
+          )
+            .withContext(`In ${browserName}, next document`)
+            .toBeFalse();
+        }
+      );
+    });
+
+    it("must show the last one of several documents opened at once", async () => {
+      await withPages(
+        "empty.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const result = await page.evaluate(async () => {
+            const app = window.PDFViewerApplication;
+            const loaded = [];
+            const { load } = app;
+            app.load = function (pdfDocument) {
+              loaded.push(pdfDocument.numPages);
+              load.call(this, pdfDocument);
+            };
+            await Promise.all([
+              app.open({ url: "/test/pdfs/tracemonkey.pdf" }),
+              app.open({ url: "/test/pdfs/basicapi.pdf" }),
+            ]);
+            return [loaded, app.pagesCount];
+          });
+          expect(result)
+            .withContext(`In ${browserName}`)
+            .toEqual([[3], 3]);
+        }
+      );
+    });
+
+    it("must not apply the initial view of the previous document", async () => {
+      await withPages(
+        "empty.pdf",
+        ".textLayer .endOfContent",
+        async (browserName, page) => {
+          const count = await page.evaluate(async () => {
+            const app = window.PDFViewerApplication;
+            let initCount = 0;
+            app.eventBus.on("documentinit", () => initCount++);
+            const { promise, resolve } = Promise.withResolvers();
+            app.eventBus.on(
+              "pagesinit",
+              () => resolve(app.open({ url: "/test/pdfs/basicapi.pdf" })),
+              { once: true }
+            );
+            await app.open({ url: "/test/pdfs/tracemonkey.pdf" });
+            await promise;
+            await app.pdfViewer.pagesPromise;
+            await new Promise(r => {
+              setTimeout(r, 200);
+            });
+            return initCount;
+          });
+          expect(count).withContext(`In ${browserName}`).toEqual(1);
+        }
+      );
+    });
+  });
+
   describe("Editing stays disabled after opening another PDF (issue 21899)", () => {
     let pages;
 
