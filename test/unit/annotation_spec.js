@@ -4107,7 +4107,7 @@ describe("annotation", function () {
       }
     });
 
-    it("should render checkboxes rotated or colored by a script for printing", async function () {
+    it("should print and save checkboxes rotated or colored by a script", async function () {
       const normalAppearanceDict = new Dict();
       for (const name of ["Checked", "Off"]) {
         const appearanceDict = new Dict();
@@ -4122,7 +4122,7 @@ describe("annotation", function () {
       buttonWidgetDict.set("AP", apDict);
       buttonWidgetDict.set("AS", Name.get("Off"));
       buttonWidgetDict.set("Rect", [0, 0, 10, 10]);
-      const { annotation, getOperatorList } =
+      const { annotation, getOperatorList, ref, save } =
         await createWidget(buttonWidgetDict);
 
       for (const [rotation, matrix] of [
@@ -4131,6 +4131,14 @@ describe("annotation", function () {
       ]) {
         const { opList } = await getOperatorList({ value: true, rotation });
         expect(opList.argsArray[0][3]).toEqual(matrix);
+      }
+
+      const changes = await save({ rotation: 90 });
+      const N = changes.get(ref).data.get("AP").get("N");
+      for (const name of ["Checked", "Off"]) {
+        const { data } = changes.get(N.getRaw(name));
+        expect(data.getString()).toEqual("0 0 5 5 re f");
+        expect(data.dict.get("Matrix")).toEqual([0, 1, -1, 0, 10, 0]);
       }
 
       const entry = { value: true, backgroundColor: [255, 0, 0] };
@@ -4277,13 +4285,14 @@ describe("annotation", function () {
       const changes = new RefMap();
 
       await annotation.save(partialEvaluator, task, annotationStorage, changes);
-      const [oldData] = await writeChanges(changes, xref);
+      const [appearance, oldData] = await writeChanges(changes, xref);
+      expect(appearance.data).toContain("/Matrix [-1 0 0 -1 ");
       oldData.data = oldData.data.replace(/\(D:\d+\)/, "(date)");
       expect(oldData.ref).toEqual(Ref.get(123, 0));
       expect(oldData.data).toEqual(
         "123 0 obj\n" +
           "<< /Type /Annot /Subtype /Widget /FT /Btn " +
-          "/AP << /N << /Checked 314 0 R /Off 271 0 R>>>> " +
+          "/AP << /N << /Checked 1 0 R>>>> " +
           "/V /Checked /AS /Checked /M (date) /MK << /R 180>>>>\nendobj\n"
       );
 

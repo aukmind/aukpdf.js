@@ -4130,7 +4130,7 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     return new StringStream(content, dict);
   }
 
-  #saveAppearances(xref, dict, changes) {
+  #saveAppearances(xref, dict, annotationStorage, changes) {
     const N = new Dict(xref);
     for (const [name, appearance] of [
       [this._onStateName, this.checkedAppearance],
@@ -4138,7 +4138,10 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     ]) {
       if (name && appearance) {
         const ref = xref.getNewTemporaryRef();
-        const data = this.#getSerializableAppearance(xref, appearance);
+        let data = this.#getSerializableAppearance(xref, appearance);
+        if (this.#hasNewRotation(annotationStorage)) {
+          data = this.#rotateAppearance(data, annotationStorage);
+        }
         changes.put(ref, { data });
         N.set(name, ref);
       }
@@ -4197,8 +4200,8 @@ class ButtonWidgetAnnotation extends WidgetAnnotation {
     }
 
     this._setMKDict(dict, rotation ?? this.rotation);
-    if (hasNewColors) {
-      this.#saveAppearances(xref, dict, changes);
+    if (hasNewColors || rotation !== undefined) {
+      this.#saveAppearances(xref, dict, annotationStorage, changes);
     }
 
     changes.put(this.ref, {
