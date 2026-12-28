@@ -370,7 +370,7 @@ class Field {
     }
     indices = this.#setChoiceIndices(indices);
     if (indices) {
-      this.#send({ id: this.#id, indices });
+      this.#sendToView({ indices });
     }
   }
 
@@ -692,12 +692,35 @@ class Field {
     this.#send({ id: this.#id, value });
   }
 
+  get #selectedIndices() {
+    return [].concat(this.#currentValueIndices).filter(i => i !== -1);
+  }
+
+  // Select what the view selects once the items have changed.
+  #updateSelection(indices, selectFirst = false) {
+    if (indices.length === 0 && this.#hasTextEntry) {
+      // The view keeps the text.
+      this.#currentValueIndices = this.#items.findIndex(
+        ({ exportValue }) => exportValue === this.#value
+      );
+      return;
+    }
+    if (indices.length === 0 && selectFirst && this.numItems > 0) {
+      indices = [0];
+    }
+    this.#currentValueIndices = -1;
+    this.#value = "";
+    this.#setChoiceIndices(indices);
+  }
+
   clearItems() {
     if (!this.#isChoice) {
       throw new Error("Not a choice widget");
     }
     this.#items = [];
-    this.#send({ id: this.#id, clear: null });
+    this.#value = "";
+    this.#updateSelection([]);
+    this.#sendToView({ clear: null });
   }
 
   deleteItemAt(nIdx = null) {
@@ -710,10 +733,10 @@ class Field {
 
     if (nIdx === null) {
       // Current selected item.
-      nIdx = Array.isArray(this.#currentValueIndices)
-        ? this.#currentValueIndices[0]
-        : this.#currentValueIndices;
-      nIdx ||= 0;
+      nIdx = this.#selectedIndices[0];
+      if (nIdx === undefined) {
+        return;
+      }
     }
 
     if (nIdx < 0 || nIdx >= this.numItems) {
@@ -721,26 +744,17 @@ class Field {
     }
 
     this.#items.splice(nIdx, 1);
-    if (Array.isArray(this.#currentValueIndices)) {
-      let index = this.#currentValueIndices.findIndex(i => i >= nIdx);
-      if (index !== -1) {
-        if (this.#currentValueIndices[index] === nIdx) {
-          this.#currentValueIndices.splice(index, 1);
-        }
-        for (const ii = this.#currentValueIndices.length; index < ii; index++) {
-          --this.#currentValueIndices[index];
-        }
-      }
-    } else if (this.#currentValueIndices === nIdx) {
-      this.#currentValueIndices = this.numItems > 0 ? 0 : -1;
-    } else if (this.#currentValueIndices > nIdx) {
-      --this.#currentValueIndices;
-    }
+    this.#updateSelection(
+      this.#selectedIndices.flatMap(i =>
+        i === nIdx ? [] : i - (i > nIdx ? 1 : 0)
+      ),
+      /* selectFirst = */ true
+    );
 
-    this.#send({ id: this.#id, remove: nIdx });
+    this.#sendToView({ remove: nIdx });
   }
 
-  getItemAt(nIdx = -1, bExportValue = false) {
+  getItemAt(nIdx = -1, bExportValue = true) {
     if (!this.#isChoice) {
       throw new Error("Not a choice widget");
     }
@@ -748,7 +762,7 @@ class Field {
       nIdx = this.numItems - 1;
     }
     const item = this.#items[nIdx];
-    return bExportValue ? item.exportValue : item.displayValue;
+    return bExportValue ? item?.exportValue : item?.displayValue;
   }
 
   getArray() {
@@ -816,18 +830,13 @@ class Field {
     }
     const data = { displayValue: cName, exportValue: cExport };
     this.#items.splice(nIdx, 0, data);
-    if (Array.isArray(this.#currentValueIndices)) {
-      let index = this.#currentValueIndices.findIndex(i => i >= nIdx);
-      if (index !== -1) {
-        for (const ii = this.#currentValueIndices.length; index < ii; index++) {
-          ++this.#currentValueIndices[index];
-        }
-      }
-    } else if (this.#currentValueIndices >= nIdx) {
-      ++this.#currentValueIndices;
-    }
+    this.#updateSelection(
+      this.#selectedIndices.map(i => i + (i >= nIdx ? 1 : 0)),
+      // The first option of a drop-down list is selected by default.
+      /* selectFirst = */ this.type === "combobox" && this.numItems === 1
+    );
 
-    this.#send({ id: this.#id, insert: { index: nIdx, ...data } });
+    this.#sendToView({ insert: { index: nIdx, ...data } });
   }
 
   setAction(cTrigger, cScript) {
@@ -858,9 +867,9 @@ class Field {
       }
       this.#items.push({ displayValue, exportValue });
     }
-    this.#currentValueIndices = 0;
+    this.#updateSelection([], /* selectFirst = */ true);
 
-    this.#send({ id: this.#id, items: this.#items });
+    this.#sendToView({ items: this.#items });
   }
 
   setLock() {}

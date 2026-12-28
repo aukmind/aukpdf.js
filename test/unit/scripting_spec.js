@@ -802,6 +802,89 @@ describe("Scripting", function () {
       expect(await myeval(`getField("list").value`)).toEqual(["C", "K"]);
     });
 
+    it("should keep the value and the selection valid when the options change", async () => {
+      for (const [data, code, value, indices] of [
+        [{}, `setItems(["X", "Y"])`, "X", 0],
+        [{}, `setItems([])`, "", -1],
+        [{}, `clearItems()`, "", -1],
+        [{}, `deleteItemAt()`, "A", 0],
+        [{}, `deleteItemAt(0)`, "C", 1],
+        [{}, `insertItemAt("X")`, "C", 3],
+        [{ type: "listbox" }, `clearItems(); f.insertItemAt("X")`, "", -1],
+        [
+          {},
+          `clearItems(); for (const x of "XYZ") f.insertItemAt(x, x)`,
+          "X",
+          2,
+        ],
+        [
+          { multipleSelection: true, currentValueIndices: [0, 2] },
+          `deleteItemAt(0)`,
+          ["C"],
+          [1],
+        ],
+        [
+          { multipleSelection: true, currentValueIndices: [0, 2] },
+          `clearItems()`,
+          [],
+          [],
+        ],
+        // The view keeps the text of an editable combo box.
+        [{ editable: true }, `setItems(["X", "C"])`, "C", 1],
+        [{ editable: true }, `deleteItemAt()`, "C", -1],
+        [{ editable: true }, `clearItems()`, "", -1],
+        [{ editable: true }, `value = "foo"; f.deleteItemAt()`, "foo", -1],
+      ]) {
+        createSandbox({
+          choice: [
+            createChoice(["A", "B", "C"], {
+              value: "C",
+              currentValueIndices: 2,
+              ...data,
+            }),
+          ],
+        });
+        expect(
+          await myeval(
+            `(() => { const f = getField("choice"); f.${code}; return [f.value, f.currentValueIndices]; })()`
+          )
+        )
+          .withContext(`${JSON.stringify(data)} ${code}`)
+          .toEqual([value, indices]);
+      }
+    });
+
+    it("should send the changes of the options to every widget", async () => {
+      const widgets = [createChoice(["A", "B"]), createChoice(["A", "B"])];
+      const [id, sibling] = widgets.map(widget => widget.id);
+      createSandbox({ choice: widgets });
+      for (const code of [
+        `currentValueIndices = 1`,
+        `insertItemAt("C")`,
+        `deleteItemAt(0)`,
+        `clearItems()`,
+        `setItems(["X"])`,
+      ]) {
+        send_queue.delete(id);
+        await myeval(`(getField("choice").${code}, 0)`);
+        expect(send_queue.get(id)?.siblings)
+          .withContext(code)
+          .toEqual([sibling]);
+      }
+    });
+
+    it("should get the export value of an item by default", async () => {
+      createSandbox({ choice: [createChoice(["A", "B"])] });
+      expect(
+        await myeval(`(() => {
+          const f = getField("choice");
+          const items = [f.getItemAt(0), f.getItemAt(-1), f.getItemAt(0, false)];
+          f.clearItems();
+          return [...items, typeof f.getItemAt(0)];
+        })()`)
+      ).toEqual(["A", "B", "label A", "undefined"]);
+    });
+
     it("should expose scripting constants globally", async () => {
       sandbox.createSandbox({
         appInfo: { language: "en-US", platform: "Linux x86_64" },
