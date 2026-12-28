@@ -1328,15 +1328,6 @@ class CFFStrings {
       : CFFStandardStrings[0];
   }
 
-  getSID(str) {
-    let index = CFFStandardStrings.indexOf(str);
-    if (index !== -1) {
-      return index;
-    }
-    index = this.strings.indexOf(str);
-    return index !== -1 ? index + NUM_STANDARD_CFF_STRINGS : -1;
-  }
-
   add(value) {
     this.strings.push(value);
   }
@@ -2043,15 +2034,22 @@ class CFFCompiler {
       const length = 1 + numGlyphsLessNotDef * 2;
       out = new Uint8Array(length);
       // format 0, skip redundant `out[0] = 0;` assignment.
-      let charsetIndex = 0;
+      const sids = new Map();
+      for (const [sid, name] of [
+        ...CFFStandardStrings,
+        ...strings.strings,
+      ].entries()) {
+        sids.getOrInsert(name, sid);
+      }
+      let charsetIndex = 1; // Skip .notdef.
       const numCharsets = charset.charset.length;
       let warned = false;
       for (let i = 1; i < out.length; i += 2) {
         let sid = 0;
         if (charsetIndex < numCharsets) {
           const name = charset.charset[charsetIndex++];
-          sid = strings.getSID(name);
-          if (sid === -1) {
+          sid = sids.get(name);
+          if (sid === undefined) {
             sid = 0;
             if (!warned) {
               warned = true;

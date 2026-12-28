@@ -1340,10 +1340,22 @@ describe("CFFCompiler", function () {
   });
 
   it("compiles charset of non CID font", function () {
-    const charset = new CFFCharset(false, 0, ["space", "exclam"]);
+    const charset = new CFFCharset(false, 0, [
+      ".notdef",
+      "space",
+      "exclam",
+      "cid2",
+      "missing",
+    ]);
+    const strings = new CFFStrings();
+    strings.add("cid1");
+    strings.add("cid2");
+    // A search per glyph is too slow for the fonts with many glyphs.
+    const indexOf = spyOn(strings.strings, "indexOf").and.callThrough();
     const c = new CFFCompiler();
-    const numGlyphs = 3;
-    const out = c.compileCharset(charset, numGlyphs, new CFFStrings(), false);
+    const numGlyphs = 6;
+    const out = c.compileCharset(charset, numGlyphs, strings, false);
+    expect(indexOf).not.toHaveBeenCalled();
     // All non-CID fonts use a format 0 charset.
     expect(out).toEqual(
       new Uint8Array([
@@ -1352,6 +1364,12 @@ describe("CFFCompiler", function () {
         1, // sid of 'space' (low)
         0, // sid of 'exclam' (high)
         2, // sid of 'exclam' (low)
+        1, // sid of 'cid2' (high)
+        136, // sid of 'cid2' (low)
+        0, // unknown name
+        0,
+        0, // glyph without a name
+        0,
       ])
     );
   });
