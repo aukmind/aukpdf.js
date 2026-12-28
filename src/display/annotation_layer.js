@@ -4324,8 +4324,6 @@ class CaretAnnotationElement extends AnnotationElement {
 class InkAnnotationElement extends AnnotationElement {
   #polylinesGroupElement = null;
 
-  #polylines = [];
-
   constructor(parameters) {
     super(parameters, { isRenderable: true, ignoreBorder: true });
 
@@ -4397,12 +4395,7 @@ class InkAnnotationElement extends AnnotationElement {
     g.setAttribute("fill", "transparent");
     g.setAttribute("transform", transform);
 
-    for (const inkList of inkLists) {
-      const polyline = svgFactory.createElement(this.svgElementName);
-      this.#polylines.push(polyline);
-      polyline.setAttribute("points", inkList.join(","));
-      g.append(polyline);
-    }
+    this.#setPolylines(inkLists);
 
     if (!popupRef && this.hasPopupData) {
       this.hasOwnCommentButton = true;
@@ -4423,9 +4416,7 @@ class InkAnnotationElement extends AnnotationElement {
       g.setAttribute("stroke-width", thickness || 1);
     }
     if (points) {
-      for (let i = 0, ii = this.#polylines.length; i < ii; i++) {
-        this.#polylines[i].setAttribute("points", points[i].join(","));
-      }
+      this.#setPolylines(points);
     }
     if (rect) {
       const { transform, width, height } = this.#getTransform(
@@ -4438,8 +4429,21 @@ class InkAnnotationElement extends AnnotationElement {
     }
   }
 
+  #setPolylines(inkLists) {
+    this.#polylinesGroupElement.replaceChildren(
+      ...inkLists.map(inkList => {
+        const polyline = AnnotationElement._svgFactory.createElement(
+          this.svgElementName
+        );
+        polyline.setAttribute("points", inkList.join(","));
+        return polyline;
+      })
+    );
+  }
+
   getElementsToTriggerPopup() {
-    return this.#polylines;
+    // The polylines can be replaced.
+    return this.#polylinesGroupElement;
   }
 
   addHighlightArea() {
