@@ -45,8 +45,9 @@ function getSoundFormat(dict) {
   if (!dict || dict.has("CO")) {
     return null;
   }
-  const sampleRate = dict.get("R");
-  if (!Number.isInteger(sampleRate) || sampleRate <= 0) {
+  const rate = dict.get("R");
+  const sampleRate = Number.isFinite(rate) ? Math.round(rate) : 0;
+  if (sampleRate <= 0) {
     return null;
   }
   const channels = dict.get("C") ?? 1;

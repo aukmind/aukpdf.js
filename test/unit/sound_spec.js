@@ -102,8 +102,12 @@ describe("sound", function () {
       expect(getSoundFormat(createSoundDict({ R: 0 }))).toBeNull();
     });
 
-    it("should reject a non-integer or non-finite sample rate", function () {
-      expect(getSoundFormat(createSoundDict({ R: 22050.5 }))).toBeNull();
+    it("should round a fractional sample rate", function () {
+      const { sampleRate } = getSoundFormat(createSoundDict({ R: 22254.5454 }));
+      expect(sampleRate).toEqual(22255);
+    });
+
+    it("should reject a non-finite sample rate", function () {
       expect(getSoundFormat(createSoundDict({ R: Infinity }))).toBeNull();
     });
 
