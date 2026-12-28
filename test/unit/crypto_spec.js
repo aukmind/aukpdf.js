@@ -947,6 +947,13 @@ describe("CipherTransformFactory", function () {
       it("should accept UTF-8 owner password", function () {
         ensurePasswordCorrect(aes256UnicodeDict, fileId1, "Öwner");
       });
+      it("should accept a decomposed password", function () {
+        ensurePasswordCorrect(
+          aes256UnicodeDict,
+          fileId1,
+          "pa\u0308sswo\u0308rt"
+        );
+      });
       it("should not accept the UTF-8 bytes as a Latin-1 password", function () {
         ensurePasswordIncorrect(
           aes256UnicodeDict,
@@ -1040,6 +1047,21 @@ describe("CipherTransformFactory", function () {
           fileId1
         );
       }
+    });
+
+    it("should encode the password with PDFDocEncoding before R=5", function () {
+      const pdfDocDict = buildMD5Dict(2, 3, 16, "\xA0\x80\xE9", {
+        Length: 128,
+      });
+      ensurePasswordCorrect(pdfDocDict, fileId1, "\u20AC\u2022\u00E9");
+      ensurePasswordIncorrect(pdfDocDict, fileId1, "\u20AC");
+
+      // Some producers only keep the low bytes.
+      ensurePasswordCorrect(
+        buildMD5Dict(2, 3, 16, "\xAC", { Length: 128 }),
+        fileId1,
+        "\u20AC"
+      );
     });
 
     it("should accept user password", function () {

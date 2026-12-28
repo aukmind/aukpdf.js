@@ -62,6 +62,15 @@ const PDFStringTranslateTable = [
   0x2019, 0x201a, 0x2122, 0xfb01, 0xfb02, 0x141, 0x152, 0x160, 0x178, 0x17d,
   0x131, 0x142, 0x153, 0x161, 0x17e, 0, 0x20ac,
 ];
+
+// Characters without a PDFDocEncoding code are kept.
+function stringToPDFDocEncoding(str) {
+  return str.replaceAll(/[\u0100-\uFFFF]/g, char => {
+    const code = PDFStringTranslateTable.indexOf(char.charCodeAt(0));
+    return code > 0 ? String.fromCharCode(code) : char;
+  });
+}
+
 const PDFStringTextDecoders = Object.create(null);
 
 function stringToPDFString(str, keepEscapeSequence = false) {
@@ -120,6 +129,7 @@ function stringToPDFString(str, keepEscapeSequence = false) {
 export {
   isAscii,
   stringToAsciiOrUTF16BE,
+  stringToPDFDocEncoding,
   stringToPDFString,
   stringToUTF16HexString,
   stringToUTF16String,

@@ -36,6 +36,7 @@ import { calculateMD5 } from "./calculate_md5.js";
 import { calculateSHA256 } from "./calculate_sha256.js";
 import { DecryptStream } from "./decrypt_stream.js";
 import { saslPrep } from "./sasl_prep.js";
+import { stringToPDFDocEncoding } from "./string_utils.js";
 
 /**
  * @typedef {typeof AES128Cipher | typeof AES256Cipher | typeof ARCFourCipher
@@ -1165,33 +1166,51 @@ class CipherTransformFactory {
       encryptMetadata || (algorithm !== 4 && algorithm !== 5);
 
     const fileIdBytes = stringToBytes(fileId);
-    let passwordBytes, rawPasswordBytes;
+    const passwordCandidates = [];
     if (password) {
-      if (revision === 6) {
-        const preppedPassword = saslPrep(password);
-        passwordBytes = utf8PasswordToBytes(preppedPassword);
-        if (preppedPassword !== password) {
-          rawPasswordBytes = utf8PasswordToBytes(password);
-        }
-      } else if (algorithm === 5) {
-        passwordBytes = utf8PasswordToBytes(password);
-      } else {
-        passwordBytes = stringToBytes(password);
+      const isV5 = algorithm === 5;
+      const toBytes = isV5 ? utf8PasswordToBytes : stringToBytes;
+      const prepped = isV5
+        ? saslPrep(password)
+        : stringToPDFDocEncoding(password);
+      passwordCandidates.push(toBytes(prepped));
+      if (prepped !== password) {
+        passwordCandidates.push(toBytes(password));
       }
+    } else {
+      passwordCandidates.push(undefined);
     }
 
     let encryptionKey;
     if (algorithm !== 5) {
-      encryptionKey = this.#prepareKeyData(
-        fileIdBytes,
-        passwordBytes,
-        ownerPassword,
-        userPassword,
-        flags,
-        revision,
-        keyLength,
-        encryptMetadata
-      );
+      const getKey = candidate =>
+        this.#prepareKeyData(
+          fileIdBytes,
+          candidate,
+          ownerPassword,
+          userPassword,
+          flags,
+          revision,
+          keyLength,
+          encryptMetadata
+        );
+      for (const candidate of passwordCandidates) {
+        encryptionKey = getKey(candidate);
+        if (!encryptionKey && candidate) {
+          // Attempting use the password as an owner password
+          encryptionKey = getKey(
+            this.#decodeUserPassword(
+              candidate,
+              ownerPassword,
+              revision,
+              keyLength
+            )
+          );
+        }
+        if (encryptionKey) {
+          break;
+        }
+      }
     } else {
       const ownerValidationSalt = ownerBytes.subarray(32, 40);
       const ownerKeySalt = ownerBytes.subarray(40, 48);
@@ -1201,9 +1220,7 @@ class CipherTransformFactory {
       const ownerEncryption = stringToBytes(dict.get("OE"));
       const userEncryption = stringToBytes(dict.get("UE"));
       const perms = stringToBytes(dict.get("Perms"));
-      for (const candidate of rawPasswordBytes
-        ? [passwordBytes, rawPasswordBytes]
-        : [passwordBytes]) {
+      for (const candidate of passwordCandidates) {
         encryptionKey = this.#createEncryptionKey20(
           revision,
           candidate,
@@ -1245,26 +1262,6 @@ class CipherTransformFactory {
           PasswordResponses.NEED_PASSWORD
         );
       }
-      // Attempting use the password as an owner password
-      const decodedPassword = this.#decodeUserPassword(
-        passwordBytes,
-        ownerPassword,
-        revision,
-        keyLength
-      );
-      encryptionKey = this.#prepareKeyData(
-        fileIdBytes,
-        decodedPassword,
-        ownerPassword,
-        userPassword,
-        flags,
-        revision,
-        keyLength,
-        encryptMetadata
-      );
-    }
-
-    if (!encryptionKey) {
       throw new PasswordException(
         "Incorrect Password",
         PasswordResponses.INCORRECT_PASSWORD
