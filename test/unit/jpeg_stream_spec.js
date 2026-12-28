@@ -13,12 +13,13 @@
  * limitations under the License.
  */
 
+import { isNodeJS, stringToBytes } from "../../src/shared/util.js";
 import { Dict } from "../../src/core/primitives.js";
 import { getJpegImageInfo } from "../../src/core/jpeg_utils.js";
 import { ImageResizer } from "../../src/core/image_resizer.js";
+import { JpegImage } from "../../src/core/jpg.js";
 import { JpegStream } from "../../src/core/jpeg_stream.js";
 import { Stream } from "../../src/core/stream.js";
-import { stringToBytes } from "../../src/shared/util.js";
 
 // Only a JPEG header is needed: `getJpegImageInfo` stops at the SOF marker.
 function createJpeg({
@@ -112,6 +113,29 @@ describe("jpeg_stream", function () {
       expect(
         getJpegImageInfo(createJpeg({ numComponents: 3 }), 1)
       ).not.toBeNull();
+    });
+  });
+
+  describe("JpegImage.getData", function () {
+    it("should add alpha to RGB data that needs no conversion", async function () {
+      if (isNodeJS) {
+        pending("OffscreenCanvas is not supported in Node.js.");
+      }
+      const canvas = new OffscreenCanvas(8, 8);
+      canvas.getContext("2d").fillRect(0, 0, 8, 8);
+      const blob = await canvas.convertToBlob({ type: "image/jpeg" });
+      const params = { width: 8, height: 8 };
+
+      const image = new JpegImage({ colorTransform: 0 });
+      image.parse(new Uint8Array(await blob.arrayBuffer()));
+      const rgb = image.getData(params);
+      const rgba = image.getData({ ...params, forceRGBA: true });
+
+      expect(rgb.length).toEqual(8 * 8 * 3);
+      expect(rgba.length).toEqual(8 * 8 * 4);
+      expect(rgba.subarray(0, 4)).toEqual(
+        new Uint8ClampedArray([...rgb.subarray(0, 3), 255])
+      );
     });
   });
 

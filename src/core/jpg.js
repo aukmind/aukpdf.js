@@ -14,10 +14,10 @@
  */
 
 import { BaseException, warn } from "../shared/util.js";
+import { convertRGBToRGBA, grayToRGBA } from "../shared/image_utils.js";
 import { findNextFileMarker, JpegError, readDataBlock } from "./jpeg_utils.js";
 import { ColorSpaceUtils } from "./colorspace_utils.js";
 import { DeviceCmykCS } from "./colorspace.js";
-import { grayToRGBA } from "../shared/image_utils.js";
 
 class DNLMarkerError extends BaseException {
   constructor(message, scanLines) {
@@ -1217,12 +1217,20 @@ class JpegImage {
         }
       }
       return rgbaData;
-    } else if (this.numComponents === 3 && this._isColorConversionNeeded) {
+    } else if (this.numComponents === 3) {
+      const isYcc = this._isColorConversionNeeded;
       if (forceRGBA) {
         const rgbaData = new Uint8ClampedArray((data.length / 3) * 4);
-        return this._convertYccToRgba(data, rgbaData);
+        if (isYcc) {
+          return this._convertYccToRgba(data, rgbaData);
+        }
+        const dest = new Uint32Array(rgbaData.buffer);
+        convertRGBToRGBA({ src: data, dest, width, height });
+        return rgbaData;
       }
-      return this._convertYccToRgb(data);
+      if (isYcc) {
+        return this._convertYccToRgb(data);
+      }
     } else if (this.numComponents === 4) {
       if (this._isColorConversionNeeded) {
         this._convertYcckToCmyk(data);
