@@ -898,8 +898,6 @@ class XRef {
     // Prevent circular references, in corrupt PDF documents, from hanging the
     // worker-thread. This relies, implicitly, on the parsing being synchronous.
     if (this.#pendingRefs.has(ref)) {
-      this.#pendingRefs.remove(ref);
-
       warn(`Ignoring circular reference: ${ref}.`);
       return CIRCULAR_REF;
     }

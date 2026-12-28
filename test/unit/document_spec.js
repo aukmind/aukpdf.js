@@ -183,6 +183,27 @@ describe("document", function () {
           .toEqual(Ref.get(1, 0));
       }
     });
+
+    it("fetches a stream whose dictionary references the stream itself", function () {
+      const data =
+        "%PDF-1.4\n" +
+        "1 0 obj\n<</Length 1 0 R/Filter 1 0 R>>\n" +
+        "stream\nabc\nendstream\nendobj\n";
+      const table = data.length;
+      const stream = new StringStream(
+        data +
+          "xref\n0 2\n0000000000 65535 f \n0000000009 00000 n \n" +
+          "trailer\n<</Size 2>>\n"
+      );
+      const xref = new XRef(stream, {});
+      xref.setStartXRef(table);
+      xref.readXRef();
+
+      const ref = Ref.get(1, 0);
+      expect(xref.fetch(ref).getString().trim()).toEqual("abc");
+      // The reference isn't pending anymore.
+      expect(xref.fetch(ref).getString().trim()).toEqual("abc");
+    });
   });
 
   describe("PDFDocument", function () {
