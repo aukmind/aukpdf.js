@@ -395,6 +395,41 @@ describe("primitives", function () {
       ]);
     });
 
+    it("should merge sub-dictionaries given by reference", function () {
+      const createFonts = (...names) => {
+        const fonts = new Dict();
+        for (const name of names) {
+          fonts.set(name, name);
+        }
+        return fonts;
+      };
+      const ref1 = Ref.get(1, 0),
+        ref2 = Ref.get(2, 0),
+        ref3 = Ref.get(3, 0);
+      const xref = new XRefMock([
+        { ref: ref1, data: createFonts("F1") },
+        { ref: ref2, data: createFonts("F2") },
+      ]);
+
+      for (const [first, second] of [
+        [createFonts("F1"), ref2],
+        [ref1, createFonts("F2")],
+        [ref1, ref2],
+      ]) {
+        const dictArray = [first, second].map(fonts => {
+          const dict = new Dict(xref);
+          dict.set("Font", fonts);
+          return dict;
+        });
+        dictArray[1].set("XObject", ref3); // Not fetched when it's alone.
+
+        const merged = Dict.merge({ xref, dictArray, mergeSubDicts: true });
+        expect([...merged.get("Font").getKeys()]).toEqual(["F1", "F2"]);
+        expect(merged.getRaw("XObject")).toBe(ref3);
+      }
+      expect([...xref.fetch(ref1).getKeys()]).toEqual(["F1"]);
+    });
+
     it("should set the values if they're as expected", function () {
       const dict = new Dict();
       dict.set("key", "value");

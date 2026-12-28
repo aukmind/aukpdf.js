@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-import { assert, makeArr, shadow, unreachable } from "../shared/util.js";
+import { assert, shadow, unreachable } from "../shared/util.js";
 
 const CIRCULAR_REF = Symbol("CIRCULAR_REF");
 const EOF = Symbol("EOF");
@@ -241,42 +241,32 @@ class Dict {
   }
 
   static merge({ xref, dictArray, mergeSubDicts = false }) {
-    const mergedDict = new Dict(xref),
-      properties = new Map();
+    const mergedDict = new Dict(xref);
 
     for (const dict of dictArray) {
       if (!(dict instanceof Dict)) {
         continue;
       }
       for (const [key, value] of dict.getRawEntries()) {
-        const property = properties.getOrInsertComputed(key, makeArr);
-
-        if (property.length && !(mergeSubDicts && value instanceof Dict)) {
-          // Ignore additional entries, if either:
-          //  - This is a "shallow" merge, where only the first element matters.
-          //  - The value is *not* a `Dict`, since other types cannot be merged.
+        if (!mergedDict.has(key)) {
+          mergedDict.set(key, value);
           continue;
         }
-        property.push(value);
-      }
-    }
-    for (const [name, values] of properties) {
-      if (values.length === 1 || !(values[0] instanceof Dict)) {
-        mergedDict.set(name, values[0]);
-        continue;
-      }
-      const subDict = new Dict(xref);
-
-      for (const dict of values) {
-        for (const [key, value] of dict.getRawEntries()) {
-          subDict.setIfNotExists(key, value);
+        if (!mergeSubDicts) {
+          continue;
+        }
+        const first = mergedDict.get(key),
+          other = dict.get(key);
+        // Only dictionaries can be merged, otherwise the first value is used.
+        if (first instanceof Dict && other instanceof Dict) {
+          const subDict = first.clone();
+          for (const [subKey, subValue] of other.getRawEntries()) {
+            subDict.setIfNotExists(subKey, subValue);
+          }
+          mergedDict.set(key, subDict);
         }
       }
-      if (subDict.size > 0) {
-        mergedDict.set(name, subDict);
-      }
     }
-    properties.clear();
 
     return mergedDict.size > 0 ? mergedDict : Dict.empty;
   }

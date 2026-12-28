@@ -484,11 +484,13 @@ class Page {
     }
     await ObjectLoader.load(localResources, keys, this.xref);
 
-    return Dict.merge({
-      xref: this.xref,
-      dictArray: [localResources, this.resources],
-      mergeSubDicts: true,
-    });
+    return this.pdfManager.ensure(Dict, "merge", [
+      {
+        xref: this.xref,
+        dictArray: [localResources, this.resources],
+        mergeSubDicts: true,
+      },
+    ]);
   }
 
   sendFullImage({ handler, pageIndex, pageProxyId, objId, ref }) {
