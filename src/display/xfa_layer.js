@@ -194,6 +194,17 @@ class XfaLayer {
           html.addEventListener("input", event => {
             storage.setValue(id, { value: event.target.value });
           });
+          if (html.pattern) {
+            html.addEventListener("change", () => {
+              const { patternMismatch } = html.validity;
+              html.setCustomValidity(
+                patternMismatch ? element.attributes.xfaMessage || "" : ""
+              );
+              if (patternMismatch) {
+                html.reportValidity();
+              }
+            });
+          }
         }
         break;
       case "select":

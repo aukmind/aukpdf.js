@@ -259,6 +259,46 @@ function isRequired(node) {
   return node.validate?.nullTest === "error";
 }
 
+/**
+ * Convert the picture used to validate a text, e.g. "text{999-A9}|99999", into
+ * a regular expression. The numbers and the dates aren't supported.
+ */
+function getValidationPattern({ validate }) {
+  if (!validate?.picture || validate.formatTest === "disabled") {
+    return null;
+  }
+  const patterns = [];
+  for (const picture of validate.picture[$content].split("|")) {
+    const text = /^(?:text\{([^{}]+)\}|([90AOX,./: -]+))$/.exec(picture.trim());
+    if (!text) {
+      return null;
+    }
+    patterns.push(
+      (text[1] || text[2]).replaceAll(
+        /'((?:''|[^'])*)'|./g,
+        (char, literal) => {
+          switch (char) {
+            case "9":
+              return "\\d";
+            case "A":
+              return "\\p{L}";
+            case "0":
+            case "O":
+              return "[\\p{L}\\d]";
+            case "X":
+              return ".";
+          }
+          return (literal?.replaceAll("''", "'") ?? char).replaceAll(
+            /[\\^$.*+?()[\]{}|]/g,
+            "\\$&"
+          );
+        }
+      )
+    );
+  }
+  return patterns.join("|");
+}
+
 function setTabIndex(node) {
   while (node) {
     if (!node.traversal) {
@@ -5904,6 +5944,13 @@ class TextEdit extends XFAObject {
           "aria-required": false,
         },
       };
+      const pattern = getValidationPattern(field);
+      if (pattern) {
+        html.attributes.pattern = pattern;
+        html.attributes.xfaMessage = field.validate.message?.text.children.find(
+          ({ name }) => name === "formatTest"
+        )?.[$content];
+      }
     }
 
     if (isRequired(field)) {

@@ -1632,4 +1632,40 @@ describe("XFAFactory", function () {
     const { style } = searchHtmlNode(pages, "xfaName", "foo", true).attributes;
     expect(style.width).toEqual("calc(100% - 40px)");
   });
+
+  it("should validate a text with a picture", async () => {
+    const getPattern = async validate => {
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a")}</pageSet>
+        ${createField("foo", validate)}`);
+      const pages = await factory._createPagesHelper();
+      return searchHtmlNode(pages, "name", "input").attributes;
+    };
+
+    const { pattern, xfaMessage } = await getPattern(`
+      <validate>
+        <message>
+          <text name="nullTest">Empty</text>
+          <text name="formatTest">Wrong</text>
+        </message>
+        <picture>text{'(9)' 99-AXO}|99999</picture>
+      </validate>`);
+    expect(xfaMessage).toEqual("Wrong");
+    const regExp = new RegExp(`^(?:${pattern})$`, "v");
+    for (const text of ["(9) 12-é;7", "12345"]) {
+      expect(regExp.test(text)).toBeTrue();
+    }
+    for (const text of ["", "1234", "123456", "(8) 12-é;7", "(9) 12-1;7"]) {
+      expect(regExp.test(text)).toBeFalse();
+    }
+
+    for (const validate of [
+      "",
+      "<validate><picture>date{YYYY-MM-DD}</picture></validate>",
+      "<validate><picture>99|num{zz9}</picture></validate>",
+      '<validate formatTest="disabled"><picture>99</picture></validate>',
+    ]) {
+      expect((await getPattern(validate)).pattern).toBeUndefined();
+    }
+  });
 });

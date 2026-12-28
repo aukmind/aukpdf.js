@@ -118,4 +118,36 @@ describe("Text field", () => {
       );
     });
   });
+
+  describe("XFA field validated by a picture (issue 14316)", () => {
+    let pages;
+
+    beforeEach(async () => {
+      pages = await loadAndWait("xfa_issue14316.pdf", ".xfaLayer input");
+    });
+
+    afterEach(async () => {
+      await closePages(pages);
+    });
+
+    it("must show the message of the form when the format is wrong", async () => {
+      await Promise.all(
+        pages.map(async ([browserName, page]) => {
+          const selector = ".xfaLayer input[pattern]";
+          const type = async text => {
+            await page.click(selector, { count: 3 });
+            await page.keyboard.type(text);
+            await page.keyboard.press("Tab");
+            return page.$eval(selector, el => el.validationMessage);
+          };
+          expect(await type("123"))
+            .withContext(`In ${browserName}`)
+            .toMatch(/^Please enter the number using numerical characters/);
+          expect(await type("123456789"))
+            .withContext(`In ${browserName}`)
+            .toEqual("");
+        })
+      );
+    });
+  });
 });
