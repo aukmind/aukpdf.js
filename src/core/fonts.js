@@ -1196,6 +1196,7 @@ class Font {
     this.isType3Font = properties.isType3Font;
     this.type3Dependencies = this.isType3Font ? new Set() : null;
     this.missingFile = false;
+    this.isTrickyFont = false;
     this.cssFontInfo = properties.cssFontInfo;
 
     let isSerifFont = !!(properties.flags & FontFlags.Serif);
@@ -3570,6 +3571,9 @@ class Font {
         macNames[1] = familyName;
       }
     }
+    // The programs of these fonts put the parts of the glyphs at their place.
+    this.isTrickyFont =
+      !!(tables.fpgm || tables.prep) && !!getTrickyFontName(macNames[1]);
 
     const nameData = createNameTable(name, namePrototype);
     if (tables.name) {

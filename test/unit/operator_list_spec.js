@@ -132,6 +132,26 @@ describe("operator list", function () {
     };
   }
 
+  it("should not rely on the outlines of a tricky font", function () {
+    // Its program moves the parts of the glyphs, hence the outlines are wrong.
+    const getTextBBox = font => {
+      const operatorList = createTextOperatorList(font);
+      beginText(operatorList);
+      const index = operatorList.length;
+      operatorList.addOp(OPS.showText, [
+        [{ fontChar: "a", isInFont: true, width: 1000 }],
+      ]);
+      return getBBox(flushBBoxes(operatorList).bboxes, index);
+    };
+    const font = embeddedFont(() => [0, 0.5, 0.1, 0.6]);
+
+    const [, minY, , maxY] = getTextBBox(font);
+    expect(maxY - minY).toBeLessThan(4);
+    expect(getTextBBox({ ...font, isTrickyFont: true })).toEqual(
+      getTextBBox(/* font = */ null)
+    );
+  });
+
   it("should get correct length after flushing", function () {
     const operatorList = new OperatorList(null, new StreamSinkMock());
     operatorList.addOp(OPS.save, null);

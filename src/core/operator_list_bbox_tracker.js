@@ -658,7 +658,8 @@ class OperatorListBBoxTracker {
    *   glyph without ink, or false when unknown. The box must not be modified.
    */
   #getGlyphBBox(font, info, glyph, fontChar) {
-    const renderer = fontChar && this.#getRenderer(font, info);
+    const isTricky = !!font?.isTrickyFont;
+    const renderer = !isTricky && fontChar && this.#getRenderer(font, info);
     if (renderer) {
       // The canvas only draws the glyphs of the font file.
       return glyph.isInFont ? renderer.getGlyphBBox(fontChar) : null;
@@ -666,13 +667,14 @@ class OperatorListBBoxTracker {
     if (info.type3BBoxes) {
       return this.#getType3GlyphBBox(font, info, glyph.operatorListId);
     }
-    if (!font?.missingFile) {
+    if (!font?.missingFile && !isTricky) {
       // A native font can draw outlines unsupported by the font renderer.
       // Its declared box and advances need not bound the actual glyphs.
       return false;
     }
-    // The substitute font is unknown (e.g. accents can exceed the ascent),
-    // so pad the advance box on all sides.
+    // The substitute font is unknown (e.g. accents can exceed the ascent), and
+    // the outlines of a tricky font aren't the ones which are drawn, so pad the
+    // advance box on all sides.
     const advance = (glyph.width || font.defaultWidth || 0) * info.advanceScale;
     const width = Math.abs(advance) || 0;
     return width < Infinity
