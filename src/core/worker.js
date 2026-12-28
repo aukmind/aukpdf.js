@@ -997,7 +997,8 @@ class WorkerMessageHandler {
 
       if (isPureXfa) {
         promises.push(
-          manager.ensureDoc("serializeXfaData", [annotationStorage])
+          manager.ensureDoc("serializeXfaData", [annotationStorage]),
+          manager.ensureDoc("serializeXfaForm", [annotationStorage])
         );
       } else {
         for (let pageIndex = 0; pageIndex < numPages; pageIndex++) {
@@ -1026,8 +1027,9 @@ class WorkerMessageHandler {
         : acroForm;
 
       let xfaData = null;
+      let xfaForm = null;
       if (isPureXfa) {
-        xfaData = refs[0];
+        [xfaData, xfaForm] = refs;
         if (!xfaData) {
           return stream.bytes;
         }
@@ -1046,13 +1048,19 @@ class WorkerMessageHandler {
 
       const xfa = (hasAcroForm && keptAcroForm.get("XFA")) || null;
       let xfaDatasetsRef = null;
+      let xfaFormRef = null;
       let hasXfaDatasetsEntry = false;
       if (Array.isArray(xfa)) {
         for (let i = 0, ii = xfa.length; i < ii; i += 2) {
           if (xfa[i] === "datasets") {
             xfaDatasetsRef = xfa[i + 1];
             hasXfaDatasetsEntry = true;
+          } else if (xfaForm && xfa[i] === "form") {
+            xfaFormRef = xfa[i + 1];
           }
+        }
+        if (xfaForm && !xfaFormRef) {
+          xfaFormRef = xref.getNewTemporaryRef();
         }
         if (xfaDatasetsRef === null) {
           xfaDatasetsRef = xref.getNewTemporaryRef();
@@ -1099,6 +1107,8 @@ class WorkerMessageHandler {
         acroFormRef,
         acroForm: keptAcroForm,
         xfaData,
+        xfaForm,
+        xfaFormRef,
         // Preserve the XRef table/stream format.
         useXrefStream: isDict(xref.topDict, "XRef"),
       }).finally(() => {

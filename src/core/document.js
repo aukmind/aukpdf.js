@@ -1629,6 +1629,15 @@ class PDFDocument {
       : null;
   }
 
+  serializeXfaForm(annotationStorage) {
+    return this.xfaFactory && annotationStorage
+      ? this.xfaFactory.serializeForm(
+          this.xfaData.get("form"),
+          annotationStorage
+        )
+      : null;
+  }
+
   /**
    * The specification states in section 7.5.2 that the version from
    * the catalog, if present, should overwrite the version from the header.

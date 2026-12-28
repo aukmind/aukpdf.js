@@ -304,11 +304,13 @@ function writeXFADataForAcroform(str, changes) {
 
 async function updateAcroform({
   xref,
+  rootRef,
   acroForm,
   acroFormRef,
   hasXfa,
   hasXfaDatasetsEntry,
   xfaDatasetsRef,
+  xfaFormRef,
   needAppearances,
   changes,
 }) {
@@ -316,7 +318,12 @@ async function updateAcroform({
     warn("XFA - Cannot save it");
   }
 
-  if (!needAppearances && (!hasXfa || !xfaDatasetsRef || hasXfaDatasetsEntry)) {
+  const mustAddForm = xfaFormRef && !acroForm.get("XFA").includes("form");
+  if (
+    !needAppearances &&
+    !mustAddForm &&
+    (!hasXfa || !xfaDatasetsRef || hasXfaDatasetsEntry)
+  ) {
     return;
   }
 
@@ -333,26 +340,47 @@ async function updateAcroform({
     dict.set("XFA", newXfa);
   }
 
+  if (mustAddForm) {
+    // The last entry closes the XDP.
+    dict.set("XFA", dict.get("XFA").toSpliced(-2, 0, "form", xfaFormRef));
+  }
+
   if (needAppearances) {
     dict.set("NeedAppearances", true);
   }
 
-  changes.put(acroFormRef, {
-    data: dict,
-  });
+  if (acroFormRef) {
+    changes.put(acroFormRef, {
+      data: dict,
+    });
+  } else {
+    const catalog = xref.fetch(rootRef).clone();
+    catalog.set("AcroForm", dict);
+    changes.put(rootRef, { data: catalog });
+  }
 }
 
-function updateXFA({ xfaData, xfaDatasetsRef, changes, xref }) {
+function updateXFA({
+  xfaData,
+  xfaDatasetsRef,
+  xfaForm,
+  xfaFormRef,
+  changes,
+  xref,
+}) {
   if (xfaData === null) {
     const datasets = xref.fetchIfRef(xfaDatasetsRef);
     xfaData = writeXFADataForAcroform(datasets.getString(), changes);
   }
-  const xfaDataStream = new StringStream(xfaData, new Dict(xref));
-  xfaDataStream.dict.setIfName("Type", "EmbeddedFile");
-
-  changes.put(xfaDatasetsRef, {
-    data: xfaDataStream,
-  });
+  const putPacket = (ref, packet) => {
+    const data = new StringStream(packet, new Dict(xref));
+    data.dict.setIfName("Type", "EmbeddedFile");
+    changes.put(ref, { data });
+  };
+  putPacket(xfaDatasetsRef, xfaData);
+  if (xfaFormRef) {
+    putPacket(xfaFormRef, xfaForm);
+  }
 }
 
 async function getXRefTable(xrefInfo, baseOffset, newRefs, newXref, buffer) {
@@ -507,15 +535,19 @@ async function incrementalUpdate({
   acroFormRef = null,
   acroForm = null,
   xfaData = null,
+  xfaForm = null,
+  xfaFormRef = null,
   useXrefStream = false,
 }) {
   await updateAcroform({
     xref,
+    rootRef: xrefInfo.rootRef,
     acroForm,
     acroFormRef,
     hasXfa,
     hasXfaDatasetsEntry,
     xfaDatasetsRef,
+    xfaFormRef,
     needAppearances,
     changes,
   });
@@ -524,6 +556,8 @@ async function incrementalUpdate({
     updateXFA({
       xfaData,
       xfaDatasetsRef,
+      xfaForm,
+      xfaFormRef,
       changes,
       xref,
     });

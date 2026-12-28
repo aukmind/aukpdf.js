@@ -17,6 +17,7 @@ import { $data, $text, $uid } from "../../src/core/xfa/symbol_utils.js";
 import { Binder } from "../../src/core/xfa/bind.js";
 import { DataHandler } from "../../src/core/xfa/data.js";
 import { searchNode } from "../../src/core/xfa/som.js";
+import { serializeForm } from "../../src/core/xfa/form.js";
 import { XFAParser } from "../../src/core/xfa/parser.js";
 
 describe("Data serializer", function () {
@@ -123,5 +124,92 @@ describe("Data serializer", function () {
     );
     expect(saved).toContain("<foo><bar>foo</bar></foo>");
     expect(parse(saved).field[$text]()).toEqual("foo");
+  });
+
+  describe("values which aren't in the data", function () {
+    const bind = form => {
+      const field = (name, items = "") =>
+        `<field name="${name}"><bind match="none"/>${items}<value><text/></value></field>`;
+      const root = new XFAParser().parse(`
+<?xml version="1.0"?>
+<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">
+  <template xmlns="http://www.xfa.org/schema/xfa-template/3.3">
+    <subform name="root" mergeMode="consumeData">
+      ${field("A")}
+      ${field("B")}
+      <subform>${field("A")}${field("A")}</subform>
+      <subform name="row"><occur max="-1"/><field name="C"/>${field("D")}</subform>
+      <exclGroup name="E"><bind match="none"/>
+        ${field("yes", "<items><text>1</text></items>")}
+        ${field("no", "<items><text>2</text></items>")}
+      </exclGroup>
+    </subform>
+  </template>
+  <xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/">
+    <xfa:data><root><row><C>1</C></row><row><C>2</C></row></root></xfa:data>
+  </xfa:datasets>
+  ${form || ""}
+</xdp:xdp>`);
+      const bound = new Binder(root).bind();
+      return {
+        bound,
+        getNode: path => searchNode(bound, bound, `root.${path}`)[0],
+      };
+    };
+    const save = (form, values) => {
+      const { bound, getNode } = bind(form);
+      const storage = new Map(
+        Object.entries(values).map(([path, value]) => [
+          getNode(path)[$uid],
+          { value },
+        ])
+      );
+      return serializeForm(form, bound, storage);
+    };
+    const xmlns = 'xmlns="http://www.xfa.org/schema/xfa-form/2.8/"';
+
+    it("should be found again in the form packet", function () {
+      const values = {
+        A: "é <1>\n\n 2",
+        "#subform[0].A[1]": "foo",
+        "row[1].D": "bar",
+      };
+      const form = save(undefined, { ...values, E: "2" });
+      const { getNode } = bind(form);
+      for (const [path, value] of Object.entries(values)) {
+        expect(getNode(path)[$text]()).withContext(path).toEqual(value);
+      }
+      expect(getNode("E.no").value[$text]()).toEqual("2");
+      for (const path of ["B", "#subform[0].A[0]", "row[0].D"]) {
+        expect(getNode(path)[$text]()).withContext(path).toEqual("");
+      }
+
+      const cleared = save(form, { A: "" });
+      expect(bind(cleared).getNode("A")[$text]()).toEqual("");
+      expect(bind(cleared).getNode("row[1].D")[$text]()).toEqual("bar");
+    });
+
+    it("should be the only change in the form packet", function () {
+      const getForm = value =>
+        `<form checksum="foo=" ${xmlns}><subform name="root"><instanceManager name="_row"/><field name="B"><validate nullTest="error"/>${value}<caption><value><text> </text></value></caption></field><field name="A" access="readOnly"/></subform></form>`;
+      const form = getForm("<value><float>1</float></value>");
+      expect(save(form, {})).toBeNull();
+      expect(save(form, { B: "2" })).toEqual(
+        getForm('<value override="1"><text>2</text></value>')
+      );
+    });
+
+    it("should replace the instances which can't be restored", function () {
+      const getForm = rows =>
+        `<form ${xmlns}><subform name="root">${rows}</subform></form>`;
+      const form = getForm(
+        '<subform name="row"><field name="D"><value><text>x</text></value></field></subform>'
+      );
+      expect(save(form, { "row[1].D": "foo" })).toEqual(
+        getForm(
+          '<subform name="row"/><subform name="row"><field name="D"><value override="1"><text>foo</text></value></field></subform>'
+        )
+      );
+    });
   });
 });

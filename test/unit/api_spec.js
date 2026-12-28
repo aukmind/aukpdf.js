@@ -1897,6 +1897,71 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    it("saves the values of the XFA fields which aren't in the data", async function () {
+      const template = `
+<template xmlns="http://www.xfa.org/schema/xfa-template/3.3">
+  <subform name="root">
+    <pageSet>
+      <pageArea>
+        <contentArea w="96pt" h="96pt"/>
+        <medium short="96pt" long="96pt"/>
+      </pageArea>
+    </pageSet>
+    <field name="foo" w="48pt" h="24pt">
+      <ui><textEdit/></ui><bind match="none"/>
+    </field>
+  </subform>
+</template>`;
+      const packets = [
+        '<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">',
+        template,
+        "</xdp:xdp>",
+      ];
+      const acroForm =
+        "<< /XFA [(preamble) 4 0 R (template) 5 0 R (postamble) 6 0 R] >>";
+
+      for (const isIndirect of [true, false]) {
+        let data = assemblePdf([
+          "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /NeedsRendering true " +
+            `/AcroForm ${isIndirect ? "7 0 R" : acroForm} >>\nendobj\n`,
+          "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+          "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 72] >>\nendobj\n",
+          ...packets.map(
+            (packet, i) =>
+              `${i + 4} 0 obj\n<< /Length ${packet.length} >>\nstream\n${packet}\nendstream\nendobj\n`
+          ),
+          `7 0 obj\n${acroForm}\nendobj\n`,
+        ]);
+        // The second time the form packet already exists.
+        for (const value of ["bar", "é"]) {
+          let input;
+          const open = async () => {
+            const loadingTask = getDocument({ data, enableXfa: true });
+            const doc = await loadingTask.promise;
+            const page = await doc.getPage(1);
+            input = null;
+            (function walk(node) {
+              if (node.name === "input") {
+                input = node.attributes;
+              }
+              node.children?.forEach(walk);
+            })(await page.getXfa());
+            return { loadingTask, doc };
+          };
+
+          let { loadingTask, doc } = await open();
+          doc.annotationStorage.setValue(input.dataId, { value });
+          data = await doc.saveDocument();
+          await loadingTask.destroy();
+
+          ({ loadingTask, doc } = await open());
+          expect(input.value).toEqual(value);
+          data = await doc.getData();
+          await loadingTask.destroy();
+        }
+      }
+    });
+
     it("uses the fonts of an XFA document", async function () {
       if (isNodeJS) {
         pending("Requires browser font loading.");
