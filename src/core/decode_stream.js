@@ -88,7 +88,6 @@ class DecodeStream extends BaseStream {
     let end;
 
     if (length) {
-      this.ensureBuffer(pos + length);
       end = pos + length;
 
       while (!this.eof && this.bufferLength < end) {

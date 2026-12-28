@@ -21,6 +21,7 @@ import { createImage } from "../../src/core/editor/pdf_images.js";
 import { Dict } from "../../src/core/primitives.js";
 import { FlateStream } from "../../src/core/flate_stream.js";
 import { PredictorStream } from "../../src/core/predictor_stream.js";
+import { RunLengthStream } from "../../src/core/run_length_stream.js";
 import { StreamsSequenceStream } from "../../src/core/decode_stream.js";
 
 describe("stream", function () {
@@ -372,6 +373,17 @@ describe("stream", function () {
         const stream = new PredictorStream(input, bytes.length, dict);
         expect(stream.getBytes()).toEqual(new Uint8Array(expected));
       }
+    });
+
+    it("should not allocate the size of a row before reading it", function () {
+      const dict = new Dict();
+      dict.set("Predictor", 12);
+      dict.set("Columns", 2 ** 28 - 1);
+
+      const input = new RunLengthStream(new StringStream("\x03\x00ABC\x80"));
+      const stream = new PredictorStream(input, /* length = */ 6, dict);
+      expect(stream.getString()).toEqual("ABC");
+      expect(input.buffer.length).toBeLessThan(1024);
     });
 
     it("should decode the FlateDecode stream produced by createImage", async function () {
