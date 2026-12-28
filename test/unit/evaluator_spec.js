@@ -384,11 +384,35 @@ describe("evaluator", function () {
           ["CS", "SCN"],
         ]) {
           const content = `/Pattern ${cs} /${name} ${scn} 7 w`;
-          expectOnlyLineWidth(
-            await runTolerantCheck(content, { Pattern: patterns })
-          );
-          expectOnlyLineWidth(await runTolerantCheck(content, { Pattern: 5 }));
+          for (const Pattern of [patterns, 5]) {
+            const { fnArray, argsArray } = await runTolerantCheck(content, {
+              Pattern,
+            });
+            expect(fnArray.at(-1)).toEqual(OPS.setLineWidth);
+            expect(argsArray.at(-1)).toEqual([7]);
+          }
         }
+      }
+    });
+
+    it("should not paint with the previous color after an invalid pattern", async function () {
+      const tiling = new StringStream("0 0 5 5 re f");
+      tiling.dict = makeDict({ PatternType: 1, BBox: [0, 0, 0, 0] });
+      const Pattern = makeDict({
+        P1: tiling,
+        P2: makeDict({ PatternType: 7 }),
+      });
+      for (const name of ["P1", "P2", "P3"]) {
+        const { fnArray } = await runTolerantCheck(
+          `1 0 0 rg 1 0 0 RG /Pattern cs /${name} scn /Pattern CS /${name} SCN`,
+          { Pattern }
+        );
+        expect(fnArray).toEqual([
+          OPS.setFillRGBColor,
+          OPS.setStrokeRGBColor,
+          OPS.setFillTransparent,
+          OPS.setStrokeTransparent,
+        ]);
       }
     });
 

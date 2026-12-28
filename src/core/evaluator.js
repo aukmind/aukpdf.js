@@ -1073,39 +1073,28 @@ class PartialEvaluator {
       operatorList: tilingOpList,
       initialState,
       prevRefs: seenRefs,
-    })
-      .then(function () {
-        const operatorListIR = tilingOpList.getIR();
-        const { needsIsolation } = tilingOpList;
-        const tilingPatternIR = getTilingPatternIR(
-          operatorListIR,
-          patternDict,
-          color,
-          needsIsolation
-        );
-        // Add the dependencies to the parent operator list so they are
-        // resolved before the sub operator list is executed synchronously.
-        operatorList.addDependencies(tilingOpList.dependencies);
-        operatorList.addOp(fn, tilingPatternIR);
+    }).then(function () {
+      const operatorListIR = tilingOpList.getIR();
+      const { needsIsolation } = tilingOpList;
+      const tilingPatternIR = getTilingPatternIR(
+        operatorListIR,
+        patternDict,
+        color,
+        needsIsolation
+      );
+      // Add the dependencies to the parent operator list so they are
+      // resolved before the sub operator list is executed synchronously.
+      operatorList.addDependencies(tilingOpList.dependencies);
+      operatorList.addOp(fn, tilingPatternIR);
 
-        if (patternDict.objId) {
-          localTilingPatternCache.set(/* name = */ null, patternDict.objId, {
-            operatorListIR,
-            needsIsolation,
-            dict: patternDict,
-          });
-        }
-      })
-      .catch(reason => {
-        if (reason instanceof AbortException) {
-          return;
-        }
-        if (this.options.ignoreErrors) {
-          warn(`handleTilingType - ignoring pattern: "${reason}".`);
-          return;
-        }
-        throw reason;
-      });
+      if (patternDict.objId) {
+        localTilingPatternCache.set(/* name = */ null, patternDict.objId, {
+          operatorListIR,
+          needsIsolation,
+          dict: patternDict,
+        });
+      }
+    });
   }
 
   async handleSetFont(
@@ -1780,17 +1769,10 @@ class PartialEvaluator {
               ? Util.transform(baseTransform, matrix)
               : baseTransform,
           });
-          if (objId) {
-            operatorList.addOp(fn, ["Shading", objId, matrix]);
-          } else {
-            // Don't paint with the previous color.
-            operatorList.addOp(
-              fn === OPS.setFillColorN
-                ? OPS.setFillTransparent
-                : OPS.setStrokeTransparent,
-              []
-            );
+          if (!objId) {
+            throw new FormatError("Invalid shading.");
           }
+          operatorList.addOp(fn, ["Shading", objId, matrix]);
           return undefined;
         }
         throw new FormatError(`Unknown PatternType: ${typeNum}`);
@@ -2251,6 +2233,9 @@ class PartialEvaluator {
           case OPS.setStrokeColorN: {
             const isFill = fn === OPS.setFillColorN;
             const rgbOp = isFill ? OPS.setFillRGBColor : OPS.setStrokeRGBColor;
+            const transparentOp = isFill
+              ? OPS.setFillTransparent
+              : OPS.setStrokeTransparent;
             cs = isFill
               ? stateManager.state.patternFillColorSpace
               : stateManager.state.patternStrokeColorSpace;
@@ -2274,7 +2259,11 @@ class PartialEvaluator {
                     seenRefs,
                     baseTransform
                   )
-                  .catch(ignoreErrors("pattern"))
+                  .catch(reason => {
+                    ignoreErrors("pattern")(reason);
+                    // Don't paint with the previous color.
+                    operatorList.addOp(transparentOp, []);
+                  })
               );
               return;
             }
@@ -2283,7 +2272,7 @@ class PartialEvaluator {
               fn = rgbOp;
             } else if (!cs) {
               args = [];
-              fn = isFill ? OPS.setFillTransparent : OPS.setStrokeTransparent;
+              fn = transparentOp;
             } else {
               continue;
             }
@@ -3132,8 +3121,6 @@ class PartialEvaluator {
                 const hasLocalMcids =
                   Number.isInteger(xObjStructParents) && !!dict.objId;
 
-                // Collect the preceding text before parsing the /Form XObject.
-                collectTextContent();
                 const { chunkCount, skippedGlyphCount } = textExtraction;
 
                 self
