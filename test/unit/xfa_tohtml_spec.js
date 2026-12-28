@@ -1358,6 +1358,19 @@ describe("XFAFactory", function () {
     }
   });
 
+  it("should use the default values of a check button for its empty items", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <field w="10pt" h="10pt">
+        <ui><checkButton/></ui>
+        <items><integer/><decimal/></items>
+      </field>`);
+
+    const pages = await factory._createPagesHelper();
+    const { xfaOn, xfaOff } = searchHtmlNode(pages, "name", "input").attributes;
+    expect([xfaOn, xfaOff]).toEqual(["on", "off"]);
+  });
+
   it("should keep the blank lines of a value", async () => {
     const factory = createFactory(
       `<pageSet>${createPageArea("a")}</pageSet>
