@@ -825,6 +825,15 @@ describe("evaluator", function () {
       expect(result.fnArray).toEqual([OPS.save, OPS.restore]);
     });
 
+    it("should not chain the states of nested saves", function () {
+      const state = new EvalState();
+      state.textRenderingMode = 2;
+      const clone = state.clone().clone();
+      expect(Object.getPrototypeOf(clone)).toBe(EvalState.prototype);
+      expect(clone.textRenderingMode).toEqual(2);
+      expect(clone.pathBuffer).toBe(state.pathBuffer);
+    });
+
     async function getGState(gState, resources) {
       const { fnArray, argsArray } = await runTolerantCheck("/GS gs", {
         ExtGState: makeDict({ GS: makeDict(gState) }),

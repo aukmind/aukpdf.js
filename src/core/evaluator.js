@@ -4837,7 +4837,7 @@ class TextState {
   }
 
   clone() {
-    const clone = Object.assign(Object.create(this), this);
+    const clone = Object.assign(Object.create(TextState.prototype), this);
     clone.textMatrix = this.textMatrix.slice();
     clone.textLineMatrix = this.textLineMatrix.slice();
     return clone;
@@ -4885,7 +4885,8 @@ class EvalState {
   }
 
   clone({ newPath = false } = {}) {
-    const clone = Object.create(this);
+    // Not a chain of prototypes, which is slow with many nested states.
+    const clone = Object.assign(Object.create(EvalState.prototype), this);
     if (newPath) {
       clone.pathBuffer = [];
       clone.pathMinMax = F32_BBOX_INIT.slice();
