@@ -1436,6 +1436,106 @@ describe("XFAFactory", function () {
     }
   });
 
+  it("should not show the hidden captions", async () => {
+    for (const [presence, height, hasCaption, visibility] of [
+      ["visible", "15px", true],
+      ["invisible", "15px", true, "hidden"],
+      ["hidden", "100%", false],
+      ["inactive", "100%", false],
+    ]) {
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a")}</pageSet>
+        <field w="100pt" h="20pt">
+          <ui><textEdit/></ui>
+          <caption placement="top" reserve="5pt" presence="${presence}">
+            <value><text>CAP</text></value>
+          </caption>
+        </field>`);
+      const pages = await factory._createPagesHelper();
+      const caption = searchHtmlNode(pages, "class", "xfaCaption", true);
+      const input = searchHtmlNode(pages, "name", "input");
+      expect(input.attributes.style.height)
+        .withContext(presence)
+        .toEqual(height);
+      if (!hasCaption) {
+        expect(caption).withContext(presence).toBeNull();
+        continue;
+      }
+      expect(caption.attributes.style.visibility)
+        .withContext(presence)
+        .toEqual(visibility);
+    }
+  });
+
+  it("should guess the user interface of a field", async () => {
+    for (const ui of [
+      "",
+      "<ui/>",
+      "<ui><defaultUi/></ui>",
+      "<ui><picture>foo</picture></ui>",
+    ]) {
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a")}</pageSet>
+        <field w="100pt" h="20pt">
+          ${ui}<value><text>ABC</text></value>
+        </field>`);
+      const pages = await factory._createPagesHelper();
+      expect(searchHtmlNode(pages, "name", "input").attributes.value)
+        .withContext(ui)
+        .toEqual("ABC");
+    }
+  });
+
+  it("should show the password, signature and barcode fields", async () => {
+    const getField = ui => `
+      <field w="100pt" h="20pt">
+        <ui>${ui}</ui>
+        <caption reserve="20pt"><value><text>CAP</text></value></caption>
+        <value><text>foo</text></value>
+      </field>`;
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      ${["<passwordEdit/>", "<signature/>", '<barcode type="code128"/>'].map(getField).join("")}`);
+    const pages = await factory._createPagesHelper();
+    const { type, value } = searchHtmlNode(pages, "name", "input").attributes;
+    expect([type, value]).toEqual(["password", "foo"]);
+    expect(searchHtmlNode(pages, "value", "CAP", false, [2])).not.toBeNull();
+  });
+
+  it("should show the radio groups of a page area", async () => {
+    const group = `
+      <exclGroup>
+        <field w="50pt" h="10pt">
+          <ui><checkButton/></ui>
+          <caption><value><text>RADIO</text></value></caption>
+        </field>
+      </exclGroup>`;
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a", [100], group)}</pageSet>
+      ${createDraw("foo")}`);
+    expect(await getLayout(factory)).toEqual(["a{RADIO | foo}"]);
+  });
+
+  it("should use the access and the relevance of the containers", async () => {
+    const field = '<field w="50pt" h="10pt"><ui><textEdit/></ui></field>';
+    for (const name of ["subform", "exclGroup"]) {
+      const factory = createFactory(`
+        <pageSet>${createPageArea("a")}</pageSet>
+        <${name} name="foo" access="nonInteractive" relevant="+print">
+          ${field}
+        </${name}>
+        <${name} name="bar">${field}</${name}>`);
+      const pages = await factory._createPagesHelper();
+      const getClass = value =>
+        searchHtmlNode(pages, "xfaName", value, true).attributes.class;
+      const classNames = ["xfaPrintOnly", "xfaNonInteractive"];
+      expect(getClass("foo")).toEqual(jasmine.arrayContaining(classNames));
+      for (const className of classNames) {
+        expect(getClass("bar")).not.toContain(className);
+      }
+    }
+  });
+
   it("should start a nested page set again with its parent", async () => {
     const xml = `
 <?xml version="1.0"?>
@@ -2550,6 +2650,18 @@ describe("XFAFactory", function () {
       ${createDraw("foo")}`);
 
     expect(await getLayout(factory)).toEqual(["a{foo}"]);
+  });
+
+  it("should show the image of a field with a link", async () => {
+    const factory = createFactory(`
+      <pageSet>${createPageArea("a")}</pageSet>
+      <field w="10pt" h="10pt">
+        <ui><imageEdit/></ui>
+        <value><image contentType="image/png">AAAA</image></value>
+      </field>`);
+
+    const pages = await factory._createPagesHelper();
+    expect(searchHtmlNode(pages, "name", "img")).not.toBeNull();
   });
 
   it("should show the image of a field without an ui", async () => {

@@ -258,6 +258,10 @@ function* getContainedChildren(node) {
   }
 }
 
+function isHidden({ presence }) {
+  return presence === "hidden" || presence === "inactive";
+}
+
 function isRequired(node) {
   return node.validate?.nullTest === "error";
 }
@@ -300,6 +304,44 @@ function getValidationPattern({ validate }) {
     );
   }
   return patterns.join("|");
+}
+
+// The container of an image, or of an user interface which isn't supported.
+function createEmptyUi() {
+  return HTMLResult.success({
+    name: "div",
+    children: [],
+    attributes: {},
+  });
+}
+
+function createInput(ui, type) {
+  const field = ui[$getParent]()[$getParent]();
+  const html = {
+    name: "input",
+    attributes: {
+      type,
+      fieldId: field[$uid],
+      dataId: field[$data]?.[$uid] || field[$uid],
+      class: ["xfaTextfield"],
+      style: toStyle(ui, "border", "font", "margin"),
+      "aria-label": ariaLabel(field),
+      "aria-required": false,
+    },
+  };
+
+  if (isRequired(field)) {
+    html.attributes["aria-required"] = true;
+    html.attributes.required = true;
+  }
+
+  return HTMLResult.success({
+    name: "label",
+    attributes: {
+      class: ["xfaLabel"],
+    },
+    children: [html],
+  });
 }
 
 function setTabIndex(node) {
@@ -1107,6 +1149,10 @@ class Barcode extends XFAObject {
     this.encrypt = null;
     this.extras = null;
   }
+
+  [$toHTML](availableSpace) {
+    return createEmptyUi();
+  }
 }
 
 class Bind extends XFAObject {
@@ -1511,7 +1557,7 @@ class Caption extends XFAObject {
       children.push(value);
     }
 
-    const style = toStyle(this, "font", "margin", "visibility");
+    const style = toStyle(this, "font", "margin", "presence");
     switch (this.placement) {
       case "left":
       case "right":
@@ -1920,9 +1966,9 @@ class Corner extends XFAObject {
     // Is there a real use (interest ?) of all these properties ?
     // Maybe it's possible to implement them using svg and border-image...
     // TODO: implement all the missing properties.
-    const style = toStyle(this, "visibility");
-    style.radius = measureToString(this.join === "square" ? 0 : this.radius);
-    return style;
+    return {
+      radius: measureToString(this.join === "square" ? 0 : this.radius),
+    };
   }
 }
 
@@ -1976,33 +2022,7 @@ class DateTimeEdit extends XFAObject {
     // TODO: incomplete.
     // When the picker is host we should use type=date for the input
     // but we need to put the buttons outside the text-field.
-    const style = toStyle(this, "border", "font", "margin");
-    const field = this[$getParent]()[$getParent]();
-    const html = {
-      name: "input",
-      attributes: {
-        type: "text",
-        fieldId: field[$uid],
-        dataId: field[$data]?.[$uid] || field[$uid],
-        class: ["xfaTextfield"],
-        style,
-        "aria-label": ariaLabel(field),
-        "aria-required": false,
-      },
-    };
-
-    if (isRequired(field)) {
-      html.attributes["aria-required"] = true;
-      html.attributes.required = true;
-    }
-
-    return HTMLResult.success({
-      name: "label",
-      attributes: {
-        class: ["xfaLabel"],
-      },
-      children: [html],
-    });
+    return createInput(this, "text");
   }
 }
 
@@ -2304,13 +2324,12 @@ class Edge extends XFAObject {
 
   [$toStyle]() {
     // TODO: dashDot & dashDotDot.
-    const style = toStyle(this, "visibility");
-    Object.assign(style, {
+    const style = {
       linecap: this.cap,
       width: measureToString(this.thickness),
       color: this.color ? this.color[$toStyle]() : "#000000",
       style: "",
-    });
+    };
 
     if (this.presence !== "visible") {
       style.style = "none";
@@ -2732,8 +2751,6 @@ class ExclGroup extends XFAObject {
       class: [],
     };
 
-    setAccess(this, attributes.class);
-
     this[$extra] ||= Object.create(null);
 
     Object.assign(this[$extra], {
@@ -2789,6 +2806,7 @@ class ExclGroup extends XFAObject {
     if (isPrintOnly(this)) {
       classNames.push("xfaPrintOnly");
     }
+    setAccess(this, classNames);
 
     attributes.style = style;
     attributes.class = classNames;
@@ -3015,14 +3033,14 @@ class Field extends XFAObject {
     setTabIndex(this);
 
     if (!this.ui) {
+      this.ui = new Ui({});
+      this[$appendChild](this.ui);
+    }
+    if (!this.ui[$getExtra]()) {
       // It's allowed to not have an ui, specs say:
       //   If the UI element contains no children or is not present,
       //   the application chooses a default user interface for the
       //   container, based on the type of the container's content.
-
-      this.ui = new Ui({});
-      this.ui[$globalData] = this[$globalData];
-      this[$appendChild](this.ui);
       let node;
 
       // The items element can have 2 element max and
@@ -3031,7 +3049,7 @@ class Field extends XFAObject {
       switch (this.items.children.length) {
         case 0:
           if (this.value?.image) {
-            node = new ImageEdit({ data: "embed" });
+            node = new ImageEdit({});
             this.ui.imageEdit = node;
             break;
           }
@@ -3050,27 +3068,23 @@ class Field extends XFAObject {
       this.ui[$appendChild](node);
     }
 
-    if (
-      !this.ui ||
-      this.presence === "hidden" ||
-      this.presence === "inactive" ||
-      this.h === 0 ||
-      this.w === 0
-    ) {
+    if (isHidden(this) || this.h === 0 || this.w === 0) {
       return HTMLResult.EMPTY;
     }
 
-    if (this.caption) {
+    // A hidden caption doesn't take any space.
+    const captionNode = this.caption && !isHidden(this.caption) && this.caption;
+    if (captionNode) {
       // Maybe we already tried to layout this field with
       // another availableSpace, so to avoid to use the cached
       // value just delete it.
-      delete this.caption[$extra];
+      delete captionNode[$extra];
     }
 
     this[$pushPara]();
 
-    const caption = this.caption
-      ? this.caption[$toHTML](availableSpace).html
+    const caption = captionNode
+      ? captionNode[$toHTML](availableSpace).html
       : null;
     const savedW = this.w;
     const savedH = this.h;
@@ -3104,8 +3118,8 @@ class Field extends XFAObject {
       uiW += borderDims.w;
       uiH += borderDims.h;
 
-      if (this.caption) {
-        const { w, h, isBroken } = this.caption[$getExtra](availableSpace);
+      if (captionNode) {
+        const { w, h, isBroken } = captionNode[$getExtra](availableSpace);
         // See comment in Draw::[$toHTML] to have an explanation
         // about this line.
         if (isBroken && this[$getSubformParent]()[$isThereMoreWidth]()) {
@@ -3116,7 +3130,7 @@ class Field extends XFAObject {
         width = w;
         height = h;
 
-        switch (this.caption.placement) {
+        switch (captionNode.placement) {
           case "left":
           case "right":
           case "inline":
@@ -3245,7 +3259,7 @@ class Field extends XFAObject {
     if (this.value) {
       if (this.ui.imageEdit) {
         ui.children.push(this.value[$toHTML]().html);
-      } else if (!this.ui.button) {
+      } else if (ui.children[0]) {
         let value = "";
         if (this.value.exData) {
           value = this.value[$text]();
@@ -3278,10 +3292,10 @@ class Field extends XFAObject {
     if (!this.ui.imageEdit && ui.children?.[0] && this.h) {
       borderDims ||= getBorderDims(this.ui[$getExtra]());
 
-      if (this.caption && ["top", "bottom"].includes(this.caption.placement)) {
-        let captionHeight = this.caption.reserve;
+      if (captionNode && ["top", "bottom"].includes(captionNode.placement)) {
+        let captionHeight = captionNode.reserve;
         if (captionHeight <= 0) {
-          captionHeight = this.caption[$getExtra](availableSpace).h;
+          captionHeight = captionNode[$getExtra](availableSpace).h;
         }
         const inputHeight = this.h - captionHeight - marginV - borderDims.h;
         ui.children[0].attributes.style.height = measureToString(inputHeight);
@@ -3332,7 +3346,7 @@ class Field extends XFAObject {
 
     ui.children.splice(0, 0, caption);
 
-    switch (this.caption.placement) {
+    switch (captionNode.placement) {
       case "left":
         ui.attributes.class.push("xfaLeft");
         break;
@@ -3793,15 +3807,7 @@ class ImageEdit extends XFAObject {
   }
 
   [$toHTML](availableSpace) {
-    if (this.data === "embed") {
-      return HTMLResult.success({
-        name: "div",
-        children: [],
-        attributes: {},
-      });
-    }
-
-    return HTMLResult.EMPTY;
+    return createEmptyUi();
   }
 }
 
@@ -4148,33 +4154,7 @@ class NumericEdit extends XFAObject {
 
   [$toHTML](availableSpace) {
     // TODO: incomplete.
-    const style = toStyle(this, "border", "font", "margin");
-    const field = this[$getParent]()[$getParent]();
-    const html = {
-      name: "input",
-      attributes: {
-        type: "text",
-        fieldId: field[$uid],
-        dataId: field[$data]?.[$uid] || field[$uid],
-        class: ["xfaTextfield"],
-        style,
-        "aria-label": ariaLabel(field),
-        "aria-required": false,
-      },
-    };
-
-    if (isRequired(field)) {
-      html.attributes["aria-required"] = true;
-      html.attributes.required = true;
-    }
-
-    return HTMLResult.success({
-      name: "label",
-      attributes: {
-        class: ["xfaLabel"],
-      },
-      children: [html],
-    });
+    return createInput(this, "text");
   }
 }
 
@@ -4396,7 +4376,7 @@ class PageArea extends XFAObject {
     }
 
     this[$childrenToHTML]({
-      filter: new Set(["area", "draw", "field", "subform"]),
+      filter: new Set(["area", "draw", "exclGroup", "field", "subform"]),
       include: true,
     });
 
@@ -4643,6 +4623,10 @@ class PasswordEdit extends XFAObject {
     this.border = null;
     this.extras = null;
     this.margin = null;
+  }
+
+  [$toHTML](availableSpace) {
+    return createInput(this, "password");
   }
 }
 
@@ -5006,6 +4990,10 @@ class Signature extends XFAObject {
     this.manifest = null;
     this.margin = null;
   }
+
+  [$toHTML](availableSpace) {
+    return createEmptyUi();
+  }
 }
 
 class Signing extends XFAObject {
@@ -5305,8 +5293,6 @@ class Subform extends XFAObject {
       class: [],
     };
 
-    setAccess(this, attributes.class);
-
     this[$extra] ||= Object.create(null);
 
     Object.assign(this[$extra], {
@@ -5378,6 +5364,10 @@ class Subform extends XFAObject {
     if (cl) {
       classNames.push(cl);
     }
+    if (isPrintOnly(this)) {
+      classNames.push("xfaPrintOnly");
+    }
+    setAccess(this, classNames);
 
     attributes.style = style;
     attributes.class = classNames;
@@ -6247,22 +6237,18 @@ class Ui extends XFAObject {
   }
 
   [$getExtra]() {
-    if (this[$extra] === undefined) {
-      for (const name of Object.getOwnPropertyNames(this)) {
-        if (name === "extras" || name === "picture") {
-          continue;
-        }
-        const obj = this[name];
-        if (!(obj instanceof XFAObject)) {
-          continue;
-        }
-
-        this[$extra] = obj;
-        return obj;
-      }
-      this[$extra] = null;
-    }
-    return this[$extra];
+    return (
+      this.barcode ||
+      this.button ||
+      this.checkButton ||
+      this.choiceList ||
+      this.dateTimeEdit ||
+      this.imageEdit ||
+      this.numericEdit ||
+      this.passwordEdit ||
+      this.signature ||
+      this.textEdit
+    );
   }
 
   [$toHTML](availableSpace) {
