@@ -2623,10 +2623,10 @@ describe("annotation", function () {
         annotationStorage
       );
       expect(appearance).toEqual(
-        "/Tx BMC q BT /Helv 1.48 Tf 0 g 1 0 0 1 0 20 Tm " +
-          "2 -2.48 Td (A) Tj\n" +
-          "0 -2 Td (A) Tj\n".repeat(8) +
-          "0 -2 Td (A) Tj ET Q EMC"
+        "/Tx BMC q BT /Helv 1.33 Tf 0 g 1 0 0 1 0 20 Tm " +
+          "2 -2.33 Td (A) Tj\n" +
+          "0 -1.8 Td (A) Tj\n".repeat(8) +
+          "0 -1.8 Td (A) Tj ET Q EMC"
       );
     });
 
@@ -2661,10 +2661,10 @@ describe("annotation", function () {
       const lines = appearance.split("\n");
       expect(lines.length).toEqual(50000);
       expect(lines[0]).toEqual(
-        "/Tx BMC q BT /Helv 1.49 Tf 0 g 1 0 0 1 0 75000 Tm 2 -2.5 Td (A) Tj"
+        "/Tx BMC q BT /Helv 1.11 Tf 0 g 1 0 0 1 0 75000 Tm 2 -2.12 Td (A) Tj"
       );
-      expect(lines[1]).toEqual("0 -2.02 Td (A) Tj");
-      expect(lines.at(-1)).toEqual("0 -2.02 Td (A) Tj ET Q EMC");
+      expect(lines[1]).toEqual("0 -1.51 Td (A) Tj");
+      expect(lines.at(-1)).toEqual("0 -1.51 Td (A) Tj ET Q EMC");
     });
 
     it("should not render text in a field which is too small (bug 2069428)", async function () {

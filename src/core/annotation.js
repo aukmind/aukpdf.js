@@ -3031,7 +3031,7 @@ class WidgetAnnotation extends Annotation {
               maxWidth,
               cache
             );
-            totalHeight += chunks.length * fsize;
+            totalHeight += chunks.length * fsize * LINE_FACTOR;
             if (totalHeight > height) {
               return true;
             }
