@@ -3501,6 +3501,156 @@ describe("Reorganize Pages View", () => {
     });
   });
 
+  describe("Editors of the removed and pasted pages", () => {
+    const withDrawings = (pageNumbers, callback) =>
+      withPages(
+        "page_with_number.pdf",
+        `.page[data-page-number="${pageNumbers.at(-1)}"] .annotationEditorLayer`,
+        async (browserName, page) => {
+          await switchToEditor("Ink", page);
+          for (const pageNumber of pageNumbers) {
+            await drawInkLine(page, pageNumber);
+          }
+          await page.keyboard.press("Escape");
+          await waitForSerialized(page, pageNumbers.length);
+          await callback(browserName, page);
+        },
+        { zoom: "20" }
+      );
+
+    const editPages = (page, type, pageNumbers = [], index = 0) =>
+      page.evaluate(
+        (ty, numbers, idx) => {
+          const { eventBus, pdfDocument } = window.PDFViewerApplication;
+          const { pagesMapper } = pdfDocument;
+          const dispatch = (name, hasBeenCut = false) =>
+            eventBus.dispatch("pagesedited", {
+              source: null,
+              pagesMapper,
+              pageNumbers: Uint32Array.from(numbers),
+              type: name,
+              hasBeenCut,
+            });
+          if (ty.startsWith("move")) {
+            pagesMapper.copyPages(Uint32Array.from(numbers));
+            dispatch("copy");
+            pagesMapper.deletePages(numbers);
+            dispatch("cut");
+            pagesMapper.pastePages(idx);
+            dispatch("paste", /* hasBeenCut = */ true);
+          } else if (ty === "duplicate") {
+            pagesMapper.copyPages(Uint32Array.from(numbers));
+            dispatch("copy");
+            pagesMapper.pastePages(idx);
+            dispatch("paste");
+          } else {
+            if (ty === "delete") {
+              pagesMapper.deletePages(numbers);
+            } else {
+              pagesMapper[ty]();
+            }
+            dispatch(ty);
+          }
+        },
+        type,
+        pageNumbers,
+        index
+      );
+
+    const getStoredPages = page =>
+      page.evaluate(() =>
+        Array.from(
+          window.PDFViewerApplication.pdfDocument.annotationStorage,
+          ([, { pageIndex }]) => pageIndex + 1
+        ).sort((a, b) => a - b)
+      );
+
+    // The numbers of the pages having an annotation in the saved file.
+    const getSavedPages = page =>
+      page.evaluate(async () => {
+        const { pdfDocument } = window.PDFViewerApplication;
+        const { pageInfos, copyLevels } =
+          pdfDocument.pagesMapper.getPageMappingForSaving();
+        const data = await pdfDocument.extractPages(pageInfos, copyLevels);
+        const loadingTask = window.pdfjsLib.getDocument({ data });
+        const pdf = await loadingTask.promise;
+        const pageNumbers = [];
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const annotations = await (await pdf.getPage(i)).getAnnotations();
+          pageNumbers.push(...annotations.map(() => i));
+        }
+        await loadingTask.destroy();
+        return pageNumbers;
+      });
+
+    it("must not give the drawings of a deleted page to the next one", async () => {
+      await withDrawings([2, 3], async (browserName, page) => {
+        await editPages(page, "delete", [2]);
+        expect(await getSavedPages(page))
+          .withContext(`In ${browserName}`)
+          .toEqual([2]);
+
+        await editPages(page, "cancelDelete");
+        expect(await getStoredPages(page))
+          .withContext(`In ${browserName}`)
+          .toEqual([2, 3]);
+        const hasLayers = await page.evaluate(() => {
+          const { pdfViewer } = window.PDFViewerApplication;
+          const { annotationEditorUIManager } = pdfViewer._layerProperties;
+          return [0, 1, 2].every(
+            i =>
+              annotationEditorUIManager.getLayer(i) ===
+              pdfViewer.getPageView(i).annotationEditorLayer
+                .annotationEditorLayer
+          );
+        });
+        expect(hasLayers).withContext(`In ${browserName}`).toBeTrue();
+
+        await editPages(page, "delete", [2]);
+        await editPages(page, "cleanSavedData");
+        expect(await getStoredPages(page))
+          .withContext(`In ${browserName}`)
+          .toEqual([2]);
+        const inkEditors = await page.$$(
+          `.page[data-page-number="2"] .inkEditor`
+        );
+        expect(inkEditors.length).withContext(`In ${browserName}`).toBe(1);
+      });
+    });
+
+    it("must restore the deleted page when a single page is displayed", async () => {
+      await withDrawings([2, 3], async (browserName, page) => {
+        await page.evaluate(() => {
+          window.PDFViewerApplication.pdfViewer.scrollMode = 3;
+        });
+        await editPages(page, "delete", [2]);
+        await editPages(page, "cancelDelete");
+        expect(await getStoredPages(page))
+          .withContext(`In ${browserName}`)
+          .toEqual([2, 3]);
+        const ids = await page.evaluate(() =>
+          [0, 1, 2].map(
+            i => window.PDFViewerApplication.pdfViewer.getPageView(i).id
+          )
+        );
+        expect(ids).withContext(`In ${browserName}`).toEqual([1, 2, 3]);
+      });
+    });
+
+    it("must keep the drawings of a page which is cut and pasted", async () => {
+      await withDrawings([1, 2], async (browserName, page) => {
+        await editPages(page, "move", [1], 2);
+        await editPages(page, "cleanSavedData");
+        expect(await getStoredPages(page))
+          .withContext(`In ${browserName}`)
+          .toEqual([1, 3]);
+        expect(await getSavedPages(page))
+          .withContext(`In ${browserName}`)
+          .toEqual([1, 3]);
+      });
+    });
+  });
+
   describe("New badge (bug 2026564)", () => {
     let pages;
 

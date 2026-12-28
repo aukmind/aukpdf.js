@@ -1386,6 +1386,11 @@ class AnnotationEditorUIManager {
     for (const editor of this.getEditors(id)) {
       editor.remove();
     }
+    for (const [key, value] of this.#annotationStorage) {
+      if (key.startsWith(AnnotationEditorPrefix) && value.pageIndex === id) {
+        this.#annotationStorage.remove(key);
+      }
+    }
     this.#allLayers.delete(id);
     if (this.#currentPageIndex === id) {
       this.#currentPageIndex = 0;

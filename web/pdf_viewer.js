@@ -1310,6 +1310,15 @@ class PDFViewer {
       });
   }
 
+  #cleanSavedPageViews() {
+    if (this.#savedPageViews) {
+      for (const pageNum of this.#deletedPageNumbers || []) {
+        this.#savedPageViews[pageNum - 1].deleteMe();
+      }
+    }
+    this.#savedPageViews = this.#deletedPageNumbers = null;
+  }
+
   onPagesEdited({ pagesMapper, type, hasBeenCut, pageNumbers }) {
     if (type === "copy") {
       this.#copiedPageViews = new Map();
@@ -1326,6 +1335,7 @@ class PDFViewer {
 
     const isCut = type === "cut";
     if (isCut || type === "delete") {
+      this.#cleanSavedPageViews();
       this.#savedPageViews = this._pages;
       this.#deletedPageNumbers = pageNumbers;
     }
@@ -1359,15 +1369,7 @@ class PDFViewer {
     }
 
     if (type === "cleanSavedData") {
-      if (this.#deletedPageNumbers) {
-        if (this.#savedPageViews) {
-          for (const pageNum of this.#deletedPageNumbers) {
-            this.#savedPageViews[pageNum - 1].deleteMe();
-          }
-          this.#savedPageViews = null;
-        }
-        this.#deletedPageNumbers = null;
-      }
+      this.#cleanSavedPageViews();
       return;
     }
 
@@ -1376,6 +1378,14 @@ class PDFViewer {
     const newPages = (this._pages = []);
 
     this.#annotationEditorUIManager?.startUpdatePages();
+
+    if (isCut || type === "delete") {
+      // The next pages take the numbers of the removed ones, which can come
+      // back: keep them, and their editors, out of the way.
+      for (const pageNum of pageNumbers) {
+        prevPages[pageNum - 1].updatePageNumber(-pageNum);
+      }
+    }
 
     for (let i = 1, ii = pagesMapper.pagesNumber; i <= ii; i++) {
       const prevPageNumber = pagesMapper.getPrevPageNumber(i);
