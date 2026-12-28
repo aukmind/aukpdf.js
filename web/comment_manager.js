@@ -418,8 +418,8 @@ class CommentSidebar extends Sidebar {
   }
 
   addComment(annotation) {
-    if (this.#idsToElements?.has(annotation.id)) {
-      return;
+    if (!this.#idsToElements || this.#idsToElements.has(annotation.id)) {
+      return; // The sidebar is closed, or it already has the comment.
     }
     const { popupRef, contentsObj } = annotation;
     if (!popupRef || !contentsObj?.str) {
@@ -1030,7 +1030,10 @@ class CommentPopup {
       } else {
         editor.comment = null;
       }
-      editor.focus();
+      // Focusing a highlight selects its tool, which closes the sidebar.
+      if (editor._uiManager?.getMode() !== AnnotationEditorType.POPUP) {
+        editor.focus();
+      }
     });
     del.addEventListener("contextmenu", noContextMenu);
     buttons.append(edit, del);

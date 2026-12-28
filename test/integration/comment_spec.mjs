@@ -773,6 +773,35 @@ describe("Comment", () => {
         { zoom: "page-fit", options: { enableComment: true } }
       );
 
+    it("must stay open when the comment of a highlight is deleted", async () => {
+      await withPages(
+        "tracemonkey.pdf",
+        ".annotationEditorLayer",
+        async (browserName, page) => {
+          await switchToHighlight(page);
+          await highlightSpan(page, 1, "Abstract");
+          await editComment(page, getEditorSelector(0), "Hello world!");
+          await switchToComment(page);
+          await waitForList(page, ["Hello world!"]);
+          await remove(page, 1);
+          await page.waitForSelector(`${listSelector} .noComments`);
+          await waitForBrowserTrip(page);
+          expect(
+            await page.evaluate(() => [
+              window.PDFViewerApplication.pdfViewer.annotationEditorMode ===
+                window.pdfjsLib.AnnotationEditorType.POPUP,
+              document
+                .getElementById("editorCommentParamsToolbar")
+                .checkVisibility(),
+            ])
+          )
+            .withContext(`In ${browserName}`)
+            .toEqual([true, true]);
+        },
+        { zoom: "page-fit", options: { enableComment: true } }
+      );
+    });
+
     it("must follow several changes of the same comments", async () => {
       await withComments(
         [
@@ -825,12 +854,7 @@ describe("Comment", () => {
         async (browserName, page) => {
           await switchToComment(page);
           await waitForList(page, ["A", "B"]);
-          // The highlight gets the focus, hence the mode changes.
-          const modeChangedHandle = await waitForAnnotationModeChanged(page);
           await remove(page, 1);
-          await awaitPromise(modeChangedHandle);
-          await page.waitForSelector(".highlightEditing");
-          await switchToComment(page);
           await waitForList(page, ["B"]);
           await kbUndo(page);
           await waitForList(page, ["A", "B"]);
