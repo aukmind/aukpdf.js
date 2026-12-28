@@ -70,8 +70,22 @@ async function runTests(results) {
       .join(" ");
   }
 
+  function reportFailure(description, error) {
+    ++results.failures;
+    results.failureList?.push({ description, error });
+    console.log(
+      `${TEST_UNEXPECTED_FAIL} | ${description}${error ? ` | ${error}` : ""}`
+    );
+  }
+
   jasmine.addReporter({
-    jasmineDone(suiteInfo) {},
+    jasmineDone(suiteInfo) {
+      // Report on what failed outside of the specs, or on an incomplete run.
+      const error = failureError(suiteInfo) || suiteInfo.incompleteReason;
+      if (error) {
+        reportFailure("Integration tests", error);
+      }
+    },
     jasmineStarted(suiteInfo) {},
     specDone(result) {
       // Ignore excluded (fit/xit) or skipped (pending) tests.
@@ -84,15 +98,7 @@ async function runTests(results) {
       if (result.status === "passed") {
         console.log(`${TEST_PASSED} | ${result.description}`);
       } else {
-        ++results.failures;
-        const error = failureError(result);
-        results.failureList?.push({
-          description: result.description,
-          error,
-        });
-        console.log(
-          `${TEST_UNEXPECTED_FAIL} | ${result.description}${error ? ` | ${error}` : ""}`
-        );
+        reportFailure(result.description, failureError(result));
       }
     },
     specStarted(result) {},
@@ -104,15 +110,7 @@ async function runTests(results) {
 
       // Report on failed suites only (indicates problems in setup/teardown).
       if (result.status === "failed") {
-        ++results.failures;
-        const error = failureError(result);
-        results.failureList?.push({
-          description: result.description,
-          error,
-        });
-        console.log(
-          `${TEST_UNEXPECTED_FAIL} | ${result.description}${error ? ` | ${error}` : ""}`
-        );
+        reportFailure(result.description, failureError(result));
       }
     },
     suiteStarted(result) {},
