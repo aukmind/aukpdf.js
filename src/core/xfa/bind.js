@@ -34,6 +34,7 @@ import {
   $isTransparent,
   $namespaceId,
   $nodeName,
+  $nsAttributes,
   $removeChild,
   $setValue,
   $text,
@@ -765,7 +766,11 @@ class Binder {
               dataNode[$namespaceId] === NS_DATASETS
                 ? -1
                 : dataNode[$namespaceId];
-            match = child[$data] = new XmlObject(nsId, child.name);
+            // An empty group would be read as a value the next time.
+            const type = child[$hasSettableValue]() ? "" : "dataGroup";
+            match = child[$data] = new XmlObject(nsId, child.name, {
+              [$nsAttributes]: { xfa: { dataNode: type } },
+            });
             if (this.emptyMerge) {
               match[$consumed] = true;
             }

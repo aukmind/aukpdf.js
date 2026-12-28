@@ -13,7 +13,8 @@
  * limitations under the License.
  */
 
-import { $uid } from "../../src/core/xfa/symbol_utils.js";
+import { $data, $text, $uid } from "../../src/core/xfa/symbol_utils.js";
+import { Binder } from "../../src/core/xfa/bind.js";
 import { DataHandler } from "../../src/core/xfa/data.js";
 import { searchNode } from "../../src/core/xfa/som.js";
 import { XFAParser } from "../../src/core/xfa/parser.js";
@@ -71,5 +72,31 @@ describe("Data serializer", function () {
     const expected = `<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"><foo>bar</foo><bar>foo</bar><xfa:data><Receipt><Page>1</Page><Detail PartNo="GS001"><Description>Giant Slingshot</Description><Units>12&amp;3</Units><Unit_Price>456&gt;</Unit_Price><Total_Price>789</Total_Price><\xC3\xA0\xC3\xA9>1011</\xC3\xA0\xC3\xA9></Detail><Page>2</Page><Detail PartNo="foo-bar&#x1F600;"><Description>hello world</Description><Units>5</Units><Unit_Price>12.00</Unit_Price><Total_Price>60.00</Total_Price></Detail><Sub_Total>310.00</Sub_Total><Tax>24.80</Tax><Total_Price>334.80</Total_Price></Receipt></xfa:data></xfa:datasets>`;
 
     expect(serialized).toEqual(expected);
+  });
+
+  it("should find the values again when some groups are empty", function () {
+    const parse = data => {
+      const root = new XFAParser().parse(`
+<?xml version="1.0"?>
+<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/">
+  <template xmlns="http://www.xfa.org/schema/xfa-template/3.3">
+    <subform name="root">
+      <subform name="A"><draw/></subform>
+      <subform name="A"><field name="B"><value><text/></value></field></subform>
+    </subform>
+  </template>
+  ${data}
+</xdp:xdp>`);
+      const binder = new Binder(root);
+      const form = binder.bind();
+      const field = searchNode(form, form, "root.A[1].B")[0];
+      return { root, binder, field };
+    };
+
+    const { root, binder, field } = parse("");
+    const saved = new DataHandler(root, binder.getData()).serialize(
+      new Map([[field[$data][$uid], { value: "foo" }]])
+    );
+    expect(parse(saved).field[$text]()).toEqual("foo");
   });
 });
