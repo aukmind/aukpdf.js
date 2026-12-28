@@ -151,6 +151,7 @@ function watchObjectOrEmbed(elem) {
     if (
       !elem.isConnected ||
       lastSrc === elem[srcAttribute] ||
+      !elem.getAttribute(srcAttribute) ||
       isBlocked(elem[srcAttribute])
     ) {
       return;
