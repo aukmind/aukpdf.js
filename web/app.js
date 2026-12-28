@@ -1350,7 +1350,7 @@ const PDFViewerApplication = {
   _setDarkMode(isDark) {
     const { darkModeButton } = this.appConfig.secondaryToolbar;
     const pageColors = isDark
-      ? { background: "#1e1e1e", foreground: "#e6e6e6", keepImages: true }
+      ? { background: "#1e1e1e", foreground: "#e6e6e6", _keepImages: true }
       : null;
     toggleCheckedBtn(darkModeButton, isDark);
     this.appConfig.viewerContainer.classList.toggle("darkMode", isDark);

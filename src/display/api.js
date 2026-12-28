@@ -958,7 +958,6 @@ class PDFDocumentProxy {
    * @property {string | null} url
    * @property {string | undefined} unsafeUrl
    * @property {boolean | undefined} newWindow
-   * @property {Array<string> | undefined} actions - The JavaScript of the item.
    * @property {number | undefined} count
    * @property {Array<OutlineNode>} items
    */
@@ -1161,9 +1160,9 @@ class PDFDocumentProxy {
   /**
    * Same as `getFieldObjects`, but look for the fields in all the pages. This
    * is slow with long documents, and only useful when /AcroForm has no fields.
-   * @returns {Promise<Map<string, Array<object>> | null>}
+   * @private
    */
-  getPagesFieldObjects() {
+  _getPagesFieldObjects() {
     return this._transport.getPagesFieldObjects();
   }
 
@@ -1229,8 +1228,6 @@ class PDFDocumentProxy {
  *   items for sequences with an MCID and for artifacts. The default is `true`.
  * @property {boolean} [enableNormalization] - When true the text is
  *   normalized in the worker-thread. The default is `true`.
- * @property {boolean} [includeFreeTexts] - When true add the text of the
- *   FreeText annotations after the one of the page. The default is `false`.
  * @property {boolean} [includeTextLayerFonts] - When true generate the fonts
  *   used by {@link TextLayer}, and fit the text items to them. Only needed
  *   for rendering a text layer. The default is `false`.
@@ -1346,7 +1343,7 @@ class PDFDocumentProxy {
  *   `pageColors`-option is used.
  * @property {object} [pageColors] - Overwrites background and foreground colors
  *   with user defined ones in order to improve readability in high contrast
- *   mode. With `keepImages: true` the pictures keep their own colors.
+ *   mode.
  * @property {Promise<OptionalContentConfig>} [optionalContentConfigPromise] -
  *   A promise that should resolve with an {@link OptionalContentConfig}
  *   created from `PDFDocumentProxy.getOptionalContentConfig`. If `null`,
@@ -1365,13 +1362,6 @@ class PDFDocumentProxy {
  *   when the page is rendered in a renderer worker.
  * @property {OperationsFilter} [operationsFilter] - If provided, only
  *   run for which this function returns `true`.
- * @property {number} [imageOutputScale] - Decode JPEG 2000 images at the size
- *   they're drawn at, which is faster and uses less memory. The value is the
- *   number of canvas pixels per `viewport` pixel, i.e. the scale of the
- *   `transform`, or `1` without one. The images are decoded again, at full
- *   size, once the page is rendered at a scale that needs it. Don't use it to
- *   extract images from `PDFPageProxy.objs`. It's ignored when printing. The
- *   default value is `0`, i.e. always decode at full size.
  */
 
 /**
@@ -1650,7 +1640,9 @@ class PDFPageProxy {
     recordOperations = false,
     partialFrames = false,
     operationsFilter = null,
-    imageOutputScale = 0,
+    // Internal: canvas pixels per `viewport` pixel, in order to decode the
+    // JPEG 2000 images at the size they're drawn at. Zero for the full size.
+    _imageOutputScale = 0,
   }) {
     this._stats?.time("Overall");
 
@@ -1688,7 +1680,8 @@ class PDFPageProxy {
 
     const intentPrint = !!(renderingIntent & RenderingIntentFlag.PRINT);
     const imageScale =
-      (!intentPrint && viewport.scale * viewport.userUnit * imageOutputScale) ||
+      (!intentPrint &&
+        viewport.scale * viewport.userUnit * _imageOutputScale) ||
       Infinity;
     if (!(imageScale <= intentState.imageScale)) {
       intentState.imageScale = imageScale;
@@ -1912,7 +1905,8 @@ class PDFPageProxy {
   streamTextContent({
     enableMarkedContent,
     enableNormalization,
-    includeFreeTexts,
+    // Internal: add the text of the FreeText annotations after the page.
+    _includeFreeTexts,
     includeTextLayerFonts,
   } = {}) {
     return this._transport.messageHandler.sendWithStream("GetTextContent", {
@@ -1920,7 +1914,7 @@ class PDFPageProxy {
       pageIndex: this._pageIndex,
       enableMarkedContent: enableMarkedContent !== false,
       enableNormalization: enableNormalization !== false,
-      includeFreeTexts: includeFreeTexts === true,
+      includeFreeTexts: _includeFreeTexts === true,
       includeTextLayerFonts: includeTextLayerFonts === true,
     });
   }

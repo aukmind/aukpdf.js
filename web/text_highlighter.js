@@ -334,7 +334,7 @@ class TextHighlighter {
 
     // The end of a match which starts on the previous page.
     const pageBreakLength = Math.min(
-      findController.pageBreakLengths?.[pageIdx] ?? 0,
+      findController._pageBreakLengths?.[pageIdx] ?? 0,
       pageMatches?.[0] ?? Infinity
     );
     if (pageBreakLength) {

@@ -153,7 +153,7 @@ function isValidAnnotationEditorMode(mode) {
  *   when they exist. The default value is `false`.
  * @property {object} [pageColors] - Overwrites background and foreground colors
  *   with user defined ones in order to improve readability in high contrast
- *   mode. With `keepImages: true` the pictures keep their own colors.
+ *   mode.
  * @property {boolean} [supportsPinchToZoom] - Enable zooming on pinch gesture.
  *   The default value is `true`.
  * @property {boolean} [enableAutoLinking] - Enable creation of hyperlinks from
@@ -1079,7 +1079,7 @@ class PDFViewer {
               this.#signatureManager,
               eventBus,
               pdfDocument,
-              this.pageColors?.keepImages ? null : this.pageColors,
+              this.pageColors?._keepImages ? null : this.pageColors,
               this.#annotationEditorHighlightColors,
               this.#enableHighlightFloatingButton,
               this.#enableUpdatedAddImage,

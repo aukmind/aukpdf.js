@@ -182,7 +182,7 @@ class PDFScriptingManager {
     // Wait for a page with a script, or with a field which isn't in /AcroForm.
     scriptingNeeded.then(async () => {
       const pagesObjects = await pdfDocument
-        .getPagesFieldObjects()
+        ._getPagesFieldObjects()
         .catch(() => null);
       if (pdfDocument === this.#pdfDocument) {
         await this.#start(pdfDocument, pagesObjects, calculationOrder, null);

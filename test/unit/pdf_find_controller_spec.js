@@ -663,7 +663,7 @@ describe("pdf_find_controller", function () {
         selectedMatch: { pageIndex: 3, matchIndex: 0 },
       });
       expect(pdfFindController.pageMatchesLength[3]).toEqual([start.length]);
-      expect(pdfFindController.pageBreakLengths[4]).toEqual(end.length);
+      expect(pdfFindController._pageBreakLengths[4]).toEqual(end.length);
     }
 
     pdfFindController.setDocument(null);

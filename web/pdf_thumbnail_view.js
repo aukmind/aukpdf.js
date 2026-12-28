@@ -392,7 +392,7 @@ class PDFThumbnailView extends RenderableView {
       viewport: drawViewport,
       optionalContentConfigPromise: this._optionalContentConfigPromise,
       pageColors,
-      imageOutputScale: transform?.[0] ?? 1,
+      _imageOutputScale: transform?.[0] ?? 1,
     };
     const renderTask = (this.renderTask = pdfPage.render(renderContext));
     renderTask.onContinue = renderContinueCallback;

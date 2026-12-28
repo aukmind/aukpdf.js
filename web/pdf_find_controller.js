@@ -480,12 +480,6 @@ class PDFFindController {
     return this._pageMatchesLength;
   }
 
-  // For each page, the length of the text at its start which belongs to a match
-  // of the previous page.
-  get pageBreakLengths() {
-    return this._pageBreakLengths;
-  }
-
   get selected() {
     return this._selected;
   }
@@ -627,6 +621,8 @@ class PDFFindController {
     this._pdfDocument = null;
     this._pageMatches = [];
     this._pageMatchesLength = [];
+    // For each page, the length of the text at its start which belongs to a
+    // match of the previous page.
     this._pageBreakLengths = [];
     this.#visitedPagesCount = 0;
     this.#state = null;
@@ -1019,7 +1015,7 @@ class PDFFindController {
     let deferred = Promise.resolve();
     const textOptions = {
       enableNormalization: false,
-      includeFreeTexts: true,
+      _includeFreeTexts: true,
     };
     const pdfDoc = this._pdfDocument;
     for (let i = 0, ii = this._linkService.pagesCount; i < ii; i++) {

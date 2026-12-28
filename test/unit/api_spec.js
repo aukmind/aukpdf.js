@@ -5683,7 +5683,7 @@ page 1 / 3`);
 
       expect((await pdfPage.getTextContent()).items).toEqual([]);
       const { items } = await pdfPage.getTextContent({
-        includeFreeTexts: true,
+        _includeFreeTexts: true,
       });
       expect(mergeText(items)).toContain(
         "Hello World from Acrobat\nHello World From Firefox\n"
@@ -11965,11 +11965,11 @@ have written that much by now. So, here’s to squashing bugs.`);
         // The image is 64 pixels wide, and painted 8 points wide.
         for (const [scale, params, width] of [
           [1, {}, 64],
-          [1, { imageOutputScale: 0 }, 64],
-          [1, { imageOutputScale: 1 }, 8],
-          [1, { imageOutputScale: 2 }, 16],
-          [1.5, { imageOutputScale: 1 }, 16],
-          [8, { imageOutputScale: 1 }, 64],
+          [1, { _imageOutputScale: 0 }, 64],
+          [1, { _imageOutputScale: 1 }, 8],
+          [1, { _imageOutputScale: 2 }, 16],
+          [1.5, { _imageOutputScale: 1 }, 16],
+          [8, { _imageOutputScale: 1 }, 64],
         ]) {
           const { widths } = await renderPage(1, scale, params);
           expect(widths)
@@ -12001,7 +12001,7 @@ have written that much by now. So, here’s to squashing bugs.`);
             canvas: canvasAndCtx.canvas,
             viewport,
             intent,
-            imageOutputScale: 1,
+            _imageOutputScale: 1,
           }).promise;
           pdfDoc.canvasFactory.destroy(canvasAndCtx);
           expect(spy.calls.mostRecent().args[1].imageScale)
@@ -12011,7 +12011,7 @@ have written that much by now. So, here’s to squashing bugs.`);
       });
 
       it("only decodes the reduced images again when zooming in", async function () {
-        const params = { imageOutputScale: 1 };
+        const params = { _imageOutputScale: 1 };
         const pdfPage = await pdfDoc.getPage(1);
         const { messageHandler } = pdfPage._transport;
         const parseSpy = spyOn(
@@ -12060,7 +12060,7 @@ have written that much by now. So, here’s to squashing bugs.`);
               viewport.width,
               viewport.height
             );
-            return pdfPage.render({ canvas, viewport, imageOutputScale: 1 });
+            return pdfPage.render({ canvas, viewport, _imageOutputScale: 1 });
           });
           for (const [i, name] of ["first", "second"].entries()) {
             if (cancel === name) {
@@ -12077,7 +12077,7 @@ have written that much by now. So, here’s to squashing bugs.`);
               cancel === "second" ? "rejected" : "fulfilled",
             ]);
 
-          const zoomedIn = await renderPage(1, 8, { imageOutputScale: 1 });
+          const zoomedIn = await renderPage(1, 8, { _imageOutputScale: 1 });
           expect(zoomedIn.widths).withContext(cancel).toEqual([64]);
           expect(zoomedIn.data).withContext(cancel).toEqual(full.data);
         }
@@ -12085,7 +12085,7 @@ have written that much by now. So, here’s to squashing bugs.`);
 
       it("can clean-up the page while an image is decoded again", async function () {
         const pdfPage = await pdfDoc.getPage(1);
-        await renderPage(1, 1, { imageOutputScale: 1 });
+        await renderPage(1, 1, { _imageOutputScale: 1 });
 
         const viewport = pdfPage.getViewport({ scale: 8 });
         const { canvas } = pdfDoc.canvasFactory.create(
@@ -12095,7 +12095,7 @@ have written that much by now. So, here’s to squashing bugs.`);
         const renderTask = pdfPage.render({
           canvas,
           viewport,
-          imageOutputScale: 1,
+          _imageOutputScale: 1,
         });
         renderTask.cancel();
         await expectAsync(renderTask.promise).toBeRejectedWithError(
@@ -12110,7 +12110,7 @@ have written that much by now. So, here’s to squashing bugs.`);
 
       it("handles images painted at several sizes, and shared by pages", async function () {
         // The second page paints the image 8 and then 64 points wide.
-        const params = { imageOutputScale: 1 };
+        const params = { _imageOutputScale: 1 };
         expect((await renderPage(2, 1, params)).widths).toEqual([8, 64]);
         // The images shared by several pages are always decoded at full size.
         expect((await renderPage(1, 1, params)).widths).toEqual([64]);
@@ -12141,7 +12141,7 @@ have written that much by now. So, here’s to squashing bugs.`);
           const renderTask = pdfPage.render({
             canvas,
             viewport,
-            imageOutputScale: 1,
+            _imageOutputScale: 1,
           });
           expect(renderTask.isWorkerRendering).toBeTrue();
           await renderTask.promise;
@@ -12157,7 +12157,7 @@ have written that much by now. So, here’s to squashing bugs.`);
 
       it("falls back to the full size when the reduced decoding fails", async function () {
         // The main header claims three decomposition levels, the tile has none.
-        const reduced = await renderPage(3, 1, { imageOutputScale: 1 });
+        const reduced = await renderPage(3, 1, { _imageOutputScale: 1 });
         expect(reduced.widths).toEqual([64]);
         expect(Array.from(reduced.data.subarray(60 * 72 * 4).slice(4, 8)))
           .withContext("The image must be painted.")
@@ -12174,7 +12174,7 @@ have written that much by now. So, here’s to squashing bugs.`);
           [6, "color key /Mask"],
         ]) {
           const reduced = await renderPage(pageNumber, 1, {
-            imageOutputScale: 1,
+            _imageOutputScale: 1,
           });
           expect(reduced.widths).withContext(type).toEqual([64]);
 
@@ -12789,12 +12789,12 @@ have written that much by now. So, here’s to squashing bugs.`);
       }
     });
 
-    it("keeps the colors of the pictures with `keepImages` (issue 17826)", async function () {
+    it("keeps the colors of the pictures with `_keepImages` (issue 17826)", async function () {
       const normal = await renderPage("issue17826.pdf", null);
       const all = await renderPage("issue17826.pdf", pageColors);
       const kept = await renderPage("issue17826.pdf", {
         ...pageColors,
-        keepImages: true,
+        _keepImages: true,
       });
 
       // A picture, one with a clip, and one in a transparency group.
@@ -12822,11 +12822,11 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(kept.getColor(80, 210)).toEqual([0xe6, 0xe6, 0xe6]);
     });
 
-    it("changes the colors of a scan with `keepImages`", async function () {
+    it("changes the colors of a scan with `_keepImages`", async function () {
       const all = await renderPage("perf_images_scan_gray.pdf", pageColors);
       const kept = await renderPage("perf_images_scan_gray.pdf", {
         ...pageColors,
-        keepImages: true,
+        _keepImages: true,
       });
       expect(all.getColor(5, 5)).toEqual([0x1e, 0x1e, 0x1e]);
       expect(kept.data).toEqual(all.data);

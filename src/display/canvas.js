@@ -740,7 +740,7 @@ class CanvasGraphics {
     this.outputScaleX = 1;
     this.outputScaleY = 1;
     this.pageColors = pageColors;
-    this.#pictures = pageColors?.keepImages ? [] : null;
+    this.#pictures = pageColors?._keepImages ? [] : null;
 
     this._cachedScaleForStroking = [-1, 0];
     this._cachedBitmapsMap = new Map();
