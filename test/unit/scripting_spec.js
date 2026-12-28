@@ -2971,7 +2971,7 @@ describe("Scripting", function () {
       expect(round(value)).toEqual(["RGB", 0.1, 0.2, 0.3]);
 
       value = await myeval(`color.convert(["RGB", 0.1, 0.2, 0.3], "CMYK")`);
-      expect(round(value)).toEqual(["CMYK", 0.9, 0.8, 0.7, 0.7]);
+      expect(round(value)).toEqual(["CMYK", 0.2, 0.1, 0, 0.7]);
     });
 
     it("should convert CMYK color for different color spaces", async () => {
@@ -2981,12 +2981,12 @@ describe("Scripting", function () {
       expect(round(value)).toEqual(["T"]);
 
       value = await myeval(`color.convert(["CMYK", 0.1, 0.2, 0.3, 0.4], "G")`);
-      expect(round(value)).toEqual(["G", 0.371]);
+      expect(round(value)).toEqual(["G", 0.419]);
 
       value = await myeval(
         `color.convert(["CMYK", 0.1, 0.2, 0.3, 0.4], "RGB")`
       );
-      expect(round(value)).toEqual(["RGB", 0.5, 0.3, 0.4]);
+      expect(round(value)).toEqual(["RGB", 0.5, 0.4, 0.3]);
 
       value = await myeval(
         `color.convert(["CMYK", 0.1, 0.2, 0.3, 0.4], "CMYK")`

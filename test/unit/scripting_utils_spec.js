@@ -32,13 +32,12 @@ describe("scripting_utils", function () {
     it("should check RGB conversion", function () {
       const color = [0.4, 0.5, 0.6];
 
-      expect(ColorConverters.RGB_CMYK(color)).toEqual([
-        "CMYK",
-        0.6,
-        0.5,
-        0.4,
-        0.4,
-      ]);
+      const [space, ...cmyk] = ColorConverters.RGB_CMYK(color);
+      expect(space).toEqual("CMYK");
+      for (const [i, expected] of [0.2, 0.1, 0, 0.4].entries()) {
+        expect(cmyk[i]).toBeCloseTo(expected);
+      }
+      expect(ColorConverters.CMYK_HTML(cmyk)).toEqual("#667f99");
 
       expect(ColorConverters.RGB_G(color)).toEqual(["G", 0.481]);
 
@@ -50,13 +49,13 @@ describe("scripting_utils", function () {
     it("should check CMYK conversion", function () {
       const color = [0.4, 0.5, 0.6, 0];
 
-      expect(ColorConverters.CMYK_RGB(color)).toEqual(["RGB", 0.6, 0.4, 0.5]);
+      expect(ColorConverters.CMYK_RGB(color)).toEqual(["RGB", 0.6, 0.5, 0.4]);
 
-      expect(ColorConverters.CMYK_G(color)).toEqual(["G", 0.471]);
+      expect(ColorConverters.CMYK_G(color)).toEqual(["G", 0.519]);
 
-      expect(ColorConverters.CMYK_rgb(color)).toEqual([153, 102, 127.5]);
+      expect(ColorConverters.CMYK_rgb(color)).toEqual([153, 127.5, 102]);
 
-      expect(ColorConverters.CMYK_HTML(color)).toEqual("#99667f");
+      expect(ColorConverters.CMYK_HTML(color)).toEqual("#997f66");
     });
 
     it("should check T conversion", function () {
