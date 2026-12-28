@@ -3894,24 +3894,23 @@ class PopupElement {
   }
 
   #makePopupContent(text) {
-    const attributes = {
-      style: {
-        color: this.#fontColor,
-        fontSize: this.#fontSize,
-      },
-    };
     return {
       str: text,
       html: {
         name: "div",
         attributes: {
           dir: "auto",
+          // Used again by the next edit.
+          style: {
+            color: this.#fontColor,
+            fontSize: this.#fontSize,
+          },
         },
         children: [
           {
             name: "p",
             // The line breaks are kept thanks to the CSS.
-            children: [{ name: "span", value: text, attributes }],
+            children: [{ name: "span", value: text }],
           },
         ],
       },

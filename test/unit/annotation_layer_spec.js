@@ -664,16 +664,20 @@ describe("AnnotationLayer", function () {
       ]);
       const layer = await renderLayer(data);
       const element = layer.getEditableAnnotation("4R");
-      element.updateEdited({
-        rect: [10, 10, 40, 40],
-        popup: { text: "Edited", date: "D:20270102030405Z" },
-      });
       element.container.click();
-      const span = pageDiv.querySelector(".popupContent span");
-      expect(span.textContent).toEqual("Edited");
-      expect(span.style.fontSize).toEqual(
-        "calc(19.80px * var(--total-scale-factor))"
-      );
+      for (const text of ["Edited", "Edited again"]) {
+        element.updateEdited({
+          rect: [10, 10, 40, 40],
+          popup: { text, date: "D:20270102030405Z" },
+        });
+        element.container.click();
+        element.container.click();
+        const content = pageDiv.querySelector(".popupContent");
+        expect(content.textContent).toEqual(text);
+        expect(content.outerHTML).toContain(
+          "font-size: calc(19.80px * var(--total-scale-factor))"
+        );
+      }
     });
 
     it("restores the date of a popup, and keeps it open while hidden", async function () {
