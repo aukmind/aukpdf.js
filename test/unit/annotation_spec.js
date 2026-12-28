@@ -7229,18 +7229,19 @@ describe("annotation", function () {
       );
 
       const appearance = data[2].data;
-      // The Helvetica metrics scale the text to fit the annotation width.
+      // The text is squeezed to fit the annotation width.
       expect(appearance).toEqual(
         "3 0 obj\n" +
           "<< /FormType 1 /Subtype /Form /Type /XObject /BBox [12 34 56 78] " +
           "/Resources << /Font << /Helv 2 0 R>>>> /Matrix [1 0 0 1 -12 -34] " +
-          "/Length 100>> stream\n" +
+          "/Length 107>> stream\n" +
           "q\n" +
           "1 0 0 1 0 0 cm\n" +
           "12 34 44 44 re W n\n" +
           "BT\n" +
           "0 g\n" +
-          "0 Tc /Helv 5.04 Tf\n" +
+          "0 Tc /Helv 10 Tf\n" +
+          "50.44 Tz\n" +
           "12 68 Td (Hello PDF.js World!) Tj\n" +
           "ET\n" +
           "Q\n" +

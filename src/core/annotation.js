@@ -5157,8 +5157,8 @@ class FreeTextAnnotation extends MarkupAnnotation {
     if (totalHeight > h) {
       vscale = h / totalHeight;
     }
-    const fscale = Math.min(hscale, vscale);
-    const newFontSize = fontSize * fscale;
+    // Keep the font size, even if the font used in the editor is narrower.
+    const newFontSize = fontSize * vscale;
     let firstPoint, clipBox, matrix;
     switch (rotation) {
       case 0:
@@ -5191,6 +5191,9 @@ class FreeTextAnnotation extends MarkupAnnotation {
       `${getPdfColor(color, /* isFill */ true)}`,
       `0 Tc /Helv ${numberToString(newFontSize)} Tf`,
     ];
+    if (hscale < vscale) {
+      buffer.push(`${numberToString((100 * hscale) / vscale)} Tz`);
+    }
 
     buffer.push(
       `${firstPoint.join(" ")} Td (${escapeString(encodedLines[0])}) Tj`
