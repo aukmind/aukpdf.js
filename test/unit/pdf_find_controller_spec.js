@@ -113,7 +113,7 @@ async function initPdfFindController(
   });
   pdfFindController.setDocument(pdfDocument); // Enable searching.
 
-  return { eventBus, loadingTask, pdfFindController };
+  return { eventBus, loadingTask, pdfDocument, pdfFindController };
 }
 
 function testSearch({
@@ -1525,6 +1525,99 @@ describe("pdf_find_controller", function () {
 
     pdfFindController.setDocument(null);
     await loadingTask.destroy();
+  });
+
+  describe("edited pages", () => {
+    const TEXTS = ["foo", "none", "foo foo", "foo foo foo"];
+
+    let eventBus, loadingTask, pdfDocument, pdfFindController;
+
+    beforeEach(async () => {
+      ({ eventBus, loadingTask, pdfDocument, pdfFindController } =
+        await initPdfFindController(buildPagesPdf(TEXTS)));
+    });
+
+    afterEach(async () => {
+      pdfFindController.setDocument(null);
+      await loadingTask.destroy();
+    });
+
+    function removePages(type, pageNumbers) {
+      const { pagesMapper } = pdfDocument;
+      if (type === "cut") {
+        pagesMapper.copyPages(Uint32Array.from(pageNumbers));
+        eventBus.dispatch("pagesedited", {
+          type: "copy",
+          pagesMapper,
+          pageNumbers,
+        });
+      }
+      pagesMapper.deletePages(pageNumbers);
+      eventBus.dispatch("pagesedited", { type, pagesMapper, pageNumbers });
+    }
+
+    function undo() {
+      const { pagesMapper } = pdfDocument;
+      pagesMapper.cancelDelete();
+      eventBus.dispatch("pagesedited", { type: "cancelDelete", pagesMapper });
+    }
+
+    async function getCounts() {
+      await waitForMatches(
+        pdfFindController,
+        pdfDocument.pagesMapper.pagesNumber
+      );
+      return pdfFindController.pageMatches.map(matches => matches.length);
+    }
+
+    for (const type of ["delete", "cut"]) {
+      it(`finds the matches of all the pages after undoing a ${type}`, async () => {
+        eventBus.dispatch("find", { type: "again", query: "foo" });
+        expect(await getCounts()).toEqual([1, 0, 2, 3]);
+
+        removePages(type, [1]);
+        expect(await getCounts()).toEqual([0, 2, 3]);
+
+        undo();
+        expect(await getCounts()).toEqual([1, 0, 2, 3]);
+      });
+    }
+
+    it("finds the matches of the pasted pages", async () => {
+      eventBus.dispatch("find", { type: "again", query: "foo" });
+      await getCounts();
+
+      removePages("cut", [1]);
+      const { pagesMapper } = pdfDocument;
+      pagesMapper.pastePages(3);
+      eventBus.dispatch("pagesedited", { type: "paste", pagesMapper });
+      expect(await getCounts()).toEqual([0, 2, 3, 1]);
+    });
+
+    it("can undo a deletion made before the first search", async () => {
+      removePages("delete", [1]);
+      eventBus.dispatch("find", { type: "again", query: "foo" });
+      expect(await getCounts()).toEqual([0, 2, 3]);
+
+      undo();
+      expect(await getCounts()).toEqual([1, 0, 2, 3]);
+    });
+
+    it("finds the right text when a page is deleted during the extraction", async () => {
+      const { getPage } = pdfDocument;
+      let deleted = false;
+      spyOn(pdfDocument, "getPage").and.callFake(async pageNumber => {
+        const page = await getPage.call(pdfDocument, pageNumber);
+        if (pageNumber === 2 && !deleted) {
+          deleted = true;
+          removePages("delete", [1]);
+        }
+        return page;
+      });
+      eventBus.dispatch("find", { type: "again", query: "foo" });
+      expect(await getCounts()).toEqual([0, 2, 3]);
+      expect(pdfFindController._pageContents).toEqual(TEXTS.slice(1));
+    });
   });
 
   describe("custom matcher", () => {

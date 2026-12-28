@@ -438,9 +438,8 @@ class PDFFindController {
 
   #visitedPagesCount = 0;
 
-  #copiedPageData = null;
-
-  #savedPageData = null;
+  // The normalized text by page id, it's still valid after editing the pages.
+  #textCache = null;
 
   /**
    * @param {PDFFindControllerOptions} options
@@ -637,20 +636,25 @@ class PDFFindController {
       matchIdx: null,
       wrapped: false,
     };
-    this._extractTextPromises = [];
-    this._pageContents = []; // Stores the normalized text for each page.
-    this._pageDiffs = [];
-    this._hasDiacritics = [];
+    this.#textCache = new Map();
+    this.#resetText();
     this._matchesCountTotal = 0;
     this._pagesToSearch = null;
-    this._pendingFindMatches = new Set();
     this._resumePageIdx = null;
     this._dirtyMatch = false;
     clearTimeout(this._findTimeout);
     this._findTimeout = null;
-    this.#copiedPageData = null;
 
     this._firstPageCapability = createPromiseCapability();
+  }
+
+  // The pending work for the old arrays is ignored once they are replaced.
+  #resetText() {
+    this._extractTextPromises = [];
+    this._pageContents = []; // Stores the normalized text for each page.
+    this._pageDiffs = [];
+    this._hasDiacritics = [];
+    this._pendingFindMatches = new Set();
   }
 
   /**
@@ -1023,45 +1027,58 @@ class PDFFindController {
       _includeFreeTexts: true,
     };
     const pdfDoc = this._pdfDocument;
+    const textCache = this.#textCache;
+    const promises = this._extractTextPromises;
+    // The document was closed, or its pages were edited.
+    const isOutdated = () => promises !== this._extractTextPromises;
+
     for (let i = 0, ii = this._linkService.pagesCount; i < ii; i++) {
       const { promise, resolve } = createPromiseCapability();
-      this._extractTextPromises[i] = promise;
+      promises[i] = promise;
 
       deferred = deferred.then(async () => {
-        if (pdfDoc !== this._pdfDocument) {
-          resolve();
-          return;
-        }
+        let text;
         try {
-          const pdfPage = await pdfDoc.getPage(i + 1);
-          const textContent = await pdfPage.getTextContent(textOptions);
-
-          if (pdfDoc !== this._pdfDocument) {
-            resolve();
+          if (isOutdated()) {
             return;
           }
-          const strBuf = [];
-
-          for (const textItem of textContent.items) {
-            strBuf.push(textItem.str);
-            if (textItem.hasEOL) {
-              strBuf.push("\n");
+          const pageId = pdfDoc.pagesMapper.getPageId(i + 1);
+          text = textCache.get(pageId);
+          if (!text) {
+            const pdfPage = await pdfDoc.getPage(i + 1);
+            if (isOutdated()) {
+              return;
             }
+            const textContent = await pdfPage.getTextContent(textOptions);
+            const strBuf = [];
+
+            for (const textItem of textContent.items) {
+              strBuf.push(textItem.str);
+              if (textItem.hasEOL) {
+                strBuf.push("\n");
+              }
+            }
+            // Store the normalized page content (text items) as one string.
+            text = normalize(strBuf.join(""));
+            textCache.set(pageId, text);
           }
-          // Store the normalized page content (text items) as one string.
-          [this._pageContents[i], this._pageDiffs[i], this._hasDiacritics[i]] =
-            normalize(strBuf.join(""));
         } catch (ex) {
-          if (pdfDoc !== this._pdfDocument) {
-            resolve();
+          if (isOutdated()) {
             return;
           }
           console.error(`Unable to get text content for page ${i + 1}`, ex);
           // Page error -- assuming no text content.
-          [this._pageContents[i], this._pageDiffs[i], this._hasDiacritics[i]] =
-            ["", null, false];
+          text = ["", null, false];
+        } finally {
+          if (text && !isOutdated()) {
+            [
+              this._pageContents[i],
+              this._pageDiffs[i],
+              this._hasDiacritics[i],
+            ] = text;
+          }
+          resolve();
         }
-        resolve();
       });
     }
   }
@@ -1116,6 +1133,7 @@ class PDFFindController {
 
       this.#updateAllPages(); // Wipe out any previously highlighted matches.
 
+      const promises = this._extractTextPromises;
       for (let i = 0; i < numPages; i++) {
         // Start finding the matches as soon as the text is extracted.
         if (this._pendingFindMatches.has(i)) {
@@ -1123,10 +1141,10 @@ class PDFFindController {
         }
         this._pendingFindMatches.add(i);
         // The text of the next page is needed for matches over the page break.
-        Promise.all([
-          this._extractTextPromises[i],
-          this._extractTextPromises[i + 1],
-        ]).then(() => {
+        Promise.all([promises[i], promises[i + 1]]).then(() => {
+          if (promises !== this._extractTextPromises) {
+            return;
+          }
           this._pendingFindMatches.delete(i);
           this.#calculateMatch(i);
         });
@@ -1254,51 +1272,13 @@ class PDFFindController {
     }
   }
 
-  #onPagesEdited({ pagesMapper, type, pageNumbers }) {
+  #onPagesEdited({ type }) {
     if (this._extractTextPromises.length === 0) {
       return;
     }
 
-    if (type === "copy") {
-      const promises = new Map();
-      const contents = new Map();
-      const diffs = new Map();
-      const diacritics = new Map();
-      for (const pageNum of pageNumbers) {
-        promises.set(pageNum, this._extractTextPromises[pageNum - 1]);
-        contents.set(pageNum, this._pageContents[pageNum - 1]);
-        diffs.set(pageNum, this._pageDiffs[pageNum - 1]);
-        diacritics.set(pageNum, this._hasDiacritics[pageNum - 1]);
-      }
-      this.#copiedPageData = { promises, contents, diffs, diacritics };
-      return;
-    }
-
-    if (type === "cancelCopy") {
-      this.#copiedPageData = null;
-      return;
-    }
-
-    if (type === "delete") {
-      this.#savedPageData = {
-        promises: this._extractTextPromises,
-        contents: this._pageContents,
-        diffs: this._pageDiffs,
-        diacritics: this._hasDiacritics,
-      };
-    }
-
-    if (type === "cancelDelete") {
-      this._extractTextPromises = this.#savedPageData.promises;
-      this._pageContents = this.#savedPageData.contents;
-      this._pageDiffs = this.#savedPageData.diffs;
-      this._hasDiacritics = this.#savedPageData.diacritics;
-      return;
-    }
-
-    if (type === "cleanSavedData") {
-      this.#savedPageData = null;
-      return;
+    if (type === "copy" || type === "cancelCopy" || type === "cleanSavedData") {
+      return; // The pages are still the same.
     }
 
     // Cancel any pending find timeout and clear a pending resume page index
@@ -1310,34 +1290,9 @@ class PDFFindController {
     }
     this._resumePageIdx = null;
     this._dirtyMatch = true;
-    const prevPromises = this._extractTextPromises;
-    const prevContents = this._pageContents;
-    const prevDiffs = this._pageDiffs;
-    const prevDiacritics = this._hasDiacritics;
-    const extractTextPromises = (this._extractTextPromises = []);
-    const pageContents = (this._pageContents = []);
-    const pageDiffs = (this._pageDiffs = []);
-    const hasDiacritics = (this._hasDiacritics = []);
-    for (let i = 1, ii = pagesMapper.pagesNumber; i <= ii; i++) {
-      const prevPageNumber = pagesMapper.getPrevPageNumber(i);
-      if (prevPageNumber < 0) {
-        const src = -prevPageNumber;
-        extractTextPromises.push(
-          this.#copiedPageData?.promises.get(src) || Promise.resolve()
-        );
-        pageContents.push(this.#copiedPageData?.contents.get(src) ?? "");
-        pageDiffs.push(this.#copiedPageData?.diffs.get(src) ?? null);
-        hasDiacritics.push(this.#copiedPageData?.diacritics.get(src) ?? false);
-        continue;
-      }
-      extractTextPromises.push(
-        prevPromises[prevPageNumber - 1] || Promise.resolve()
-      );
-      pageContents.push(prevContents[prevPageNumber - 1] ?? "");
-      pageDiffs.push(prevDiffs[prevPageNumber - 1] ?? null);
-      hasDiacritics.push(prevDiacritics[prevPageNumber - 1] ?? false);
-    }
+    this.#resetText();
     if (this.#state) {
+      this.#extractText();
       this.#nextMatch();
     }
   }
