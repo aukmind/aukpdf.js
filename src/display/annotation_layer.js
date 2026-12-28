@@ -1802,8 +1802,12 @@ class TextWidgetAnnotationElement extends WidgetAnnotationElement {
         textContent = textContent.slice(0, maxLen);
       }
 
+      // The text of the appearance is outdated once there is a stored value.
       let fieldFormattedValues =
-        storedData.formattedValue || this.data.textContent?.join("\n") || null;
+        storedData.formattedValue ||
+        (storage.getRawValue(id)?.value === undefined &&
+          this.data.textContent?.join("\n")) ||
+        null;
       if (fieldFormattedValues && this.data.comb) {
         fieldFormattedValues = fieldFormattedValues.replaceAll(/\s+/g, "");
       }

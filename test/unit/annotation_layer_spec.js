@@ -13,8 +13,13 @@
  * limitations under the License.
  */
 
+import {
+  AnnotationEditorPrefix,
+  AnnotationType,
+} from "../../src/shared/util.js";
+import { buildSinglePagePdf, streamObject } from "./test_utils.js";
 import { AnnotationLayer } from "../../src/display/annotation_layer.js";
-import { buildSinglePagePdf } from "./test_utils.js";
+import { AnnotationStorage } from "../../src/display/annotation_storage.js";
 import { getDocument } from "../../src/display/api.js";
 
 describe("AnnotationLayer", function () {
@@ -85,5 +90,112 @@ describe("AnnotationLayer", function () {
     expect(div.textContent).toEqual("******");
 
     await loadingTask.destroy();
+  });
+
+  describe("with a rendered page", function () {
+    let pageDiv, loadingTask;
+
+    beforeEach(function () {
+      pageDiv = document.createElement("div");
+      document.body.append(pageDiv);
+    });
+
+    afterEach(async function () {
+      pageDiv.remove();
+      await loadingTask.destroy();
+    });
+
+    async function openPage(objects, { fields = "" } = {}) {
+      const annots = objects
+        .flatMap((object, i) =>
+          object.includes("/Rect") ? `${i + 4} 0 R` : []
+        )
+        .join(" ");
+      loadingTask = getDocument({
+        data: buildSinglePagePdf(
+          `/MediaBox [0 0 100 100] /Annots [${annots}]`,
+          objects,
+          `/AcroForm << /Fields [${fields || annots}] >>`
+        ),
+      });
+      const pdfDocument = await loadingTask.promise;
+      const page = await pdfDocument.getPage(1);
+      return {
+        page,
+        annotations: await page.getAnnotations(),
+        fieldObjects: await pdfDocument.getFieldObjects(),
+      };
+    }
+
+    async function renderLayer(
+      { page, annotations, fieldObjects = null },
+      {
+        annotationStorage,
+        attached = true,
+        div = document.createElement("div"),
+        eventBus = { dispatch() {} },
+        commentManager,
+        ...params
+      } = {}
+    ) {
+      if (attached) {
+        pageDiv.append(div);
+      }
+      const layer = new AnnotationLayer({
+        div,
+        page,
+        viewport: page.getViewport({ scale: 1, dontFlip: true }),
+        annotationStorage,
+        commentManager,
+        linkService: {
+          eventBus,
+          getAnchorUrl: () => "#",
+          addLinkAttributes(link, url) {
+            link.href = url;
+          },
+        },
+      });
+      await layer.render({
+        annotations,
+        fieldObjects,
+        hasJSActions: !!params.enableScripting,
+        ...params,
+      });
+      // The size comes from the CSS, which isn't loaded here.
+      Object.assign(div.style, { width: "100px", height: "100px" });
+      return layer;
+    }
+
+    const getElement = id => pageDiv.querySelector(`[data-element-id="${id}"]`);
+
+    const updateFromSandbox = (element, detail) =>
+      element.dispatchEvent(new CustomEvent("updatefromsandbox", { detail }));
+
+    const getWidget = (entries, y = 10) =>
+      `<< /Type /Annot /Subtype /Widget /F 4 /Rect [10 ${y} 90 ${y + 10}] ` +
+      `/DA (/Helv 10 Tf) ${entries} >>`;
+
+    const getHighlight = ([x1, y1, x2, y2], entries = "") =>
+      "<< /Type /Annot /Subtype /Highlight /F 4 /Contents (Hello) " +
+      `/Rect [${x1} ${y1} ${x2} ${y2}] ${entries} ` +
+      `/QuadPoints [${x1} ${y2} ${x2} ${y2} ${x1} ${y1} ${x2} ${y1}] >>`;
+
+    const scripting = { enableScripting: true };
+
+    it("shows the typed text when the page is rendered again", async function () {
+      const data = await openPage([getWidget("/FT /Tx /T (a) /V (old)")]);
+      data.annotations[0].textContent = ["formatted"];
+      const annotationStorage = new AnnotationStorage();
+
+      const layer = await renderLayer(data, { annotationStorage });
+      const input = getElement("4R");
+      expect(input.value).toEqual("formatted");
+      input.value = "new";
+      input.dispatchEvent(new Event("input"));
+      layer.destroy();
+
+      await renderLayer(data, { annotationStorage });
+      expect(getElement("4R").value).toEqual("new");
+    });
   });
 });

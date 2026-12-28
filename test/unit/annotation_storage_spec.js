@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+import { AnnotationEditor } from "../../src/display/editor/editor.js";
 import { AnnotationStorage } from "../../src/display/annotation_storage.js";
 
 describe("AnnotationStorage", function () {
@@ -82,6 +83,24 @@ describe("AnnotationStorage", function () {
       called = false;
       annotationStorage.setValue("asdf", { value: "modified" });
       expect(called).toBeFalse();
+    });
+
+    it("should drop the old formatted value when a script sets a new value", function () {
+      const annotationStorage = new AnnotationStorage();
+      annotationStorage.setScriptValue("1R", {
+        value: 5,
+        formattedValue: "$5.00",
+      });
+      annotationStorage.setScriptValue("1R", { required: true });
+      expect(annotationStorage.getRawValue("1R").formattedValue).toEqual(
+        "$5.00"
+      );
+      annotationStorage.setScriptValue("1R", { value: 7 });
+      expect(annotationStorage.getRawValue("1R")).toEqual({
+        value: 7,
+        formattedValue: null,
+        required: true,
+      });
     });
   });
 

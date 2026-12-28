@@ -177,7 +177,8 @@ class AnnotationStorage {
    * @param {object} detail
    */
   setScriptValue(key, detail) {
-    const value = {};
+    // A new value makes the old formatted one outdated.
+    const value = "value" in detail ? { formattedValue: null } : {};
     for (const [name, val] of Object.entries(detail)) {
       if (name === "display") {
         // 0 = visible, 1 = hidden, 2 = noPrint and 3 = noView.
