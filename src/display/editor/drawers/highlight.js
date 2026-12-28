@@ -335,6 +335,11 @@ class HighlightOutline extends Outline {
 
   static #LINE_THICKNESS = 0.1;
 
+  // The boxes come from the text layer, hence two contiguous ones can be
+  // separated by a tiny gap: expanding them makes them overlap and the
+  // sweep line merges them into a single gapless outline.
+  static #BOX_MARGIN = 0.001;
+
   #box;
 
   #boxes = null;
@@ -363,12 +368,9 @@ class HighlightOutline extends Outline {
    * @returns {HighlightOutline}
    */
   static build(boxes, isLTR, style = "highlight", rotation = 0) {
-    // The boxes come from the text layer, hence two contiguous ones can be
-    // separated by a tiny gap: expanding them makes them overlap and the
-    // sweep line merges them into a single gapless outline.
     const outline = new HighlightOutliner(
       boxes,
-      /* borderWidth = */ 0.001
+      /* borderWidth = */ HighlightOutline.#BOX_MARGIN
     ).getOutlines();
     outline.#boxes = boxes;
     // Expand the focus outline and leave room for its stroke.
@@ -401,39 +403,25 @@ class HighlightOutline extends Outline {
 
   #getLines(position) {
     const thickness = HighlightOutline.#LINE_THICKNESS;
-    const opposite = 1 - position - thickness;
-    const lines = this.#boxes.map(({ x, y, width, height }) => {
-      switch (this.#rotation) {
-        case 90:
-          return {
-            x: x + position * width,
-            y,
+    const rotation = this.#rotation;
+    const isVertical = rotation % 180 !== 0;
+    const offset = rotation < 180 ? position : 1 - position - thickness;
+    const margin = HighlightOutline.#BOX_MARGIN;
+    const lines = this.#boxes.map(({ x, y, width, height }) =>
+      isVertical
+        ? {
+            x: x + offset * width,
+            y: y - margin,
             width: thickness * width,
-            height,
-          };
-        case 180:
-          return {
-            x,
-            y: y + opposite * height,
-            width,
+            height: height + 2 * margin,
+          }
+        : {
+            x: x - margin,
+            y: y + offset * height,
+            width: width + 2 * margin,
             height: thickness * height,
-          };
-        case 270:
-          return {
-            x: x + opposite * width,
-            y,
-            width: thickness * width,
-            height,
-          };
-        default:
-          return {
-            x,
-            y: y + position * height,
-            width,
-            height: thickness * height,
-          };
-      }
-    });
+          }
+    );
     // Merge the lines, else they'd have some holes where they overlap.
     const outline = new HighlightOutliner(lines).getOutlines();
     const [x, y, width, height] = this.#box;

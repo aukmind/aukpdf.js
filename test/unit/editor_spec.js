@@ -25,6 +25,7 @@ import {
 } from "../../src/display/editor/drawers/inkdraw.js";
 import { AnnotationEditor } from "../../src/display/editor/editor.js";
 import { FreeTextEditor } from "../../src/display/editor/freetext.js";
+import { HighlightOutline } from "../../src/display/editor/drawers/highlight.js";
 import { InkEditor } from "../../src/display/editor/ink.js";
 import { InputSmoother } from "../../src/display/editor/drawers/input_smoother.js";
 import { SignatureEditor } from "../../src/display/editor/signature.js";
@@ -650,6 +651,52 @@ describe("editor", function () {
         expect(smoother.add(40, 40, end + 16)).toEqual([16, 8.5]);
         expect(smoother.pendingPoints).toEqual([25, 15, 35, 25, 40, 40]);
         expect(smoother.end()).toEqual([25, 15, 35, 25, 40, 40]);
+      }
+    });
+  });
+
+  describe("Highlight Outline", function () {
+    const getSubpathsCount = d => d.split("M").length - 1;
+
+    // The bounding box of the lines, in the coordinates of the boxes.
+    function getLinesBox(outline) {
+      const [x, , width, height] = outline.box;
+      const points = outline.serialize([x, 0, x + width, height], 0).flat();
+      const xs = points.filter((_, i) => i % 2 === 0);
+      const ys = points.filter((_, i) => i % 2 === 1);
+      return {
+        width: Math.max(...xs) - Math.min(...xs),
+        height: Math.max(...ys) - Math.min(...ys),
+      };
+    }
+
+    it("must not have holes in the lines when the highlight has none", function () {
+      const horizontal = [
+        { x: 0.1, y: 0.1, width: 0.2, height: 0.02 },
+        { x: 0.3008, y: 0.1, width: 0.2, height: 0.02 },
+      ];
+      const vertical = horizontal.map(({ x, y, width, height }) => ({
+        x: y,
+        y: x,
+        width: height,
+        height: width,
+      }));
+      for (const [boxes, rotation] of [
+        [horizontal, 0],
+        [vertical, 90],
+        [horizontal, 180],
+        [vertical, 270],
+      ]) {
+        for (const style of ["highlight", "underline", "strikeout"]) {
+          const outline = HighlightOutline.build(boxes, true, style, rotation);
+          expect(getSubpathsCount(outline.toSVGPath()))
+            .withContext(`${style}, ${rotation}`)
+            .toEqual(1);
+        }
+        const { width, height } = getLinesBox(
+          HighlightOutline.build(boxes, true, "underline", rotation)
+        );
+        expect(Math.min(width, height)).toBeCloseTo(0.002, 3);
       }
     });
   });
