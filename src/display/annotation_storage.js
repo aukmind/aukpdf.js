@@ -73,6 +73,12 @@ class AnnotationStorage {
 
   onAnnotationEditor = null;
 
+  /**
+   * Lets a save know if something changed while it was running.
+   * @private
+   */
+  _changeCount = 0;
+
   constructor() {
     if (typeof PDFJSDev === "undefined" || PDFJSDev.test("TESTING")) {
       // For testing purposes.
@@ -121,6 +127,7 @@ class AnnotationStorage {
       this.#editorsMap?.delete(storedValue.annotationElementId);
     }
     this.#storage.delete(key);
+    this._changeCount++;
 
     if (this.#storage.size === 0) {
       if (this.#hasSavedValues) {
@@ -233,6 +240,7 @@ class AnnotationStorage {
    * reference to it.
    */
   setModified() {
+    this._changeCount++;
     if (!this.#modified) {
       this.#modified = true;
       this.onSetModified?.();

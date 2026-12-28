@@ -3983,6 +3983,37 @@ describe("api", function () {
       await loadingTask.destroy();
     });
 
+    it("stays modified when something changes while saving", async function () {
+      const loadingTask = getDocument(buildGetDocumentParams("issue13132.pdf"));
+      const pdfDoc = await loadingTask.promise;
+      const { annotationStorage } = pdfDoc;
+      let isModified = false;
+      annotationStorage.onSetModified = () => {
+        isModified = true;
+      };
+      annotationStorage.onResetModified = () => {
+        isModified = false;
+      };
+
+      annotationStorage.setValue("319R", { value: "first" });
+      let promise = pdfDoc.saveDocument();
+      annotationStorage.setValue("320R", { value: "second" });
+      await promise;
+      expect(isModified).toBeTrue();
+
+      promise = pdfDoc.saveDocument();
+      annotationStorage.remove("319R");
+      annotationStorage.remove("320R");
+      await promise;
+      expect(isModified).toBeTrue();
+
+      annotationStorage.setValue("319R", { value: "third" });
+      await pdfDoc.saveDocument();
+      expect(isModified).toBeFalse();
+
+      await loadingTask.destroy();
+    });
+
     it("saves twice, and extracts the pages, at the same time", async function () {
       if (isNodeJS) {
         pending("Cannot create a bitmap from Node.js.");

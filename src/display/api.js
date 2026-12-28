@@ -3100,11 +3100,17 @@ class WorkerTransport {
       data.printToPDFId = ++this.#printToPDFId;
       this.#printToPDFCallbacks.set(data.printToPDFId, printToPDF);
     }
+    const { annotationStorage } = this;
+    const changeCount = annotationStorage._changeCount;
     return this.messageHandler
       .sendWithPromise(action, data, transfer)
       .then(result => {
         if (result) {
-          this.annotationStorage.resetModified();
+          const hasNewChanges = annotationStorage._changeCount !== changeCount;
+          annotationStorage.resetModified();
+          if (hasNewChanges) {
+            annotationStorage.setModified();
+          }
         }
         return result;
       })
