@@ -370,6 +370,39 @@ describe("evaluator", function () {
       expect(argsArray).toEqual([[7]]);
     };
 
+    it("should only skip a missing or invalid pattern", async function () {
+      const patterns = makeDict({
+        P1: makeDict({ PatternType: 5 }),
+        P2: 5,
+      });
+      for (const name of ["P1", "P2", "P9"]) {
+        for (const [cs, scn] of [
+          ["cs", "scn"],
+          ["CS", "SCN"],
+        ]) {
+          const content = `/Pattern ${cs} /${name} ${scn} 7 w`;
+          expectOnlyLineWidth(
+            await runTolerantCheck(content, { Pattern: patterns })
+          );
+          expectOnlyLineWidth(await runTolerantCheck(content, { Pattern: 5 }));
+        }
+      }
+    });
+
+    it("should skip setting a color in a pattern color space", async function () {
+      expectOnlyLineWidth(
+        await runTolerantCheck("/Pattern cs 0.5 sc /Pattern CS 0.5 SC 7 w")
+      );
+    });
+
+    it("should only skip an inline image mask that can't be decoded", async function () {
+      expectOnlyLineWidth(
+        await runTolerantCheck(
+          "BI /IM true /W 8 /H 8 /F /DCT ID corrupt\nEI 7 w"
+        )
+      );
+    });
+
     it("should close a form that includes itself", async function () {
       const form = makeForm("/F Do 3 w");
       form.dict.objId = "5R";
@@ -426,6 +459,31 @@ describe("evaluator", function () {
       expect(await getProps([])).toBeNull();
       expect(await getProps([null])).toBeNull();
       expect((await getProps([null, group])).ids).toEqual(["5R"]);
+    });
+
+    it("should skip TJ without an array, but accept a string", async function () {
+      const { fnArray } = await runTolerantCheck(
+        "/GS gs 5 TJ (a) TJ [(a)] TJ 7 w",
+        {
+          ExtGState: makeDict({ GS: makeDict({}) }),
+          Font: 5,
+        }
+      );
+      expect(fnArray).toEqual([OPS.setLineWidth]);
+
+      // Uses the error font.
+      const result = await runOperatorListCheck(
+        partialEvaluator,
+        new StringStream("/F1 12 Tf 5 TJ (a) TJ [(a)] TJ 7 w"),
+        makeDict({ Font: 5 })
+      );
+      expect(result.fnArray).toEqual([
+        OPS.dependency,
+        OPS.setFont,
+        OPS.showText,
+        OPS.showText,
+        OPS.setLineWidth,
+      ]);
     });
 
     it("should skip operators with a dictionary as argument", async function () {

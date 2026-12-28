@@ -139,6 +139,9 @@ const deferred = Promise.resolve();
 const argIsDict = arg =>
   arg instanceof Dict || (Array.isArray(arg) && arg.some(argIsDict));
 
+// The operand of TJ should be an array, but a string works too.
+const isSpacedText = arg => Array.isArray(arg) || typeof arg === "string";
+
 // Returns the valid arguments of setDash, or null.
 function normalizeDash(args) {
   const [dashArray, dashPhase] = Array.isArray(args) ? args : [];
@@ -1371,7 +1374,7 @@ class PartialEvaluator {
     } else {
       // Loading by name.
       const fontRes = resources.get("Font");
-      if (fontRes) {
+      if (fontRes instanceof Dict) {
         fontRef = fontRes.getRaw(fontName);
       }
     }
@@ -1860,6 +1863,20 @@ class PartialEvaluator {
       }
     }
 
+    // Only skip the operator that failed, rather than the rest of the content.
+    function ignoreErrors(name) {
+      return reason => {
+        if (reason instanceof AbortException) {
+          return;
+        }
+        if (self.options.ignoreErrors) {
+          warn(`getOperatorList - ignoring ${name}: "${reason}".`);
+          return;
+        }
+        throw reason;
+      };
+    }
+
     function setCmykColor(cmyk, fn, args) {
       const isFill = fn === OPS.setFillCMYKColor;
       stateManager.state[isFill ? "fillColorSpace" : "strokeColorSpace"] = cmyk;
@@ -1991,16 +2008,7 @@ class PartialEvaluator {
                   );
                 }
                 resolveXObject();
-              }).catch(reason => {
-                if (reason instanceof AbortException) {
-                  return;
-                }
-                if (self.options.ignoreErrors) {
-                  warn(`getOperatorList - ignoring XObject: "${reason}".`);
-                  return;
-                }
-                throw reason;
-              })
+              }).catch(ignoreErrors("XObject"))
             );
             return;
           case OPS.setFont:
@@ -2040,15 +2048,17 @@ class PartialEvaluator {
               }
             }
             next(
-              self.buildPaintImageXObject({
-                resources,
-                image: args[0],
-                isInline: true,
-                operatorList,
-                cacheKey,
-                localImageCache,
-                localColorSpaceCache,
-              })
+              self
+                .buildPaintImageXObject({
+                  resources,
+                  image: args[0],
+                  isInline: true,
+                  operatorList,
+                  cacheKey,
+                  localImageCache,
+                  localColorSpaceCache,
+                })
+                .catch(ignoreErrors("inline image"))
             );
             return;
           case OPS.showText:
@@ -2061,6 +2071,9 @@ class PartialEvaluator {
           case OPS.showSpacedText:
             if (!stateManager.state.font) {
               self.ensureStateFont(stateManager.state);
+              continue;
+            }
+            if (!isSpacedText(args[0])) {
               continue;
             }
             const combinedGlyphs = [],
@@ -2161,6 +2174,9 @@ class PartialEvaluator {
               continue;
             }
             cs = stateManager.state.fillColorSpace;
+            if (cs.name === "Pattern") {
+              continue;
+            }
             args = [cs.getRgbHex(args, 0)];
             fn = OPS.setFillRGBColor;
             break;
@@ -2169,6 +2185,9 @@ class PartialEvaluator {
               continue;
             }
             cs = stateManager.state.strokeColorSpace;
+            if (cs.name === "Pattern") {
+              continue;
+            }
             args = [cs.getRgbHex(args, 0)];
             fn = OPS.setStrokeRGBColor;
             break;
@@ -2227,20 +2246,22 @@ class PartialEvaluator {
                 continue;
               }
               next(
-                self.handleColorN(
-                  operatorList,
-                  fn,
-                  args,
-                  cs,
-                  patterns,
-                  resources,
-                  task,
-                  localColorSpaceCache,
-                  localTilingPatternCache,
-                  localShadingPatternCache,
-                  seenRefs,
-                  baseTransform
-                )
+                self
+                  .handleColorN(
+                    operatorList,
+                    fn,
+                    args,
+                    cs,
+                    patterns,
+                    resources,
+                    task,
+                    localColorSpaceCache,
+                    localTilingPatternCache,
+                    localShadingPatternCache,
+                    seenRefs,
+                    baseTransform
+                  )
+                  .catch(ignoreErrors("pattern"))
               );
               return;
             }
@@ -2341,16 +2362,7 @@ class PartialEvaluator {
                     seenRefs,
                   })
                   .then(resolveGState, rejectGState);
-              }).catch(reason => {
-                if (reason instanceof AbortException) {
-                  return;
-                }
-                if (self.options.ignoreErrors) {
-                  warn(`getOperatorList - ignoring ExtGState: "${reason}".`);
-                  return;
-                }
-                throw reason;
-              })
+              }).catch(ignoreErrors("ExtGState"))
             );
             return;
           case OPS.setLineWidth: {
@@ -2973,6 +2985,9 @@ class PartialEvaluator {
               continue;
             }
 
+            if (!isSpacedText(args[0])) {
+              continue;
+            }
             const spaceFactor =
               ((textState.font.vertical ? 1 : -1) * textState.fontSize) / 1000;
             for (const item of args[0]) {
