@@ -230,6 +230,7 @@ class PDFImage {
           reducePower,
         };
         if (reducePower) {
+          // The same rounding as in OpenJPEG.
           const factor = 2 ** reducePower;
           image.width =
             Math.ceil((offsetX + image.width) / factor) -
@@ -587,33 +588,25 @@ class PDFImage {
     const decodeAddends = this.decodeAddends;
     const decodeCoefficients = this.decodeCoefficients;
     const max = (1 << bpc) - 1;
-    let i, ii;
-
-    if (bpc === 1) {
-      // If the buffer needed decode that means it just needs to be inverted.
-      for (i = 0, ii = buffer.length; i < ii; i++) {
-        buffer[i] = +!buffer[i];
-      }
-      return;
-    }
     // Decode and clamp. The formula is different from the spec because we
     // don't decode to float range [0,1], we decode it in the [0,max] range.
     const decode = (value, j) =>
       MathClamp(decodeAddends[j] + value * decodeCoefficients[j], 0, max);
 
-    ii = this.width * this.height * numComps;
+    const ii = this.width * this.height * numComps;
     for (let j = 0; j < numComps; j++) {
       if (bpc <= 8) {
         // Decode each possible value only once.
         const map = new buffer.constructor(max + 1);
-        for (i = 0; i <= max; i++) {
-          map[i] = decode(i, j);
+        for (let i = 0; i <= max; i++) {
+          const value = decode(i, j);
+          map[i] = bpc === 1 ? Math.round(value) : value;
         }
-        for (i = j; i < ii; i += numComps) {
+        for (let i = j; i < ii; i += numComps) {
           buffer[i] = map[buffer[i]];
         }
       } else {
-        for (i = j; i < ii; i += numComps) {
+        for (let i = j; i < ii; i += numComps) {
           buffer[i] = decode(buffer[i], j);
         }
       }
@@ -880,7 +873,12 @@ class PDFImage {
       // Similarly, if it is a 24-bit-per pixel RGB image without any
       // complications, we avoid expanding by 1.333x to RGBA form.
       let kind;
-      if (this.colorSpace.name === "DeviceGray" && bpc === 1) {
+      if (
+        this.colorSpace.name === "DeviceGray" &&
+        bpc === 1 &&
+        // This format can only be inverted.
+        (!this.needsDecode || this.decode[0] > this.decode[1])
+      ) {
         kind = ImageKind.GRAYSCALE_1BPP;
       } else if (
         this.colorSpace.name === "DeviceRGB" &&
@@ -1089,45 +1087,6 @@ class PDFImage {
     }
 
     const mask = invertOutput ? 0xff : 0;
-
-    if (bpc === 1) {
-      // inline decoding (= inversion) for 1 bpc images
-      if (xScaled) {
-        const xMap = xScaled;
-        let destIndex = offset;
-        if (this.needsDecode) {
-          for (let row = 0; row < rows; row++) {
-            const py = Math.floor(row * yRatio) * srcWidth;
-            for (let col = 0; col < outputWidth; col++) {
-              buffer[destIndex] = ((comps[py + xMap[col]] - 1) & 255) ^ mask;
-              destIndex += stride;
-            }
-          }
-        } else {
-          for (let row = 0; row < rows; row++) {
-            const py = Math.floor(row * yRatio) * srcWidth;
-            for (let col = 0; col < outputWidth; col++) {
-              buffer[destIndex] = (-comps[py + xMap[col]] & 255) ^ mask;
-              destIndex += stride;
-            }
-          }
-        }
-      } else {
-        const length = outputWidth * rows;
-        if (this.needsDecode) {
-          // invert and scale to {0, 255}
-          for (let i = 0; i < length; ++i) {
-            buffer[i * stride + offset] = ((comps[i] - 1) & 255) ^ mask;
-          }
-        } else {
-          // scale to {0, 255}
-          for (let i = 0; i < length; ++i) {
-            buffer[i * stride + offset] = (-comps[i] & 255) ^ mask;
-          }
-        }
-      }
-      return;
-    }
 
     if (this.needsDecode) {
       this.decodeBuffer(comps);

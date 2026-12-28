@@ -176,6 +176,43 @@ describe("image", function () {
       expect(smaskData).toEqual(new Uint8Array([0, 0, 255, 255]));
     });
 
+    it("should honour the /Decode array of 1 bpc images", async function () {
+      const indexed = [
+        Name.get("Indexed"),
+        Name.get("DeviceGray"),
+        1,
+        "\x0a\xc8",
+      ];
+      const gray = Name.get("DeviceGray");
+      for (const [colorSpace, decode, expected] of [
+        [indexed, [0, 255], [10, 200]],
+        [indexed, [1, 0], [200, 10]],
+        [gray, [0, 255], [0, 255]],
+        [gray, [1, 0], [255, 0]],
+        [gray, [0.8, 0.2], [255, 0]],
+        [gray, [1, 1], [255, 255]],
+      ]) {
+        const pixels = await getGrayPixels([0x40], {
+          width: 2,
+          bpc: 1,
+          colorSpace,
+          decode,
+        });
+        expect([pixels[0], pixels[4]])
+          .withContext(`${colorSpace[0]?.name ?? colorSpace.name}, ${decode}`)
+          .toEqual(expected);
+      }
+
+      // Only the first component is inverted.
+      const rgb = await getGrayPixels([0b01000000], {
+        width: 1,
+        bpc: 1,
+        colorSpace: Name.get("DeviceRGB"),
+        decode: [1, 0, 0, 1, 0, 1],
+      });
+      expect(rgb).toEqual(new Uint8ClampedArray([255, 255, 0, 255]));
+    });
+
     it("should apply a color key mask to 8 bpc DeviceGray images", async function () {
       const pixels = await getGrayPixels([42, 43], { mask: [42, 42] });
       expect(pixels).toEqual(
