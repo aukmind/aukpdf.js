@@ -112,6 +112,7 @@ describe("node_stream", function () {
 
     expect(result1.value).toEqual(rangeSize);
     expect(result2.value).toEqual(tailSize);
+    expect(stream._rangeReaders.size).toEqual(0);
     expect(isStreamingSupported).toBeFalse();
     expect(isRangeSupported).toBeTrue();
     expect(fullReaderCancelled).toBeTrue();

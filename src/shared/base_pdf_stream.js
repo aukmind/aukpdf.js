@@ -216,6 +216,13 @@ class BasePDFStreamRangeReader {
   }
 
   /**
+   * Must be called when the reader is done, failed or cancelled.
+   */
+  _close() {
+    this._stream._rangeReaders.delete(this);
+  }
+
+  /**
    * Requests a chunk of the binary data. The method returns the promise, which
    * is resolved into object with properties "value" and "done". If the done
    * is set to true, then the stream has reached its end, otherwise the value

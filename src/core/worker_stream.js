@@ -75,12 +75,15 @@ class PDFWorkerStreamRangeReader extends BasePDFStreamRangeReader {
 
   async read() {
     const { value, done } = await this._reader.read();
-    return done
-      ? { value: undefined, done: true }
-      : { value: value.buffer, done: false };
+    if (done) {
+      this._close();
+      return { value: undefined, done: true };
+    }
+    return { value: value.buffer, done: false };
   }
 
   cancel(reason) {
+    this._close();
     this._reader.cancel(reason).catch(noopFn);
   }
 }

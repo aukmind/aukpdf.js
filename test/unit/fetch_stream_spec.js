@@ -116,6 +116,7 @@ describe("fetch_stream", function () {
     expect(fullReaderCancelled).toBeTrue();
     expect(result1.value).toEqual(rangeSize);
     expect(result2.value).toEqual(tailSize);
+    expect(stream._rangeReaders.size).toEqual(0);
   });
 
   it("cancel after a failed read doesn't cause an unhandled rejection", async function () {

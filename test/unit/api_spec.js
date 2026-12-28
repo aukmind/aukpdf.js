@@ -14659,6 +14659,44 @@ have written that much by now. So, here’s to squashing bugs.`);
       expect(fetches).toEqual(4);
     });
 
+    it("ignores the data which arrives after the document is destroyed", async function () {
+      const data = await dataPromise;
+      const transport = new PDFDataRangeTransport(
+        data.length,
+        new Uint8Array(data.subarray(0, 80000))
+      );
+      const { promise, resolve } = Promise.withResolvers();
+      let loaded = false;
+      transport.requestDataRange = (begin, end) => {
+        if (loaded) {
+          resolve(begin);
+          return;
+        }
+        waitSome(() => {
+          transport.onDataRange(
+            begin,
+            new Uint8Array(data.subarray(begin, end))
+          );
+        });
+      };
+
+      const loadingTask = getDocument({
+        range: transport,
+        rangeChunkSize: 65536,
+        disableAutoFetch: true,
+        disableStream: true,
+      });
+      const pdfDoc = await loadingTask.promise;
+      loaded = true;
+      pdfDoc.getPage(10).catch(() => {});
+      const begin = await promise;
+      await loadingTask.destroy();
+
+      expect(() =>
+        transport.onDataRange(begin, new Uint8Array(65536))
+      ).not.toThrow();
+    });
+
     it("should destroy document during a pending range request, with auto-fetching enabled", async function () {
       const initialDataLength = 80000; // Larger than `rangeChunkSize`, since otherwise it's pretty pointless.
       const subArrays = [];

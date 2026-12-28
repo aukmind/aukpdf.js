@@ -37,6 +37,8 @@ function endRequests() {
 }
 
 class PDFDataTransportStream extends BasePDFStream {
+  _cancelled = false;
+
   _progressiveDone = false;
 
   _queuedChunks = [];
@@ -80,7 +82,7 @@ class PDFDataTransportStream extends BasePDFStream {
       } else {
         this._queuedChunks.push(buffer);
       }
-    } else {
+    } else if (!this._cancelled) {
       const rangeReader = this._rangeReaders
         .keys()
         .find(r => r._begin === begin);
@@ -103,8 +105,6 @@ class PDFDataTransportStream extends BasePDFStream {
     const reader = super.getRangeReader(begin, end);
 
     if (reader) {
-      reader.onDone = () => this._rangeReaders.delete(reader);
-
       this._source.pdfDataRangeTransport.requestDataRange(begin, end);
     }
     return reader;
@@ -202,8 +202,6 @@ class PDFDataTransportStreamReader extends BasePDFStreamReader {
 class PDFDataTransportStreamRangeReader extends BasePDFStreamRangeReader {
   #endRequests = endRequests.bind(this);
 
-  onDone = null;
-
   _begin = -1;
 
   _done = false;
@@ -230,7 +228,7 @@ class PDFDataTransportStreamRangeReader extends BasePDFStreamRangeReader {
       this.#endRequests();
     }
     this._done = true;
-    this.onDone?.();
+    this._close();
   }
 
   async read() {
@@ -248,9 +246,11 @@ class PDFDataTransportStreamRangeReader extends BasePDFStreamRangeReader {
   }
 
   cancel(reason) {
+    // The readers are only cancelled when the document is closed.
+    this._stream._cancelled = true;
     this._done = true;
     this.#endRequests();
-    this.onDone?.();
+    this._close();
   }
 }
 

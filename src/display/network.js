@@ -169,15 +169,6 @@ class PDFNetworkStream extends BasePDFStream {
       xhr.abort();
     }
   }
-
-  getRangeReader(begin, end) {
-    const reader = super.getRangeReader(begin, end);
-
-    if (reader) {
-      reader.onClosed = () => this._rangeReaders.delete(reader);
-    }
-    return reader;
-  }
 }
 
 class PDFNetworkStreamReader extends BasePDFStreamReader {
@@ -307,8 +298,6 @@ class PDFNetworkStreamReader extends BasePDFStreamReader {
 class PDFNetworkStreamRangeReader extends BasePDFStreamRangeReader {
   #endRequests = endRequests.bind(this);
 
-  onClosed = null;
-
   _done = false;
 
   _queuedChunk = null;
@@ -349,7 +338,7 @@ class PDFNetworkStreamRangeReader extends BasePDFStreamRangeReader {
     }
     this._done = true;
     this.#endRequests();
-    this.onClosed?.();
+    this._close();
   }
 
   #onError(status) {
@@ -359,6 +348,7 @@ class PDFNetworkStreamRangeReader extends BasePDFStreamRangeReader {
     }
     this._requests.length = 0;
     this._queuedChunk = null;
+    this._close();
   }
 
   async read() {
@@ -383,7 +373,7 @@ class PDFNetworkStreamRangeReader extends BasePDFStreamRangeReader {
     this.#endRequests();
 
     this._stream._abortRequest(this._requestXhr);
-    this.onClosed?.();
+    this._close();
   }
 }
 
