@@ -284,7 +284,12 @@ function compilePatternInfo(ir) {
   for (const [pos, hex] of colorStops) {
     dataView.setFloat32(offset, pos, true);
     offset += 4;
-    dataView.setUint32(offset, parseInt(hex.slice(1), 16), true);
+    // A value above 0xffffff is transparent.
+    dataView.setUint32(
+      offset,
+      hex === "transparent" ? 0x1000000 : parseInt(hex.slice(1), 16),
+      true
+    );
     offset += 4;
   }
   if (bbox) {

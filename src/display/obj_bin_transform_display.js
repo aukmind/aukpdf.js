@@ -309,7 +309,12 @@ class PatternInfo {
       offset += 4;
       const rgb = dataView.getUint32(offset, true);
       offset += 4;
-      stops.push([p, `#${rgb.toString(16).padStart(6, "0")}`]);
+      stops.push([
+        p,
+        rgb > 0xffffff
+          ? "transparent"
+          : `#${rgb.toString(16).padStart(6, "0")}`,
+      ]);
     }
     let bbox = null;
     if (hasBBox) {

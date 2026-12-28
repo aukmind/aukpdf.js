@@ -239,6 +239,18 @@ describe("obj_bin_transform", function () {
         expect(reconstructedIR[7]).toBeNull();
       });
 
+      it("must keep transparent color stops", function () {
+        const ir = axialPatternIR.slice();
+        ir[3] = [
+          [0, "transparent"],
+          [0.5, "#000000"],
+          [1, "transparent"],
+        ];
+        expect(new PatternInfo(compilePatternInfo(ir)).getIR()[3]).toEqual(
+          ir[3]
+        );
+      });
+
       it("must serialize and deserialize radial gradients correctly", function () {
         const buffer = compilePatternInfo(radialPatternIR);
         expect(buffer).toBeInstanceOf(ArrayBuffer);
